@@ -1,0 +1,299 @@
+import 'dart:io';
+
+import 'package:camera/camera.dart';
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/constants/app_colors.dart';
+import '../../core/constants/app_dimensions.dart';
+import '../home/home_provider.dart';
+import 'capture_provider.dart';
+import 'widgets/capture_button.dart';
+import 'widgets/photo_counter.dart';
+
+class CaptureScreen extends StatefulWidget {
+  final String scanId;
+
+  const CaptureScreen({super.key, required this.scanId});
+
+  @override
+  State<CaptureScreen> createState() => _CaptureScreenState();
+}
+
+class _CaptureScreenState extends State<CaptureScreen>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _requestCameraPermission();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final provider = context.read<CaptureProvider>();
+    if (state == AppLifecycleState.inactive) {
+      provider.disposeCamera();
+    } else if (state == AppLifecycleState.resumed) {
+      provider.initialize(widget.scanId);
+    }
+  }
+
+  Future<void> _requestCameraPermission() async {
+    final status = await Permission.camera.request();
+    if (!mounted) return;
+
+    if (status.isGranted) {
+      context.read<CaptureProvider>().initialize(widget.scanId);
+    } else if (status.isPermanentlyDenied) {
+      _showPermissionDeniedDialog();
+    }
+  }
+
+  void _showPermissionDeniedDialog() {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('카메라 권한 필요'),
+        content: const Text('3D 스캔을 위해 카메라 접근이 필요합니다.\n설정에서 카메라 권한을 허용해주세요.'),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              context.pop();
+            },
+            child: const Text('돌아가기'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              openAppSettings();
+            },
+            child: const Text('설정으로 이동'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _onNextPressed() {
+    final provider = context.read<CaptureProvider>();
+    // HomeProvider 업데이트
+    context.read<HomeProvider>().updateSessionPhotos(
+          widget.scanId,
+          provider.photoCount,
+          provider.lastPhotoPath,
+        );
+    context.push('/upload/${widget.scanId}');
+  }
+
+  void _onClosePressed() {
+    final provider = context.read<CaptureProvider>();
+    if (provider.photoCount > 0) {
+      // 사진이 있으면 HomeProvider 업데이트 후 돌아가기
+      context.read<HomeProvider>().updateSessionPhotos(
+            widget.scanId,
+            provider.photoCount,
+            provider.lastPhotoPath,
+          );
+    }
+    context.pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<CaptureProvider>();
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        child: Stack(
+          children: [
+            // Camera preview
+            _buildCameraPreview(provider),
+
+            // Top bar
+            _buildTopBar(provider),
+
+            // Bottom controls
+            _buildBottomControls(provider),
+
+            // 50장 도달 알림
+            if (provider.photoCount >= CaptureProvider.maxPhotos)
+              Positioned(
+                top: 100,
+                left: GeckoDimensions.md,
+                right: GeckoDimensions.md,
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: GeckoColors.warning.withValues(alpha: 0.9),
+                    borderRadius: BorderRadius.circular(GeckoDimensions.radiusSm),
+                  ),
+                  child: const Text(
+                    '최대 촬영 매수(50장)에 도달했습니다. 다음 단계로 이동하세요.',
+                    style: TextStyle(color: Colors.white, fontSize: 13),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCameraPreview(CaptureProvider provider) {
+    if (provider.errorMessage != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline, size: 48, color: GeckoColors.error),
+              const SizedBox(height: 16),
+              Text(
+                provider.errorMessage!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70, fontSize: 14),
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: () => provider.initialize(widget.scanId),
+                icon: const Icon(Icons.refresh),
+                label: const Text('재시도'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (!provider.isInitialized || provider.controller == null) {
+      return const Center(
+        child: CircularProgressIndicator(color: Colors.white),
+      );
+    }
+
+    return Center(
+      child: CameraPreview(provider.controller!),
+    );
+  }
+
+  Widget _buildTopBar(CaptureProvider provider) {
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: Container(
+        padding: const EdgeInsets.all(GeckoDimensions.md),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Colors.black.withValues(alpha: 0.6),
+              Colors.transparent,
+            ],
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            IconButton(
+              icon: const Icon(Icons.close, color: Colors.white),
+              onPressed: _onClosePressed,
+            ),
+            PhotoCounter(count: provider.photoCount),
+            IconButton(
+              icon: const Icon(Icons.help_outline, color: Colors.white),
+              onPressed: () => context.push('/capture/${widget.scanId}/guide'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomControls(CaptureProvider provider) {
+    return Positioned(
+      bottom: 0,
+      left: 0,
+      right: 0,
+      child: Container(
+        padding: const EdgeInsets.all(GeckoDimensions.lg),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: [
+              Colors.black.withValues(alpha: 0.6),
+              Colors.transparent,
+            ],
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            // Last photo thumbnail
+            _buildThumbnail(provider),
+            // Capture button
+            CaptureButton(
+              enabled: provider.canCapture,
+              onPressed: () => provider.capturePhoto(),
+            ),
+            // Next button
+            GestureDetector(
+              onTap: provider.photoCount > 0 ? _onNextPressed : null,
+              child: Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: provider.photoCount > 0
+                      ? GeckoColors.primary
+                      : Colors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(GeckoDimensions.radiusFull),
+                ),
+                child: const Icon(Icons.arrow_forward, color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildThumbnail(CaptureProvider provider) {
+    final path = provider.lastPhotoPath;
+    if (path != null && File(path).existsSync()) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Image.file(
+          File(path),
+          width: 48,
+          height: 48,
+          fit: BoxFit.cover,
+          cacheWidth: 96,
+        ),
+      );
+    }
+    return Container(
+      width: 48,
+      height: 48,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.3), width: 2),
+      ),
+    );
+  }
+}
