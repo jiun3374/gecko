@@ -1,4 +1,4 @@
-package com.example.gecko
+package com.gecko.scan
 
 import io.flutter.embedding.android.FlutterActivity
 
