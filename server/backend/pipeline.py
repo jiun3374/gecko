@@ -1,32 +1,41 @@
-# 실제 작업 처리 
-# 영상 -> 프레임 단위로 사진 추출
-
 from pathlib import Path
 import subprocess
 import shutil
 
 from backend.job_store import save_status
 
-# =========================
-# 경로 설정 (네 PC에 맞게 수정)
-# =========================
+# ============================================================
+# 외부 프로그램 / 실행 옵션 설정
+# - ffmpeg: 영상에서 프레임 단위로 이미지 추출
+# - COLMAP: 이미지 기반 3D 재구성
+# - Gaussian Splatting: COLMAP의 결과물로 최종 학습
+#
+# 최종 구조 예시:
+# storage/job(uuid)/
+# ├─ upload/         : 업로드된 원본 영상
+# ├─ frames/         : ffmpeg 추출 프레임
+# ├─ scene/
+# │  ├─ input/       : COLMAP 입력 이미지
+# │  ├─ images/      : undistort 후 학습용 이미지
+# │  ├─ sparse/0/    : COLMAP 결과
+# │  └─ model/       : Gaussian 학습 결과
+# └─ status.json     : 현재 상태를 저장
+# ============================================================
 
 FFMPEG_CMD = r"C:\Users\Hogang\Desktop\gs_work\tools\ffmpeg\bin\ffmpeg.exe"
 COLMAP_CMD = r"C:\Users\Hogang\Desktop\gs_work\tools\Colmap\colmap-x64-windows-cuda\bin\colmap.exe"
 GAUSSIAN_PYTHON = r"C:\Users\Hogang\anaconda3\envs\gaussian_splatting\python.exe"
 GAUSSIAN_TRAIN = r"C:\Users\Hogang\Desktop\gs_work\tools\gaussian-splatting\train.py"
 
-# 프레임 추출 속도
-FRAME_FPS = 6
-
-# 가우시안 학습 반복 수
+FRAME_FPS = 6 
 TRAIN_ITERATIONS = 7000
 
+# ============================================================
+# 공통 실행 함수
+# - ffmpeg, COLMAP, train.py 같은 외부 명령을 한곳에서 실행
+# - 실패 시 예외를 발생
+# ============================================================
 def run_command(cmd, cwd=None):
-    """
-    외부 명령어 실행 공통 함수
-    실패하면 예외를 발생시켜서 상위 try/except에서 잡히게 함
-    """
     result = subprocess.run(
         cmd,
         cwd=cwd,
@@ -36,11 +45,12 @@ def run_command(cmd, cwd=None):
     )
     return result
 
-
+# ============================================================
+# 1) 영상 -> 프레임 이미지 추출
+# - 업로드된 영상 파일을 ffmpeg로 잘라서 frames 폴더에 저장
+# - COLMAP에 사용할 이미지의 원본
+# ============================================================
 def run_ffmpeg(video_path: Path, frames_dir: Path):
-    """
-    업로드된 영상에서 프레임 이미지 추출
-    """
     frames_dir.mkdir(parents=True, exist_ok=True)
 
     cmd = [
@@ -52,11 +62,12 @@ def run_ffmpeg(video_path: Path, frames_dir: Path):
 
     run_command(cmd)
 
-
+# ============================================================
+# 2) COLMAP 입력용 폴더 준비
+# - ffmpeg로 추출한 프레임을 scene/input 으로 복사
+# - 이후 COLMAP은 scene/input 안의 이미지들을 기준으로 동작
+# ============================================================
 def prepare_scene_input(frames_dir: Path, scene_input_dir: Path):
-    """
-    ffmpeg로 추출한 프레임들을 scene/input 으로 복사
-    """
     scene_input_dir.mkdir(parents=True, exist_ok=True)
 
     image_files = list(frames_dir.glob("*.jpg")) + list(frames_dir.glob("*.png"))
@@ -66,21 +77,11 @@ def prepare_scene_input(frames_dir: Path, scene_input_dir: Path):
     for image_path in image_files:
         shutil.copy2(image_path, scene_input_dir / image_path.name)
 
-
+# ============================================================
+# 3) COLMAP 재구성 실행
+# - 최종적으로 Gaussian Splatting 학습이 읽을 수 있는 파일 생성
+# ============================================================
 def run_colmap(scene_dir: Path):
-    """
-    COLMAP 실행
-    흐름:
-    1) feature_extractor
-    2) exhaustive_matcher
-    3) mapper
-    4) image_undistorter
-
-    결과적으로 train.py가 읽을 수 있는
-    - scene/images
-    - scene/sparse/0
-    구조를 만드는 목적
-    """
     input_dir = scene_dir / "input"
     distorted_dir = scene_dir / "distorted"
     distorted_sparse_dir = distorted_dir / "sparse"
@@ -95,7 +96,7 @@ def run_colmap(scene_dir: Path):
     if not image_files:
         raise RuntimeError("scene/input 폴더에 이미지가 없습니다.")
 
-    # 1. 특징점 추출
+    # 특징점 추출: 각 이미지에서 시각적 특징 계산
     run_command([
         COLMAP_CMD,
         "feature_extractor",
@@ -105,7 +106,7 @@ def run_colmap(scene_dir: Path):
         "--FeatureExtraction.use_gpu", "1",
     ])
 
-    # 2. 매칭
+    # 이미지 간 특징점 매칭
     run_command([
         COLMAP_CMD,
         "exhaustive_matcher",
@@ -113,7 +114,7 @@ def run_colmap(scene_dir: Path):
         "--FeatureMatching.use_gpu", "1",
     ])
 
-    # 3. sparse reconstruction
+    # sparse reconstruction 생성
     run_command([
         COLMAP_CMD,
         "mapper",
@@ -127,7 +128,7 @@ def run_colmap(scene_dir: Path):
     if not mapper_result_dir.exists():
         raise RuntimeError("COLMAP mapper 결과가 없습니다. distorted/sparse/0 생성 실패")
 
-    # 4. 이미지 undistort
+    # 왜곡 보정 및 최종 학습용 구조 생성
     run_command([
         COLMAP_CMD,
         "image_undistorter",
@@ -137,7 +138,9 @@ def run_colmap(scene_dir: Path):
         "--output_type", "COLMAP"
     ])
 
-    # 최종 학습 전 체크
+    # ========================================================
+    # COLMAP 결과 검증 및 폴더 구조 보정
+    # ========================================================
     final_images_dir = scene_dir / "images"
     final_sparse_dir = scene_dir / "sparse"
     final_sparse_zero = final_sparse_dir / "0"
@@ -145,7 +148,6 @@ def run_colmap(scene_dir: Path):
     if not final_images_dir.exists():
         raise RuntimeError("최종 images 폴더가 없습니다. image_undistorter 결과 확인 필요")
 
-    # scene/sparse 바로 아래에 bin 파일이 있으면 sparse/0 구조로 맞춰줌
     if not final_sparse_zero.exists():
         cameras_bin = final_sparse_dir / "cameras.bin"
         images_bin = final_sparse_dir / "images.bin"
@@ -165,6 +167,7 @@ def run_colmap(scene_dir: Path):
         else:
             raise RuntimeError("최종 sparse 결과가 없습니다. image_undistorter 결과 확인 필요")
 
+    # 학습 시작 전 필수 파일 존재 여부 확인
     if not (final_sparse_zero / "cameras.bin").exists():
         raise RuntimeError("sparse/0/cameras.bin 이 없습니다.")
     if not (final_sparse_zero / "images.bin").exists():
@@ -172,10 +175,12 @@ def run_colmap(scene_dir: Path):
     if not (final_sparse_zero / "points3D.bin").exists():
         raise RuntimeError("sparse/0/points3D.bin 이 없습니다.")
 
+
+# ============================================================
+# 4) Gaussian Splatting 학습 실행
+# - COLMAP 결과를 바탕으로 train.py를 실행
+# ============================================================
 def run_gaussian_training(scene_dir: Path, model_dir: Path):
-    """
-    Gaussian Splatting train.py 실행
-    """
     model_dir.mkdir(parents=True, exist_ok=True)
 
     run_command([
@@ -187,20 +192,16 @@ def run_gaussian_training(scene_dir: Path, model_dir: Path):
     ])
 
 
+# ============================================================
+# 전체 파이프라인 실행
+# - 업로드 영상 확인
+# - 프레임 추출
+# - COLMAP 입력 준비
+# - COLMAP 재구성
+# - Gaussian Splatting 학습
+# - 각 단계마다 status.json(현재 진행중인 상태) 갱신
+# ============================================================
 def run_pipeline(job_root: Path):
-    """
-    전체 자동 파이프라인
-
-    job_root/
-    ├─ upload/         # 업로드된 원본 영상
-    ├─ frames/         # ffmpeg 추출 프레임
-    ├─ scene/
-    │  ├─ input/       # COLMAP 입력 이미지
-    │  ├─ images/      # undistort 후 학습용 이미지
-    │  ├─ sparse/0/    # COLMAP 결과
-    │  └─ model/       # Gaussian 결과
-    └─ status.json
-    """
     job_id = job_root.name
 
     upload_dir = job_root / "upload"
@@ -210,7 +211,7 @@ def run_pipeline(job_root: Path):
     model_dir = scene_dir / "model"
 
     try:
-        # 업로드 영상 찾기
+        # 업로드된 영상 1개를 기준으로 파이프라인 시작
         video_files = list(upload_dir.glob("*"))
         if not video_files:
             raise RuntimeError("upload 폴더에 업로드된 영상 파일이 없습니다.")
@@ -262,6 +263,7 @@ def run_pipeline(job_root: Path):
             "model_dir": str(model_dir)
         })
 
+    # 외부 프로그램(ffmpeg / COLMAP / train.py) 실행 실패 처리
     except subprocess.CalledProcessError as e:
         save_status(job_root, {
             "job_id": job_id,
@@ -273,6 +275,7 @@ def run_pipeline(job_root: Path):
             "stderr": e.stderr[-2000:] if e.stderr else ""
         })
 
+    # 그 외 파이프라인 내부 오류 처리
     except Exception as e:
         save_status(job_root, {
             "job_id": job_id,
