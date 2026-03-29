@@ -1,4 +1,6 @@
-from pathlib import Path
+# 작업 상태
+
+from pathlib import Path #dsdasd
 import json
 
 def save_status(job_root: Path, data: dict):
