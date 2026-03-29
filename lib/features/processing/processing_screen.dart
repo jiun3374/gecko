@@ -1,20 +1,62 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../core/widgets/gecko_button.dart';
+import '../home/home_provider.dart';
+import 'processing_provider.dart';
 
-/// 서버 처리 상태 화면
-class ProcessingScreen extends StatelessWidget {
+class ProcessingScreen extends StatefulWidget {
   final String scanId;
 
   const ProcessingScreen({super.key, required this.scanId});
 
   @override
+  State<ProcessingScreen> createState() => _ProcessingScreenState();
+}
+
+class _ProcessingScreenState extends State<ProcessingScreen>
+    with WidgetsBindingObserver {
+  String? _serverId;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    Future.microtask(() {
+      if (!mounted) return;
+      final session =
+          context.read<HomeProvider>().getSession(widget.scanId);
+      _serverId = session?.serverId;
+      if (_serverId != null) {
+        context
+            .read<ProcessingProvider>()
+            .startPolling(_serverId!, widget.scanId);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final provider = context.read<ProcessingProvider>();
+    if (state == AppLifecycleState.paused) {
+      provider.stopPolling();
+    } else if (state == AppLifecycleState.resumed && _serverId != null) {
+      provider.startPolling(_serverId!, widget.scanId);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    // TODO: Provider 연결 후 실제 상태 폴링
-    const progress = 0.45;
-    const stage = '밀집 재구성 (Dense Reconstruction)';
+    final provider = context.watch<ProcessingProvider>();
 
     return Scaffold(
       appBar: AppBar(
@@ -29,7 +71,7 @@ class ProcessingScreen extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            // Progress circle
+            // 진행률 원형
             SizedBox(
               width: 160,
               height: 160,
@@ -40,18 +82,23 @@ class ProcessingScreen extends StatelessWidget {
                     width: 160,
                     height: 160,
                     child: CircularProgressIndicator(
-                      value: progress,
+                      value: provider.progress,
                       strokeWidth: 8,
-                      backgroundColor: GeckoColors.primary.withValues(alpha: 0.15),
-                      color: GeckoColors.primary,
+                      backgroundColor:
+                          GeckoColors.primary.withValues(alpha: 0.15),
+                      color: provider.isFailed
+                          ? GeckoColors.error
+                          : GeckoColors.primary,
                     ),
                   ),
                   Text(
-                    '${(progress * 100).toInt()}%',
-                    style: const TextStyle(
+                    '${(provider.progress * 100).toInt()}%',
+                    style: TextStyle(
                       fontSize: 36,
                       fontWeight: FontWeight.w700,
-                      color: GeckoColors.primary,
+                      color: provider.isFailed
+                          ? GeckoColors.error
+                          : GeckoColors.primary,
                     ),
                   ),
                 ],
@@ -59,55 +106,91 @@ class ProcessingScreen extends StatelessWidget {
             ),
             const SizedBox(height: GeckoDimensions.xl),
 
-            const Text(
-              '3D 모델 생성 중',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+            Text(
+              provider.isCompleted
+                  ? '3D 모델 생성 완료!'
+                  : provider.isFailed
+                      ? '처리 실패'
+                      : '3D 모델 생성 중',
+              style:
+                  const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 8),
-            Text(
-              stage,
-              style: const TextStyle(
-                fontSize: 14,
-                color: GeckoColors.textSecondary,
+            if (!provider.isCompleted && !provider.isFailed)
+              Text(
+                provider.stageLabel,
+                style: const TextStyle(
+                  fontSize: 14,
+                  color: GeckoColors.textSecondary,
+                ),
               ),
-            ),
+            if (provider.isFailed && provider.errorMessage != null)
+              Text(
+                provider.errorMessage!,
+                style: const TextStyle(
+                  fontSize: 14,
+                  color: GeckoColors.error,
+                ),
+                textAlign: TextAlign.center,
+              ),
             const SizedBox(height: GeckoDimensions.lg),
 
-            // Processing steps
-            _buildStep('사진 업로드', true),
-            _buildStep('특징점 추출', true),
-            _buildStep('특징점 매칭', true),
-            _buildStep('희소 재구성', true),
-            _buildStep('밀집 재구성', false, isCurrent: true),
-            _buildStep('메시 생성', false),
-            _buildStep('모델 변환', false),
+            // 처리 단계 목록 (queued 제외)
+            for (int i = 1;
+                i < ProcessingProvider.stages.length;
+                i++)
+              _buildStep(
+                ProcessingProvider.stageLabels[
+                        ProcessingProvider.stages[i]] ??
+                    ProcessingProvider.stages[i],
+                provider.isStageCompleted(i),
+                isCurrent: provider.isCurrentStage(i),
+              ),
 
             const Spacer(),
 
-            Text(
-              '처리가 완료되면 알려드릴게요.\n앱을 닫아도 서버에서 계속 처리됩니다.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                color: GeckoColors.textSecondary,
-                height: 1.5,
+            if (provider.isCompleted)
+              GeckoPrimaryButton(
+                text: '3D 모델 보기',
+                icon: Icons.view_in_ar,
+                onPressed: () {
+                  // modelPath를 세션에 저장
+                  if (provider.modelPath != null) {
+                    context.read<HomeProvider>().updateSessionModelPath(
+                          widget.scanId,
+                          provider.modelPath!,
+                        );
+                  }
+                  context.push('/viewer/${widget.scanId}');
+                },
+              )
+            else if (provider.isFailed)
+              GeckoPrimaryButton(
+                text: '재시도',
+                icon: Icons.refresh,
+                onPressed: _serverId != null
+                    ? () => provider.retry(_serverId!, widget.scanId)
+                    : null,
+              )
+            else ...[
+              Text(
+                '처리가 완료되면 알려드릴게요.\n앱을 닫아도 서버에서 계속 처리됩니다.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: GeckoColors.textSecondary,
+                  height: 1.5,
+                ),
               ),
-            ),
-            const SizedBox(height: GeckoDimensions.md),
-
-            // Debug: 뷰어로 이동 (개발용)
-            GeckoOutlinedButton(
-              text: '뷰어 테스트 (개발용)',
-              icon: Icons.view_in_ar,
-              onPressed: () => context.push('/viewer/$scanId'),
-            ),
+            ],
           ],
         ),
       ),
     );
   }
 
-  Widget _buildStep(String label, bool completed, {bool isCurrent = false}) {
+  Widget _buildStep(String label, bool completed,
+      {bool isCurrent = false}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(

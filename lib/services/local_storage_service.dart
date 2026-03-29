@@ -6,10 +6,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/photo.dart';
 import '../models/scan_session.dart';
+import '../models/video.dart';
 
 class LocalStorageService {
   static const _sessionsKey = 'scan_sessions';
   static String _photosKey(String scanId) => 'photos_$scanId';
+  static String _videoKey(String scanId) => 'video_$scanId';
 
   // ── Sessions ──
 
@@ -34,12 +36,12 @@ class LocalStorageService {
   }
 
   Future<void> deleteSession(String scanId) async {
-    // 사진 메타데이터 삭제
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_photosKey(scanId));
+    await prefs.remove(_videoKey(scanId));
 
-    // 사진 파일 디렉토리 삭제
-    final dir = await getPhotosDirectory(scanId);
+    // 전체 스캔 디렉토리 삭제 (사진 + 영상 + 모델)
+    final dir = await getScanDirectory(scanId);
     if (await dir.exists()) {
       await dir.delete(recursive: true);
     }
@@ -67,18 +69,55 @@ class LocalStorageService {
     await prefs.setString(_photosKey(scanId), jsonStr);
   }
 
+  // ── Video ──
+
+  Future<Video?> loadVideo(String scanId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final jsonStr = prefs.getString(_videoKey(scanId));
+    if (jsonStr == null) return null;
+    try {
+      return Video.fromJson(jsonDecode(jsonStr) as Map<String, dynamic>);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveVideo(String scanId, Video video) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_videoKey(scanId), jsonEncode(video.toJson()));
+  }
+
+  Future<void> deleteVideo(String scanId) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_videoKey(scanId));
+  }
+
   // ── File System ──
 
-  Future<Directory> getPhotosDirectory(String scanId) async {
+  Future<Directory> getScanDirectory(String scanId) async {
     final docsDir = await getApplicationDocumentsDirectory();
     return Directory('${docsDir.path}/gecko_scans/$scanId');
   }
 
+  Future<Directory> getPhotosDirectory(String scanId) async {
+    return getScanDirectory(scanId);
+  }
+
+  Future<String> getModelPath(String scanId) async {
+    final dir = await getScanDirectory(scanId);
+    return '${dir.path}/model.ply';
+  }
+
+  Future<bool> hasModel(String scanId) async {
+    final path = await getModelPath(scanId);
+    return File(path).exists();
+  }
+
   Future<int> calculateSessionSize(String scanId) async {
-    final dir = await getPhotosDirectory(scanId);
+    final dir = await getScanDirectory(scanId);
     if (!await dir.exists()) return 0;
     int total = 0;
-    await for (final entity in dir.list()) {
+    await for (final entity in dir.list(recursive: true)) {
       if (entity is File) {
         total += await entity.length();
       }

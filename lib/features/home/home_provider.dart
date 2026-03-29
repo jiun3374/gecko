@@ -69,4 +69,27 @@ class HomeProvider extends ChangeNotifier {
     await _storage.saveSessions(_sessions);
     notifyListeners();
   }
+
+  Future<void> updateSessionServerId(
+      String scanId, String serverId) async {
+    final idx = _sessions.indexWhere((s) => s.id == scanId);
+    if (idx == -1) return;
+    _sessions[idx].serverId = serverId;
+    await _storage.saveSessions(_sessions);
+    notifyListeners();
+  }
+
+  Future<void> updateSessionModelPath(
+      String scanId, String modelPath) async {
+    final idx = _sessions.indexWhere((s) => s.id == scanId);
+    if (idx == -1) return;
+    _sessions[idx].modelPath = modelPath;
+    await _storage.saveSessions(_sessions);
+    notifyListeners();
+  }
+
+  ScanSession? getSession(String scanId) {
+    final idx = _sessions.indexWhere((s) => s.id == scanId);
+    return idx == -1 ? null : _sessions[idx];
+  }
 }

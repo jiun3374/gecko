@@ -7,12 +7,15 @@ import 'features/capture/capture_provider.dart';
 import 'features/capture/capture_screen.dart';
 import 'features/capture/capture_guide_screen.dart';
 import 'features/home/home_screen.dart';
+import 'features/processing/processing_provider.dart';
 import 'features/processing/processing_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/splash/splash_screen.dart';
 import 'features/upload/upload_provider.dart';
 import 'features/upload/upload_screen.dart';
 import 'features/viewer/viewer_screen.dart';
+import 'repositories/scan_repository.dart';
+import 'services/api_service.dart';
 
 class GeckoApp extends StatelessWidget {
   GeckoApp({super.key});
@@ -46,7 +49,9 @@ class GeckoApp extends StatelessWidget {
       GoRoute(
         path: '/upload/:scanId',
         builder: (context, state) => ChangeNotifierProvider(
-          create: (_) => UploadProvider(),
+          create: (ctx) => UploadProvider(
+            repository: ScanRepository(api: ctx.read<ApiService>()),
+          ),
           child: UploadScreen(
             scanId: state.pathParameters['scanId']!,
           ),
@@ -54,8 +59,13 @@ class GeckoApp extends StatelessWidget {
       ),
       GoRoute(
         path: '/processing/:id',
-        builder: (context, state) => ProcessingScreen(
-          scanId: state.pathParameters['id']!,
+        builder: (context, state) => ChangeNotifierProvider(
+          create: (ctx) => ProcessingProvider(
+            repository: ScanRepository(api: ctx.read<ApiService>()),
+          ),
+          child: ProcessingScreen(
+            scanId: state.pathParameters['id']!,
+          ),
         ),
       ),
       GoRoute(
