@@ -8,10 +8,13 @@ import 'package:provider/provider.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
+import '../../models/capture_mode.dart';
 import '../home/home_provider.dart';
 import 'capture_provider.dart';
 import 'widgets/capture_button.dart';
+import 'widgets/capture_mode_toggle.dart';
 import 'widgets/photo_counter.dart';
+import 'widgets/recording_timer.dart';
 
 class CaptureScreen extends StatefulWidget {
   final String scanId;
@@ -28,7 +31,7 @@ class _CaptureScreenState extends State<CaptureScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _requestCameraPermission();
+    _requestPermissions();
   }
 
   @override
@@ -47,13 +50,16 @@ class _CaptureScreenState extends State<CaptureScreen>
     }
   }
 
-  Future<void> _requestCameraPermission() async {
-    final status = await Permission.camera.request();
+  Future<void> _requestPermissions() async {
+    final cameraStatus = await Permission.camera.request();
     if (!mounted) return;
 
-    if (status.isGranted) {
+    await Permission.microphone.request();
+    if (!mounted) return;
+
+    if (cameraStatus.isGranted) {
       context.read<CaptureProvider>().initialize(widget.scanId);
-    } else if (status.isPermanentlyDenied) {
+    } else if (cameraStatus.isPermanentlyDenied) {
       _showPermissionDeniedDialog();
     }
   }
@@ -64,7 +70,8 @@ class _CaptureScreenState extends State<CaptureScreen>
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         title: const Text('카메라 권한 필요'),
-        content: const Text('3D 스캔을 위해 카메라 접근이 필요합니다.\n설정에서 카메라 권한을 허용해주세요.'),
+        content: const Text(
+            '3D 스캔을 위해 카메라 접근이 필요합니다.\n설정에서 카메라 권한을 허용해주세요.'),
         actions: [
           TextButton(
             onPressed: () {
@@ -87,19 +94,24 @@ class _CaptureScreenState extends State<CaptureScreen>
 
   void _onNextPressed() {
     final provider = context.read<CaptureProvider>();
-    // HomeProvider 업데이트
     context.read<HomeProvider>().updateSessionPhotos(
           widget.scanId,
           provider.photoCount,
           provider.lastPhotoPath,
         );
+    if (provider.hasVideo) {
+      final sessions = context.read<HomeProvider>().sessions;
+      final idx = sessions.indexWhere((s) => s.id == widget.scanId);
+      if (idx != -1) {
+        sessions[idx].videoPath = provider.video!.filePath;
+      }
+    }
     context.push('/upload/${widget.scanId}');
   }
 
   void _onClosePressed() {
     final provider = context.read<CaptureProvider>();
-    if (provider.photoCount > 0) {
-      // 사진이 있으면 HomeProvider 업데이트 후 돌아가기
+    if (provider.photoCount > 0 || provider.hasVideo) {
       context.read<HomeProvider>().updateSessionPhotos(
             widget.scanId,
             provider.photoCount,
@@ -107,6 +119,19 @@ class _CaptureScreenState extends State<CaptureScreen>
           );
     }
     context.pop();
+  }
+
+  void _onCapturePressed() {
+    final provider = context.read<CaptureProvider>();
+    if (provider.captureMode == CaptureMode.photo) {
+      provider.capturePhoto();
+    } else {
+      if (provider.isRecording) {
+        provider.stopVideoRecording();
+      } else {
+        provider.startVideoRecording();
+      }
+    }
   }
 
   @override
@@ -118,17 +143,12 @@ class _CaptureScreenState extends State<CaptureScreen>
       body: SafeArea(
         child: Stack(
           children: [
-            // Camera preview
             _buildCameraPreview(provider),
-
-            // Top bar
             _buildTopBar(provider),
-
-            // Bottom controls
             _buildBottomControls(provider),
 
-            // 50장 도달 알림
-            if (provider.photoCount >= CaptureProvider.maxPhotos)
+            if (provider.captureMode == CaptureMode.photo &&
+                provider.photoCount >= CaptureProvider.maxPhotos)
               Positioned(
                 top: 100,
                 left: GeckoDimensions.md,
@@ -137,7 +157,8 @@ class _CaptureScreenState extends State<CaptureScreen>
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: GeckoColors.warning.withValues(alpha: 0.9),
-                    borderRadius: BorderRadius.circular(GeckoDimensions.radiusSm),
+                    borderRadius:
+                        BorderRadius.circular(GeckoDimensions.radiusSm),
                   ),
                   child: const Text(
                     '최대 촬영 매수(50장)에 도달했습니다. 다음 단계로 이동하세요.',
@@ -160,7 +181,8 @@ class _CaptureScreenState extends State<CaptureScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.error_outline, size: 48, color: GeckoColors.error),
+              const Icon(Icons.error_outline,
+                  size: 48, color: GeckoColors.error),
               const SizedBox(height: 16),
               Text(
                 provider.errorMessage!,
@@ -212,12 +234,32 @@ class _CaptureScreenState extends State<CaptureScreen>
           children: [
             IconButton(
               icon: const Icon(Icons.close, color: Colors.white),
-              onPressed: _onClosePressed,
+              onPressed: provider.isRecording ? null : _onClosePressed,
             ),
-            PhotoCounter(count: provider.photoCount),
+            if (provider.isRecording)
+              RecordingTimer(durationText: provider.recordingDurationText)
+            else if (provider.captureMode == CaptureMode.photo)
+              PhotoCounter(count: provider.photoCount)
+            else if (provider.hasVideo)
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.green.withValues(alpha: 0.7),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '영상 ${provider.video!.formattedDuration}',
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                ),
+              )
+            else
+              const SizedBox(width: 48),
             IconButton(
               icon: const Icon(Icons.help_outline, color: Colors.white),
-              onPressed: () => context.push('/capture/${widget.scanId}/guide'),
+              onPressed: provider.isRecording
+                  ? null
+                  : () => context.push('/capture/${widget.scanId}/guide'),
             ),
           ],
         ),
@@ -242,30 +284,46 @@ class _CaptureScreenState extends State<CaptureScreen>
             ],
           ),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // Last photo thumbnail
-            _buildThumbnail(provider),
-            // Capture button
-            CaptureButton(
-              enabled: provider.canCapture,
-              onPressed: () => provider.capturePhoto(),
-            ),
-            // Next button
-            GestureDetector(
-              onTap: provider.photoCount > 0 ? _onNextPressed : null,
-              child: Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: provider.photoCount > 0
-                      ? GeckoColors.primary
-                      : Colors.white.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(GeckoDimensions.radiusFull),
-                ),
-                child: const Icon(Icons.arrow_forward, color: Colors.white),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: CaptureModeToggle(
+                mode: provider.captureMode,
+                enabled: !provider.isRecording && !provider.isCapturing,
+                onToggle: provider.toggleCaptureMode,
               ),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                _buildThumbnail(provider),
+                CaptureButton(
+                  enabled: provider.canCapture,
+                  mode: provider.captureMode,
+                  isRecording: provider.isRecording,
+                  onPressed: _onCapturePressed,
+                ),
+                GestureDetector(
+                  onTap: provider.canProceed && !provider.isRecording
+                      ? _onNextPressed
+                      : null,
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: provider.canProceed && !provider.isRecording
+                          ? GeckoColors.primary
+                          : Colors.white.withValues(alpha: 0.2),
+                      borderRadius:
+                          BorderRadius.circular(GeckoDimensions.radiusFull),
+                    ),
+                    child:
+                        const Icon(Icons.arrow_forward, color: Colors.white),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -274,6 +332,20 @@ class _CaptureScreenState extends State<CaptureScreen>
   }
 
   Widget _buildThumbnail(CaptureProvider provider) {
+    if (provider.captureMode == CaptureMode.video && provider.hasVideo) {
+      return Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          color: Colors.red.withValues(alpha: 0.3),
+          border:
+              Border.all(color: Colors.red.withValues(alpha: 0.6), width: 2),
+        ),
+        child: const Icon(Icons.videocam, color: Colors.white, size: 24),
+      );
+    }
+
     final path = provider.lastPhotoPath;
     if (path != null && File(path).existsSync()) {
       return ClipRRect(
@@ -287,12 +359,14 @@ class _CaptureScreenState extends State<CaptureScreen>
         ),
       );
     }
+
     return Container(
       width: 48,
       height: 48,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.3), width: 2),
+        border: Border.all(
+            color: Colors.white.withValues(alpha: 0.3), width: 2),
       ),
     );
   }

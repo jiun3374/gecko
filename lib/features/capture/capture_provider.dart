@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../models/capture_mode.dart';
 import '../../models/photo.dart';
+import '../../models/video.dart';
 import '../../services/local_storage_service.dart';
 
 class CaptureProvider extends ChangeNotifier {
@@ -20,21 +23,63 @@ class CaptureProvider extends ChangeNotifier {
   String? _errorMessage;
   String _scanId = '';
 
+  // 영상 촬영 관련
+  CaptureMode _captureMode = CaptureMode.photo;
+  bool _isRecording = false;
+  Duration _recordingDuration = Duration.zero;
+  Timer? _recordingTimer;
+  Video? _video;
+
   CameraController? get controller => _controller;
   List<Photo> get photos => _photos;
   bool get isInitialized => _isInitialized;
   bool get isCapturing => _isCapturing;
   int get photoCount => _photos.length;
-  bool get canCapture => _isInitialized && !_isCapturing && _photos.length < maxPhotos;
   String? get errorMessage => _errorMessage;
-  String? get lastPhotoPath => _photos.isNotEmpty ? _photos.last.filePath : null;
+  String? get lastPhotoPath =>
+      _photos.isNotEmpty ? _photos.last.filePath : null;
+
+  // 영상 관련 getter
+  CaptureMode get captureMode => _captureMode;
+  bool get isRecording => _isRecording;
+  Duration get recordingDuration => _recordingDuration;
+  Video? get video => _video;
+  bool get hasVideo => _video != null;
+
+  bool get canCapture {
+    if (!_isInitialized || _isCapturing) return false;
+    if (_captureMode == CaptureMode.photo) {
+      return _photos.length < maxPhotos;
+    }
+    return !_isRecording; // 영상 모드: 녹화 중이 아닐 때만 시작 가능
+  }
+
+  bool get canProceed {
+    // 사진이 있거나 영상이 있으면 다음 단계 가능
+    return photoCount > 0 || hasVideo;
+  }
+
+  String get recordingDurationText {
+    final min = _recordingDuration.inMinutes;
+    final sec = _recordingDuration.inSeconds % 60;
+    return '${min.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}';
+  }
+
+  void toggleCaptureMode() {
+    if (_isRecording || _isCapturing) return;
+    _captureMode = _captureMode == CaptureMode.photo
+        ? CaptureMode.video
+        : CaptureMode.photo;
+    notifyListeners();
+  }
 
   Future<void> initialize(String scanId) async {
     _scanId = scanId;
     _errorMessage = null;
 
-    // 기존 사진 로드
+    // 기존 데이터 로드
     _photos = await _storage.loadPhotos(scanId);
+    _video = await _storage.loadVideo(scanId);
 
     // 카메라 초기화
     try {
@@ -48,7 +93,7 @@ class CaptureProvider extends ChangeNotifier {
       _controller = CameraController(
         cameras.first,
         ResolutionPreset.high,
-        enableAudio: false,
+        enableAudio: true,
       );
 
       await _controller!.initialize();
@@ -61,7 +106,10 @@ class CaptureProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ── 사진 촬영 ──
+
   Future<void> capturePhoto() async {
+    if (_captureMode != CaptureMode.photo) return;
     if (!canCapture || _controller == null) return;
 
     _isCapturing = true;
@@ -70,7 +118,6 @@ class CaptureProvider extends ChangeNotifier {
     try {
       final xFile = await _controller!.takePicture();
 
-      // 파일을 앱 디렉토리로 복사
       final dir = await _storage.getPhotosDirectory(_scanId);
       if (!await dir.exists()) {
         await dir.create(recursive: true);
@@ -80,7 +127,6 @@ class CaptureProvider extends ChangeNotifier {
       final destPath = '${dir.path}/photo_$photoNum.jpg';
       await File(xFile.path).copy(destPath);
 
-      // Photo 모델 생성
       final photo = Photo(
         id: _uuid.v4(),
         scanId: _scanId,
@@ -89,7 +135,6 @@ class CaptureProvider extends ChangeNotifier {
       );
       _photos.add(photo);
 
-      // 저장
       await _storage.savePhotos(_scanId, _photos);
     } catch (e) {
       _errorMessage = '촬영 실패: $e';
@@ -99,7 +144,79 @@ class CaptureProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ── 영상 촬영 ──
+
+  Future<void> startVideoRecording() async {
+    if (_captureMode != CaptureMode.video) return;
+    if (_isRecording || _controller == null || !_isInitialized) return;
+
+    try {
+      await _controller!.startVideoRecording();
+      _isRecording = true;
+      _recordingDuration = Duration.zero;
+      _recordingTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        _recordingDuration += const Duration(seconds: 1);
+        notifyListeners();
+      });
+      _errorMessage = null;
+    } catch (e) {
+      _errorMessage = '녹화 시작 실패: $e';
+    }
+    notifyListeners();
+  }
+
+  Future<void> stopVideoRecording() async {
+    if (!_isRecording || _controller == null) return;
+
+    _recordingTimer?.cancel();
+    _recordingTimer = null;
+
+    try {
+      final xFile = await _controller!.stopVideoRecording();
+
+      final dir = await _storage.getScanDirectory(_scanId);
+      if (!await dir.exists()) {
+        await dir.create(recursive: true);
+      }
+
+      final destPath = '${dir.path}/video.mp4';
+      await File(xFile.path).copy(destPath);
+
+      // 기존 영상 파일 삭제
+      if (_video != null) {
+        final oldFile = File(_video!.filePath);
+        if (await oldFile.exists()) await oldFile.delete();
+      }
+
+      _video = Video(
+        id: _uuid.v4(),
+        scanId: _scanId,
+        filePath: destPath,
+        capturedAt: DateTime.now(),
+        durationMs: _recordingDuration.inMilliseconds,
+      );
+
+      await _storage.saveVideo(_scanId, _video!);
+    } catch (e) {
+      _errorMessage = '녹화 저장 실패: $e';
+    }
+
+    _isRecording = false;
+    notifyListeners();
+  }
+
+  Future<void> deleteVideo() async {
+    if (_video == null) return;
+    final file = File(_video!.filePath);
+    if (await file.exists()) await file.delete();
+    _video = null;
+    await _storage.deleteVideo(_scanId);
+    notifyListeners();
+  }
+
   Future<void> disposeCamera() async {
+    _recordingTimer?.cancel();
+    _recordingTimer = null;
     await _controller?.dispose();
     _controller = null;
     _isInitialized = false;

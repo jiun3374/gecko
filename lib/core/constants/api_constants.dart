@@ -11,13 +11,15 @@ abstract class ApiConstants {
 
   // Endpoints
   static const String scans = '/scans';
-  static const String photos = '/photos';
-  static const String process = '/process';
-  static const String status = '/status';
-  static const String model = '/model';
+  static String scanEndpoint(String id) => '/scans/$id';
+  static String photosEndpoint(String id) => '/scans/$id/photos';
+  static String videoEndpoint(String id) => '/scans/$id/video';
+  static String processEndpoint(String id) => '/scans/$id/process';
+  static String statusEndpoint(String id) => '/scans/$id/status';
+  static String modelEndpoint(String id) => '/scans/$id/model';
 
   // Timeout (milliseconds)
   static const int connectTimeout = 10000;
   static const int receiveTimeout = 30000;
-  static const int uploadTimeout = 120000;
+  static const int uploadTimeout = 300000; // 5분 (영상 업로드)
 }
