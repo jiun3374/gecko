@@ -29,6 +29,7 @@ class UploadProvider extends ChangeNotifier {
   bool get hasVideo => _video != null;
   int get totalSizeBytes => _totalSizeBytes;
   bool get isLoading => _isLoading;
+  bool get canUpload => _photos.length >= 20 || _video != null;
   int get photoCount => _photos.length;
 
   bool get isUploading => _isUploading;
@@ -42,10 +43,31 @@ class UploadProvider extends ChangeNotifier {
     return '${(_totalSizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
-  Future<void> loadPhotos(String scanId) async {
+  Set<String> _selectedPhotoIds = {}; // 선택된 사진 ID들
+  Set<String> get selectedPhotoIds => _selectedPhotoIds;
+
+  // 사진 선택 토글 함수
+  void toggleSelection(String photoId) {
+    if (_selectedPhotoIds.contains(photoId)) {
+      _selectedPhotoIds.remove(photoId);
+    } else {
+      _selectedPhotoIds.add(photoId);
+    }
+    notifyListeners();
+  }
+
+  // 전체 선택/해제 기능 (필요시)
+  void clearSelection() {
+    _selectedPhotoIds.clear();
+    notifyListeners();
+  }
+
+  // 메서드 이름을 loadMedia로 변경합니다.
+  Future<void> loadMedia(String scanId) async {
     _isLoading = true;
     notifyListeners();
 
+    // 사진, 영상, 전체 용량을 모두 불러옵니다.
     _photos = await _storage.loadPhotos(scanId);
     _video = await _storage.loadVideo(scanId);
     _totalSizeBytes = await _storage.calculateSessionSize(scanId);
@@ -85,8 +107,7 @@ class UploadProvider extends ChangeNotifier {
   }
 
   /// 서버에 업로드. 성공 시 serverId 반환, 실패 시 null.
-  Future<String?> uploadToServer(
-      String scanId, ScanSession session) async {
+  Future<String?> uploadToServer(String scanId, ScanSession session) async {
     if (_repository == null) {
       _uploadError = '서버 연결이 설정되지 않았습니다';
       notifyListeners();

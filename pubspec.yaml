@@ -24,6 +24,11 @@ dependencies:
   # Camera
   camera: ^0.11.0
 
+  #video
+  video_player: ^2.8.1
+  chewie: ^1.7.1
+  video_thumbnail: ^0.5.3
+
   # Permissions
   permission_handler: ^11.3.0
 

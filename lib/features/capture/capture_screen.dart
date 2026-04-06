@@ -68,44 +68,48 @@ class _CaptureScreenState extends State<CaptureScreen>
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        title: const Text('카메라 권한 필요'),
-        content: const Text(
-            '3D 스캔을 위해 카메라 접근이 필요합니다.\n설정에서 카메라 권한을 허용해주세요.'),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              context.pop();
-            },
-            child: const Text('돌아가기'),
+      builder:
+          (ctx) => AlertDialog(
+            title: const Text('카메라 권한 필요'),
+            content: const Text(
+              '3D 스캔을 위해 카메라 접근이 필요합니다.\n설정에서 카메라 권한을 허용해주세요.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  context.pop();
+                },
+                child: const Text('돌아가기'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  openAppSettings();
+                },
+                child: const Text('설정으로 이동'),
+              ),
+            ],
           ),
-          FilledButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              openAppSettings();
-            },
-            child: const Text('설정으로 이동'),
-          ),
-        ],
-      ),
     );
   }
 
   void _onNextPressed() {
     final provider = context.read<CaptureProvider>();
-    context.read<HomeProvider>().updateSessionPhotos(
-          widget.scanId,
-          provider.photoCount,
-          provider.lastPhotoPath,
-        );
+    final homeProvider = context.read<HomeProvider>();
+
+    // 1. 사진 정보 업데이트
+    homeProvider.updateSessionPhotos(
+      widget.scanId,
+      provider.photoCount,
+      provider.lastPhotoPath,
+    );
+
+    // 2. 영상 정보 업데이트 (새로 만든 메서드 사용)
     if (provider.hasVideo) {
-      final sessions = context.read<HomeProvider>().sessions;
-      final idx = sessions.indexWhere((s) => s.id == widget.scanId);
-      if (idx != -1) {
-        sessions[idx].videoPath = provider.video!.filePath;
-      }
+      homeProvider.updateSessionVideo(widget.scanId, provider.video!.filePath);
     }
+
     context.push('/upload/${widget.scanId}');
   }
 
@@ -113,10 +117,10 @@ class _CaptureScreenState extends State<CaptureScreen>
     final provider = context.read<CaptureProvider>();
     if (provider.photoCount > 0 || provider.hasVideo) {
       context.read<HomeProvider>().updateSessionPhotos(
-            widget.scanId,
-            provider.photoCount,
-            provider.lastPhotoPath,
-          );
+        widget.scanId,
+        provider.photoCount,
+        provider.lastPhotoPath,
+      );
     }
     context.pop();
   }
@@ -157,8 +161,9 @@ class _CaptureScreenState extends State<CaptureScreen>
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: GeckoColors.warning.withValues(alpha: 0.9),
-                    borderRadius:
-                        BorderRadius.circular(GeckoDimensions.radiusSm),
+                    borderRadius: BorderRadius.circular(
+                      GeckoDimensions.radiusSm,
+                    ),
                   ),
                   child: const Text(
                     '최대 촬영 매수(50장)에 도달했습니다. 다음 단계로 이동하세요.',
@@ -181,8 +186,11 @@ class _CaptureScreenState extends State<CaptureScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.error_outline,
-                  size: 48, color: GeckoColors.error),
+              const Icon(
+                Icons.error_outline,
+                size: 48,
+                color: GeckoColors.error,
+              ),
               const SizedBox(height: 16),
               Text(
                 provider.errorMessage!,
@@ -207,9 +215,7 @@ class _CaptureScreenState extends State<CaptureScreen>
       );
     }
 
-    return Center(
-      child: CameraPreview(provider.controller!),
-    );
+    return Center(child: CameraPreview(provider.controller!));
   }
 
   Widget _buildTopBar(CaptureProvider provider) {
@@ -223,10 +229,7 @@ class _CaptureScreenState extends State<CaptureScreen>
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [
-              Colors.black.withValues(alpha: 0.6),
-              Colors.transparent,
-            ],
+            colors: [Colors.black.withValues(alpha: 0.6), Colors.transparent],
           ),
         ),
         child: Row(
@@ -242,8 +245,10 @@ class _CaptureScreenState extends State<CaptureScreen>
               PhotoCounter(count: provider.photoCount)
             else if (provider.hasVideo)
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.green.withValues(alpha: 0.7),
                   borderRadius: BorderRadius.circular(12),
@@ -257,9 +262,10 @@ class _CaptureScreenState extends State<CaptureScreen>
               const SizedBox(width: 48),
             IconButton(
               icon: const Icon(Icons.help_outline, color: Colors.white),
-              onPressed: provider.isRecording
-                  ? null
-                  : () => context.push('/capture/${widget.scanId}/guide'),
+              onPressed:
+                  provider.isRecording
+                      ? null
+                      : () => context.push('/capture/${widget.scanId}/guide'),
             ),
           ],
         ),
@@ -278,10 +284,7 @@ class _CaptureScreenState extends State<CaptureScreen>
           gradient: LinearGradient(
             begin: Alignment.bottomCenter,
             end: Alignment.topCenter,
-            colors: [
-              Colors.black.withValues(alpha: 0.6),
-              Colors.transparent,
-            ],
+            colors: [Colors.black.withValues(alpha: 0.6), Colors.transparent],
           ),
         ),
         child: Column(
@@ -306,21 +309,23 @@ class _CaptureScreenState extends State<CaptureScreen>
                   onPressed: _onCapturePressed,
                 ),
                 GestureDetector(
-                  onTap: provider.canProceed && !provider.isRecording
-                      ? _onNextPressed
-                      : null,
+                  onTap:
+                      provider.canProceed && !provider.isRecording
+                          ? _onNextPressed
+                          : null,
                   child: Container(
                     width: 48,
                     height: 48,
                     decoration: BoxDecoration(
-                      color: provider.canProceed && !provider.isRecording
-                          ? GeckoColors.primary
-                          : Colors.white.withValues(alpha: 0.2),
-                      borderRadius:
-                          BorderRadius.circular(GeckoDimensions.radiusFull),
+                      color:
+                          provider.canProceed && !provider.isRecording
+                              ? GeckoColors.primary
+                              : Colors.white.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(
+                        GeckoDimensions.radiusFull,
+                      ),
                     ),
-                    child:
-                        const Icon(Icons.arrow_forward, color: Colors.white),
+                    child: const Icon(Icons.arrow_forward, color: Colors.white),
                   ),
                 ),
               ],
@@ -339,8 +344,10 @@ class _CaptureScreenState extends State<CaptureScreen>
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(8),
           color: Colors.red.withValues(alpha: 0.3),
-          border:
-              Border.all(color: Colors.red.withValues(alpha: 0.6), width: 2),
+          border: Border.all(
+            color: Colors.red.withValues(alpha: 0.6),
+            width: 2,
+          ),
         ),
         child: const Icon(Icons.videocam, color: Colors.white, size: 24),
       );
@@ -366,7 +373,9 @@ class _CaptureScreenState extends State<CaptureScreen>
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
-            color: Colors.white.withValues(alpha: 0.3), width: 2),
+          color: Colors.white.withValues(alpha: 0.3),
+          width: 2,
+        ),
       ),
     );
   }

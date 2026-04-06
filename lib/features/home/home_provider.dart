@@ -70,8 +70,7 @@ class HomeProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> updateSessionServerId(
-      String scanId, String serverId) async {
+  Future<void> updateSessionServerId(String scanId, String serverId) async {
     final idx = _sessions.indexWhere((s) => s.id == scanId);
     if (idx == -1) return;
     _sessions[idx].serverId = serverId;
@@ -79,12 +78,21 @@ class HomeProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> updateSessionModelPath(
-      String scanId, String modelPath) async {
+  Future<void> updateSessionModelPath(String scanId, String modelPath) async {
     final idx = _sessions.indexWhere((s) => s.id == scanId);
     if (idx == -1) return;
     _sessions[idx].modelPath = modelPath;
     await _storage.saveSessions(_sessions);
+    notifyListeners();
+  }
+
+  // 영상 경로를 세션에 저장하고 로컬 저장소에 업데이트하는 메서드
+  Future<void> updateSessionVideo(String scanId, String? videoPath) async {
+    final idx = _sessions.indexWhere((s) => s.id == scanId);
+    if (idx == -1) return;
+
+    _sessions[idx].videoPath = videoPath;
+    await _storage.saveSessions(_sessions); // 디바이스에 즉시 저장
     notifyListeners();
   }
 
