@@ -8,6 +8,7 @@ class ProcessingProvider extends ChangeNotifier {
   final ScanRepository _repository;
 
   Timer? _pollingTimer;
+  bool _isPolling = false;
   int _consecutiveFailures = 0;
 
   double _progress = 0.0;
@@ -67,6 +68,8 @@ class ProcessingProvider extends ChangeNotifier {
   }
 
   Future<void> _poll(String serverId, String scanId) async {
+    if (_isPolling) return;
+    _isPolling = true;
     try {
       final status = await _repository.checkStatus(serverId);
       _consecutiveFailures = 0;
@@ -92,6 +95,8 @@ class ProcessingProvider extends ChangeNotifier {
         _errorMessage = '서버 연결에 실패했습니다. 네트워크를 확인해주세요.';
         notifyListeners();
       }
+    } finally {
+      _isPolling = false;
     }
   }
 

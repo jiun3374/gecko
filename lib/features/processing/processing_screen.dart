@@ -20,6 +20,7 @@ class ProcessingScreen extends StatefulWidget {
 class _ProcessingScreenState extends State<ProcessingScreen>
     with WidgetsBindingObserver {
   String? _serverId;
+  bool _noServerId = false;
 
   @override
   void initState() {
@@ -34,6 +35,8 @@ class _ProcessingScreenState extends State<ProcessingScreen>
         context
             .read<ProcessingProvider>()
             .startPolling(_serverId!, widget.scanId);
+      } else {
+        setState(() => _noServerId = true);
       }
     });
   }
@@ -46,6 +49,7 @@ class _ProcessingScreenState extends State<ProcessingScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
     final provider = context.read<ProcessingProvider>();
     if (state == AppLifecycleState.paused) {
       provider.stopPolling();
@@ -57,6 +61,28 @@ class _ProcessingScreenState extends State<ProcessingScreen>
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<ProcessingProvider>();
+
+    if (_noServerId) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('처리 중'),
+          leading: IconButton(
+            icon: const Icon(Icons.close),
+            onPressed: () => context.go('/home'),
+          ),
+        ),
+        body: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(32),
+            child: Text(
+              '서버 ID를 찾을 수 없습니다.\n업로드가 정상적으로 완료되었는지 확인해주세요.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 16, color: GeckoColors.textSecondary),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(

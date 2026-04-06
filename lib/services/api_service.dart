@@ -7,9 +7,9 @@ import '../models/processing_status.dart';
 class ApiService {
   late final Dio _dio;
 
-  ApiService() {
+  ApiService({String? baseUrl}) {
     _dio = Dio(BaseOptions(
-      baseUrl: ApiConstants.baseUrl,
+      baseUrl: baseUrl ?? ApiConstants.baseUrl,
       connectTimeout:
           Duration(milliseconds: ApiConstants.connectTimeout),
       receiveTimeout:
@@ -22,6 +22,14 @@ class ApiService {
         responseBody: true,
       ));
     }
+  }
+
+  /// 현재 서버 base URL
+  String get baseUrl => _dio.options.baseUrl;
+
+  /// 서버 base URL 변경 (설정에서 사용)
+  void updateBaseUrl(String url) {
+    _dio.options.baseUrl = url;
   }
 
   /// 서버에 새 스캔 세션 생성 → serverId 반환
@@ -38,7 +46,11 @@ class ApiService {
         'has_video': hasVideo,
       },
     );
-    return response.data['scan_id'] as String;
+    final scanId = response.data?['scan_id'];
+    if (scanId == null) {
+      throw Exception('서버 응답에 scan_id가 없습니다');
+    }
+    return scanId as String;
   }
 
   /// 사진 업로드 (multipart)

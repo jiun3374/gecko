@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_unity_widget/flutter_unity_widget.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/app_colors.dart';
@@ -32,6 +34,8 @@ class _ViewerBody extends StatefulWidget {
 }
 
 class _ViewerBodyState extends State<_ViewerBody> {
+  bool _autoRetried = false;
+
   @override
   void initState() {
     super.initState();
@@ -40,6 +44,22 @@ class _ViewerBodyState extends State<_ViewerBody> {
       final session =
           context.read<HomeProvider>().getSession(widget.scanId);
       context.read<ViewerProvider>().loadModel(session?.modelPath);
+    });
+
+    // 첫 진입 시 Unity 초기화 대기 후 자동 재진입
+    Future.delayed(const Duration(seconds: 3), () {
+      if (!mounted) return;
+      final provider = context.read<ViewerProvider>();
+      if (!provider.isUnityReady && !_autoRetried) {
+        _autoRetried = true;
+        provider.log('Unity 미응답 → 자동 재시도');
+        context.pop();
+        Future.delayed(const Duration(milliseconds: 300), () {
+          if (mounted) {
+            context.push('/viewer/${widget.scanId}');
+          }
+        });
+      }
     });
   }
 
@@ -61,6 +81,52 @@ class _ViewerBodyState extends State<_ViewerBody> {
           FeatureFlags.unityViewerEnabled
               ? _buildUnityViewer(provider)
               : _buildPlaceholder(provider),
+
+          // 디버그 상태 표시
+          Positioned(
+            top: 90,
+            left: GeckoDimensions.md,
+            right: GeckoDimensions.md,
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.7),
+                borderRadius:
+                    BorderRadius.circular(GeckoDimensions.radiusSm),
+              ),
+              child: Text(
+                'Unity Ready: ${provider.isUnityReady}\n'
+                'Model Loaded: ${provider.isModelLoaded}\n'
+                'Error: ${provider.errorMessage ?? "없음"}\n'
+                '--- Log ---\n'
+                '${provider.debugLog.isEmpty ? "(아직 로그 없음)" : provider.debugLog}',
+                style: const TextStyle(
+                    color: Colors.white, fontSize: 11, height: 1.4),
+              ),
+            ),
+          ),
+
+          // 에러 메시지
+          if (provider.errorMessage != null)
+            Positioned(
+              top: 100,
+              left: GeckoDimensions.md,
+              right: GeckoDimensions.md,
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: GeckoColors.error.withValues(alpha: 0.9),
+                  borderRadius:
+                      BorderRadius.circular(GeckoDimensions.radiusSm),
+                ),
+                child: Text(
+                  provider.errorMessage!,
+                  style:
+                      const TextStyle(color: Colors.white, fontSize: 13),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
 
           // 하단 컨트롤
           Positioned(
@@ -125,13 +191,41 @@ class _ViewerBodyState extends State<_ViewerBody> {
   }
 
   Widget _buildUnityViewer(ViewerProvider provider) {
-    // Unity export가 준비되면 여기에 UnityWidget 배치
-    // return UnityWidget(
-    //   onUnityCreated: provider.onUnityCreated,
-    //   onUnityMessage: provider.onUnityMessage,
-    //   fullscreen: false,
-    // );
-    return _buildPlaceholder(provider);
+    return Stack(
+      children: [
+        UnityWidget(
+          onUnityCreated: (controller) =>
+              provider.onUnityCreated(controller),
+          onUnityMessage: (message) => provider.onUnityMessage(message),
+          onUnitySceneLoaded: (scene) =>
+              provider.log('Scene loaded: $scene'),
+          onUnityUnloaded: () => provider.log('Unity unloaded'),
+          fullscreen: true,
+          useAndroidViewSurface: false,
+          runImmediately: true,
+          printSetupLog: true,
+        ),
+        // Unity 초기화 중 로딩 오버레이
+        if (!provider.isUnityReady)
+          Container(
+            color: const Color(0xFF1A1A2E),
+            child: const Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(color: Colors.white),
+                  SizedBox(height: 16),
+                  Text(
+                    'Unity 3D 뷰어 로딩 중...\n처음 실행 시 시간이 걸릴 수 있습니다',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white70, fontSize: 14),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   Widget _buildPlaceholder(ViewerProvider provider) {

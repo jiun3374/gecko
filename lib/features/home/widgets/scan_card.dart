@@ -79,6 +79,15 @@ class ScanCard extends StatelessWidget {
           height: 64,
           fit: BoxFit.cover,
           cacheWidth: 128,
+          errorBuilder: (_, __, ___) => Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: GeckoColors.primary.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(GeckoDimensions.radiusSm),
+            ),
+            child: const Icon(Icons.broken_image, color: GeckoColors.primary),
+          ),
         ),
       );
     }

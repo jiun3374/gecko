@@ -1,9 +1,11 @@
+import '../models/capture_mode.dart';
 import 'scan_status.dart';
 
 class ScanSession {
   final String id;
   final String name;
   final DateTime createdAt;
+  final CaptureMode captureMode;
   ScanStatus status;
   int photoCount;
   String? thumbnailPath;
@@ -19,6 +21,7 @@ class ScanSession {
     required this.id,
     required this.name,
     required this.createdAt,
+    this.captureMode = CaptureMode.photo,
     this.status = ScanStatus.created,
     this.photoCount = 0,
     this.thumbnailPath,
@@ -38,6 +41,7 @@ class ScanSession {
         'id': id,
         'name': name,
         'createdAt': createdAt.toIso8601String(),
+        'captureMode': captureMode.name,
         'status': status.name,
         'photoCount': photoCount,
         'thumbnailPath': thumbnailPath,
@@ -54,6 +58,10 @@ class ScanSession {
         id: json['id'] as String,
         name: json['name'] as String,
         createdAt: DateTime.parse(json['createdAt'] as String),
+        captureMode: CaptureMode.values.firstWhere(
+          (m) => m.name == json['captureMode'],
+          orElse: () => CaptureMode.photo,
+        ),
         status: ScanStatus.values.firstWhere(
           (s) => s.name == json['status'],
           orElse: () => ScanStatus.created,

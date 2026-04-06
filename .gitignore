@@ -1,6 +1,9 @@
 # Claude Code
 .claude/
 
+# Unity export (별도 배포)
+android/unityLibrary/
+
 # Miscellaneous
 *.class
 *.log

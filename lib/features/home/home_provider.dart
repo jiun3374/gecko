@@ -1,6 +1,7 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart' show ChangeNotifier, debugPrint;
 import 'package:uuid/uuid.dart';
 
+import '../../models/capture_mode.dart';
 import '../../models/scan_session.dart';
 import '../../models/scan_status.dart';
 import '../../services/local_storage_service.dart';
@@ -19,19 +20,25 @@ class HomeProvider extends ChangeNotifier {
     _isLoading = true;
     notifyListeners();
 
-    _sessions = await _storage.loadSessions();
-    // 최신 순 정렬
-    _sessions.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    try {
+      _sessions = await _storage.loadSessions();
+      // 최신 순 정렬
+      _sessions.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    } catch (e) {
+      debugPrint('세션 로드 실패: $e');
+      _sessions = [];
+    }
 
     _isLoading = false;
     notifyListeners();
   }
 
-  Future<String> createSession(String name) async {
+  Future<String> createSession(String name, CaptureMode mode) async {
     final session = ScanSession(
       id: _uuid.v4(),
       name: name,
       createdAt: DateTime.now(),
+      captureMode: mode,
       status: ScanStatus.capturing,
     );
     _sessions.insert(0, session);
@@ -66,6 +73,15 @@ class HomeProvider extends ChangeNotifier {
     if (thumbnailPath != null) {
       _sessions[idx].thumbnailPath = thumbnailPath;
     }
+    await _storage.saveSessions(_sessions);
+    notifyListeners();
+  }
+
+  Future<void> updateSessionVideoPath(
+      String scanId, String videoPath) async {
+    final idx = _sessions.indexWhere((s) => s.id == scanId);
+    if (idx == -1) return;
+    _sessions[idx].videoPath = videoPath;
     await _storage.saveSessions(_sessions);
     notifyListeners();
   }

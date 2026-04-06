@@ -46,9 +46,15 @@ class UploadProvider extends ChangeNotifier {
     _isLoading = true;
     notifyListeners();
 
-    _photos = await _storage.loadPhotos(scanId);
-    _video = await _storage.loadVideo(scanId);
-    _totalSizeBytes = await _storage.calculateSessionSize(scanId);
+    try {
+      _photos = await _storage.loadPhotos(scanId);
+      _video = await _storage.loadVideo(scanId);
+      _totalSizeBytes = await _storage.calculateSessionSize(scanId);
+    } catch (e) {
+      _photos = [];
+      _video = null;
+      _totalSizeBytes = 0;
+    }
 
     _isLoading = false;
     notifyListeners();
@@ -59,11 +65,15 @@ class UploadProvider extends ChangeNotifier {
     if (idx == -1) return;
 
     final photo = _photos[idx];
-    final file = File(photo.filePath);
-    if (await file.exists()) {
-      final fileSize = await file.length();
-      await file.delete();
-      _totalSizeBytes -= fileSize;
+    try {
+      final file = File(photo.filePath);
+      if (await file.exists()) {
+        final fileSize = await file.length();
+        await file.delete();
+        _totalSizeBytes -= fileSize;
+      }
+    } catch (_) {
+      // 파일 삭제 실패해도 목록에서는 제거
     }
 
     _photos.removeAt(idx);
@@ -73,11 +83,15 @@ class UploadProvider extends ChangeNotifier {
 
   Future<void> deleteVideo(String scanId) async {
     if (_video == null) return;
-    final file = File(_video!.filePath);
-    if (await file.exists()) {
-      final fileSize = await file.length();
-      await file.delete();
-      _totalSizeBytes -= fileSize;
+    try {
+      final file = File(_video!.filePath);
+      if (await file.exists()) {
+        final fileSize = await file.length();
+        await file.delete();
+        _totalSizeBytes -= fileSize;
+      }
+    } catch (_) {
+      // 파일 삭제 실패해도 메타데이터는 제거
     }
     _video = null;
     await _storage.deleteVideo(scanId);
