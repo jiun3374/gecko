@@ -47,7 +47,7 @@ class CaptureProvider extends ChangeNotifier {
   bool get hasVideo => _video != null;
 
   bool get canCapture {
-    if (!_isInitialized || _isCapturing) return false;
+    if (!_isInitialized || _isCapturing || _controller == null) return false;
     if (_captureMode == CaptureMode.photo) {
       return _photos.length < maxPhotos;
     }
@@ -65,12 +65,8 @@ class CaptureProvider extends ChangeNotifier {
     return '${min.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}';
   }
 
-  void toggleCaptureMode() {
-    if (_isRecording || _isCapturing) return;
-    _captureMode = _captureMode == CaptureMode.photo
-        ? CaptureMode.video
-        : CaptureMode.photo;
-    notifyListeners();
+  void setCaptureMode(CaptureMode mode) {
+    _captureMode = mode;
   }
 
   Future<void> initialize(String scanId) async {
@@ -217,14 +213,19 @@ class CaptureProvider extends ChangeNotifier {
   Future<void> disposeCamera() async {
     _recordingTimer?.cancel();
     _recordingTimer = null;
-    await _controller?.dispose();
+    final ctrl = _controller;
     _controller = null;
     _isInitialized = false;
+    await ctrl?.dispose();
   }
 
   @override
   void dispose() {
-    disposeCamera();
+    _recordingTimer?.cancel();
+    _recordingTimer = null;
+    _controller?.dispose();
+    _controller = null;
+    _isInitialized = false;
     super.dispose();
   }
 }

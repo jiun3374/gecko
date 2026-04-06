@@ -10,8 +10,21 @@ import '../models/video.dart';
 
 class LocalStorageService {
   static const _sessionsKey = 'scan_sessions';
+  static const _serverUrlKey = 'server_url';
   static String _photosKey(String scanId) => 'photos_$scanId';
   static String _videoKey(String scanId) => 'video_$scanId';
+
+  // ── Server URL ──
+
+  Future<String?> loadServerUrl() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_serverUrlKey);
+  }
+
+  Future<void> saveServerUrl(String url) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_serverUrlKey, url);
+  }
 
   // ── Sessions ──
 

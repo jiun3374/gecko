@@ -12,7 +12,6 @@ import '../../models/capture_mode.dart';
 import '../home/home_provider.dart';
 import 'capture_provider.dart';
 import 'widgets/capture_button.dart';
-import 'widgets/capture_mode_toggle.dart';
 import 'widgets/photo_counter.dart';
 import 'widgets/recording_timer.dart';
 
@@ -42,6 +41,7 @@ class _CaptureScreenState extends State<CaptureScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
     final provider = context.read<CaptureProvider>();
     if (state == AppLifecycleState.inactive) {
       provider.disposeCamera();
@@ -58,7 +58,14 @@ class _CaptureScreenState extends State<CaptureScreen>
     if (!mounted) return;
 
     if (cameraStatus.isGranted) {
-      context.read<CaptureProvider>().initialize(widget.scanId);
+      if (!mounted) return;
+      final session =
+          context.read<HomeProvider>().getSession(widget.scanId);
+      final provider = context.read<CaptureProvider>();
+      if (session != null) {
+        provider.setCaptureMode(session.captureMode);
+      }
+      provider.initialize(widget.scanId);
     } else if (cameraStatus.isPermanentlyDenied) {
       _showPermissionDeniedDialog();
     }
@@ -94,17 +101,17 @@ class _CaptureScreenState extends State<CaptureScreen>
 
   void _onNextPressed() {
     final provider = context.read<CaptureProvider>();
-    context.read<HomeProvider>().updateSessionPhotos(
-          widget.scanId,
-          provider.photoCount,
-          provider.lastPhotoPath,
-        );
+    final homeProvider = context.read<HomeProvider>();
+    homeProvider.updateSessionPhotos(
+      widget.scanId,
+      provider.photoCount,
+      provider.lastPhotoPath,
+    );
     if (provider.hasVideo) {
-      final sessions = context.read<HomeProvider>().sessions;
-      final idx = sessions.indexWhere((s) => s.id == widget.scanId);
-      if (idx != -1) {
-        sessions[idx].videoPath = provider.video!.filePath;
-      }
+      homeProvider.updateSessionVideoPath(
+        widget.scanId,
+        provider.video!.filePath,
+      );
     }
     context.push('/upload/${widget.scanId}');
   }
@@ -287,14 +294,6 @@ class _CaptureScreenState extends State<CaptureScreen>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: CaptureModeToggle(
-                mode: provider.captureMode,
-                enabled: !provider.isRecording && !provider.isCapturing,
-                onToggle: provider.toggleCaptureMode,
-              ),
-            ),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
@@ -356,6 +355,15 @@ class _CaptureScreenState extends State<CaptureScreen>
           height: 48,
           fit: BoxFit.cover,
           cacheWidth: 96,
+          errorBuilder: (_, __, ___) => Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              color: Colors.white.withValues(alpha: 0.1),
+            ),
+            child: const Icon(Icons.broken_image, color: Colors.white54, size: 24),
+          ),
         ),
       );
     }

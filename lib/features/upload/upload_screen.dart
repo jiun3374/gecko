@@ -31,22 +31,65 @@ class _UploadScreenState extends State<UploadScreen> {
     });
   }
 
+  Future<void> _startUpload() async {
+    final homeProvider = context.read<HomeProvider>();
+    final uploadProvider = context.read<UploadProvider>();
+    final session = homeProvider.getSession(widget.scanId);
+    if (session == null) return;
+
+    // 상태 업데이트: uploading
+    await homeProvider.updateSessionStatus(
+        widget.scanId, ScanStatus.uploading);
+    if (!mounted) return;
+
+    await homeProvider.updateSessionPhotos(
+      widget.scanId,
+      uploadProvider.photoCount,
+      uploadProvider.photos.isNotEmpty
+          ? uploadProvider.photos.first.filePath
+          : null,
+    );
+    if (!mounted) return;
+
+    // 실제 업로드 실행
+    final serverId =
+        await uploadProvider.uploadToServer(widget.scanId, session);
+    if (!mounted) return;
+
+    if (serverId != null) {
+      // 성공: serverId 저장 → processing 화면으로 이동
+      await homeProvider.updateSessionServerId(widget.scanId, serverId);
+      if (!mounted) return;
+      await homeProvider.updateSessionStatus(
+          widget.scanId, ScanStatus.processing);
+      if (mounted) context.go('/processing/${widget.scanId}');
+    } else {
+      // 실패: 상태를 failed로 변경 (에러 메시지는 provider가 보유)
+      await homeProvider.updateSessionStatus(
+          widget.scanId, ScanStatus.failed);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<UploadProvider>();
-    final canUpload = provider.photoCount >= minPhotosRequired;
+    final hasEnoughPhotos = provider.photoCount >= minPhotosRequired;
+    final canUpload =
+        (hasEnoughPhotos || provider.hasVideo) && !provider.isUploading;
 
     return Scaffold(
-      appBar: const GeckoAppBar(title: '사진 검토'),
+      appBar: const GeckoAppBar(title: '미디어 검토'),
       body: Column(
         children: [
           // Photo grid
           Expanded(
             child: provider.isLoading
                 ? const Center(child: CircularProgressIndicator())
-                : provider.photos.isEmpty
+                : provider.photos.isEmpty && !provider.hasVideo
                     ? _buildEmptyState()
-                    : GridView.builder(
+                    : provider.photos.isEmpty && provider.hasVideo
+                        ? _buildVideoOnlyState(provider)
+                        : GridView.builder(
                         padding: const EdgeInsets.all(GeckoDimensions.md),
                         gridDelegate:
                             const SliverGridDelegateWithFixedCrossAxisCount(
@@ -60,9 +103,12 @@ class _UploadScreenState extends State<UploadScreen> {
                           return PhotoGridTile(
                             filePath: photo.filePath,
                             index: index,
-                            onDelete: () {
-                              provider.deletePhoto(widget.scanId, photo.id);
-                            },
+                            onDelete: provider.isUploading
+                                ? null
+                                : () {
+                                    provider.deletePhoto(
+                                        widget.scanId, photo.id);
+                                  },
                           );
                         },
                       ),
@@ -83,11 +129,12 @@ class _UploadScreenState extends State<UploadScreen> {
             ),
             child: Column(
               children: [
+                // 사진 수 + 크기
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      '총 ${provider.photoCount}장',
+                      '총 ${provider.photoCount}장${provider.hasVideo ? ' + 영상 1개' : ''}',
                       style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
@@ -102,40 +149,100 @@ class _UploadScreenState extends State<UploadScreen> {
                     ),
                   ],
                 ),
-                if (!canUpload && provider.photoCount > 0)
+
+                // 최소 사진 수 경고 (영상이 없을 때만)
+                if (!provider.isUploading &&
+                    !provider.hasVideo &&
+                    provider.photoCount < minPhotosRequired &&
+                    provider.photoCount > 0)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
-                      '최소 $minPhotosRequired장이 필요합니다 (현재 ${provider.photoCount}장)',
+                      '사진만으로 업로드하려면 최소 $minPhotosRequired장이 필요합니다 (현재 ${provider.photoCount}장)',
                       style: const TextStyle(
                         fontSize: 12,
                         color: GeckoColors.warning,
                       ),
                     ),
                   ),
+
+                // 업로드 진행률
+                if (provider.isUploading) ...[
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: provider.uploadProgress,
+                      backgroundColor:
+                          GeckoColors.primary.withValues(alpha: 0.15),
+                      color: GeckoColors.primary,
+                      minHeight: 6,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '업로드 중... ${(provider.uploadProgress * 100).toInt()}%',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: GeckoColors.textSecondary,
+                    ),
+                  ),
+                ],
+
+                // 업로드 에러
+                if (provider.uploadError != null && !provider.isUploading)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      provider.uploadError!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: GeckoColors.error,
+                      ),
+                    ),
+                  ),
+
                 const SizedBox(height: GeckoDimensions.md),
+
+                // 업로드 버튼
                 GeckoPrimaryButton(
-                  text: '준비 완료',
-                  icon: Icons.check_circle,
-                  onPressed: canUpload
-                      ? () {
-                          context.read<HomeProvider>().updateSessionStatus(
-                                widget.scanId,
-                                ScanStatus.readyToUpload,
-                              );
-                          context.read<HomeProvider>().updateSessionPhotos(
-                                widget.scanId,
-                                provider.photoCount,
-                                provider.photos.isNotEmpty
-                                    ? provider.photos.first.filePath
-                                    : null,
-                              );
-                          context.go('/home');
-                        }
-                      : null,
+                  text: provider.isUploading ? '업로드 중...' : '서버에 업로드',
+                  icon: Icons.cloud_upload,
+                  isLoading: provider.isUploading,
+                  onPressed: canUpload ? _startUpload : null,
                 ),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVideoOnlyState(UploadProvider provider) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 80,
+            height: 80,
+            decoration: BoxDecoration(
+              color: GeckoColors.primary.withValues(alpha: 0.1),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.videocam,
+                size: 40, color: GeckoColors.primary),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            '영상 ${provider.video!.formattedDuration}',
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            '촬영된 영상이 준비되었습니다',
+            style: TextStyle(fontSize: 14, color: GeckoColors.textSecondary),
           ),
         ],
       ),
@@ -147,11 +254,13 @@ class _UploadScreenState extends State<UploadScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.photo_library_outlined, size: 64, color: GeckoColors.textSecondary),
+          Icon(Icons.photo_library_outlined,
+              size: 64, color: GeckoColors.textSecondary),
           SizedBox(height: 16),
           Text(
             '아직 촬영한 사진이 없습니다',
-            style: TextStyle(fontSize: 16, color: GeckoColors.textSecondary),
+            style:
+                TextStyle(fontSize: 16, color: GeckoColors.textSecondary),
           ),
         ],
       ),

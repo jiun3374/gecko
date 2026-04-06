@@ -29,6 +29,10 @@ class PhotoGridTile extends StatelessWidget {
             File(filePath),
             fit: BoxFit.cover,
             cacheWidth: 200,
+            errorBuilder: (_, __, ___) => Container(
+              color: Colors.grey.shade200,
+              child: const Icon(Icons.broken_image, color: Colors.grey),
+            ),
           ),
           // Index overlay
           Positioned(

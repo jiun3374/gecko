@@ -1,13 +1,128 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/constants/api_constants.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../core/widgets/gecko_app_bar.dart';
+import '../../services/api_service.dart';
+import '../../services/local_storage_service.dart';
 
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
   @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  final LocalStorageService _storage = LocalStorageService();
+  String _serverUrl = ApiConstants.baseUrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadServerUrl();
+  }
+
+  Future<void> _loadServerUrl() async {
+    final saved = await _storage.loadServerUrl();
+    if (saved != null && mounted) {
+      setState(() => _serverUrl = saved);
+    }
+  }
+
+  /// URL 정규화: http:// 추가, /v1 추가, 후행 / 제거
+  String _normalizeUrl(String input) {
+    var url = input.trim();
+    if (url.isEmpty) return ApiConstants.baseUrl;
+
+    // http:// 없으면 추가
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      url = 'http://$url';
+    }
+    // 후행 / 제거
+    while (url.endsWith('/')) {
+      url = url.substring(0, url.length - 1);
+    }
+    // /v1 없으면 추가
+    if (!url.endsWith('/v1')) {
+      url = '$url/v1';
+    }
+    return url;
+  }
+
+  void _showServerUrlDialog() {
+    // 표시용: /v1 제거해서 보여줌
+    final displayUrl = _serverUrl.endsWith('/v1')
+        ? _serverUrl.substring(0, _serverUrl.length - 3)
+        : _serverUrl;
+    final controller = TextEditingController(text: displayUrl);
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('서버 주소 변경'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '서버팀에게 받은 IP 주소와 포트를 입력하세요.',
+              style: TextStyle(fontSize: 13, color: GeckoColors.textSecondary),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                hintText: 'http://192.168.0.100:8000',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.dns_outlined),
+              ),
+              onSubmitted: (_) => _saveUrl(ctx, controller),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => _saveUrl(ctx, controller),
+            child: const Text('저장'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _saveUrl(
+    BuildContext dialogContext,
+    TextEditingController controller,
+  ) async {
+    final normalized = _normalizeUrl(controller.text);
+    Navigator.pop(dialogContext);
+
+    await _storage.saveServerUrl(normalized);
+    if (mounted) {
+      context.read<ApiService>().updateBaseUrl(normalized);
+      setState(() => _serverUrl = normalized);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('서버 주소가 변경되었습니다')),
+      );
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    // 표시용: /v1 제거
+    final displayUrl = _serverUrl.endsWith('/v1')
+        ? _serverUrl.substring(0, _serverUrl.length - 3)
+        : _serverUrl;
+
     return Scaffold(
       appBar: const GeckoAppBar(title: '설정'),
       body: ListView(
@@ -17,10 +132,8 @@ class SettingsScreen extends StatelessWidget {
             _buildSettingTile(
               icon: Icons.dns_outlined,
               title: '서버 주소',
-              subtitle: 'http://localhost:8000',
-              onTap: () {
-                // TODO: 서버 URL 변경 다이얼로그
-              },
+              subtitle: displayUrl,
+              onTap: _showServerUrlDialog,
             ),
           ]),
           const SizedBox(height: GeckoDimensions.md),
