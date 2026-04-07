@@ -36,14 +36,32 @@
 
 ---
 
-## 3. 새 unityLibrary 받았을 때 적용해야 하는 패치 5종
+## 3. 새 unityLibrary 받았을 때 — 검증 체크리스트 + 처방
 
-순서대로 적용:
+김은서가 보내는 export는 **버전마다 상태가 다릅니다.** 김은서가 Unity 측 빌드 옵션을 만지면서 어떤 패치는 선반영되고 어떤 건 또 빠집니다. 그래서 "매번 패치 N개" 식으로 외우지 말고, **받자마자 6개 항목을 체크**하고 빠진 것만 보충하는 식으로 진행하세요.
 
-### 패치 1 — `unityLibrary/build.gradle` 최상단에 `unityStreamingAssets` 가드 추가
+**1회성 영구 패치**: §3.7 (호스트 매니페스트에 `UnityPlayerActivity` 선언)는 `android/app/src/main/AndroidManifest.xml`에 영구 박혀 있고 git이 추적합니다. unityLibrary 재export와 무관하게 살아있으니 다시 적용 안 해도 됨.
 
-**증상**: 안 하면 Gradle이 빌드 시작도 못 하고 `Could not get unknown property 'unityStreamingAssets'`로 죽음.
+### 검증 체크리스트
 
+새 unityLibrary 폴더 받으면 그 폴더 안에서 다음 6개 항목을 직접 열어서 확인:
+
+| # | 무엇을 확인 | 어디서 확인 | 상태가 OK인 조건 |
+|---|---|---|---|
+| 1 | `unityStreamingAssets` 변수 가드 | `build.gradle` 상단 또는 `aaptOptions` 블록 | 변수 자체가 없거나, 있으면 `project.hasProperty(...)` 가드가 있음 |
+| 2 | 하드코딩된 `ndkPath` | `build.gradle` 안 `ndkPath "..."` 라인 | 없거나 주석 처리됨 |
+| 3 | `libs/` jar 포함 방식 | `build.gradle` `dependencies` 블록 | `compileOnly fileTree(...)` 또는 `implementation(name: 'unity-classes', ext:'jar')` 형태 (둘 다 OK). `implementation fileTree(...)` 같은 건 △ — 일단 그대로 두고 dup classes 빌드 에러 나면 그때 `compileOnly`로 |
+| 4 | `<activity>` 선언 위치 | `src/main/AndroidManifest.xml` `<application>` 안 | unityLibrary 매니페스트에 있든 없든 OK. 단, **있으면** `android:process=":Unity"` 가 들어 있는지 + LAUNCHER intent-filter가 빠져 있는지 확인. 둘 다 안 맞으면 §3.4 처방 적용. **없으면** 호스트 패치(§3.7)가 처리하니 신경 안 써도 됨 |
+| 5 | `UnityPlayerActivity.java`의 `onUnityPlayerUnloaded()` | `src/main/java/com/unity3d/player/UnityPlayerActivity.java` | `finish()` 호출 + Android 13+ 백 콜백 + `onBackPressed()` 오버라이드까지 다 들어있어야 함. vanilla 상태(`moveTaskToBack(true)`만 있으면) §3.5 처방 적용 |
+| 6 | `strings.xml` 존재 + 필수 string 2개 | `src/main/res/values/strings.xml` | `game_view_content_description`, `app_name` (또는 `unity_app_name`) 둘 다 있어야 함. 빠지면 §3.6 처방 적용 |
+
+빠진 항목별 처방은 §3.1~§3.6에 있습니다. **6개 모두 OK면 그대로 빌드해도 됨.**
+
+### §3.1 — `unityStreamingAssets` 가드 추가
+
+**증상**: Gradle이 시작도 못 하고 `Could not get unknown property 'unityStreamingAssets'`로 죽음.
+
+`unityLibrary/build.gradle` 최상단에 한 줄 추가:
 ```gradle
 apply plugin: 'com.android.library'
 
@@ -54,20 +72,19 @@ dependencies {
 }
 ```
 
-### 패치 2 — `unityLibrary/build.gradle`의 하드코딩된 `ndkPath` 주석 처리
+### §3.2 — 하드코딩된 `ndkPath` 주석 처리
 
-**증상**: 김은서 PC의 NDK 경로 (`E:/etc/Unity/...`)가 박혀 나오는데, 우리 PC엔 그 경로 없음.
+**증상**: 김은서 PC의 NDK 경로 (`E:/etc/Unity/...`)가 박혀 있는데 우리 PC엔 그 경로 없음.
 
 ```gradle
 android {
     namespace "com.unity3d.player"
     //ndkPath "E:/etc/Unity/Install/2022.3.62f3/Editor/Data/PlaybackEngines/AndroidPlayer/NDK"   // ← 주석 처리
-    compileSdkVersion 36
     ...
 }
 ```
 
-### 패치 3 — `unityLibrary/build.gradle`의 `implementation fileTree` → `compileOnly fileTree`
+### §3.3 — `implementation fileTree` → `compileOnly fileTree`
 
 **증상**: 라이브러리 모듈에서 `implementation`으로 jar 포함하면 호스트 앱과 dup classes 충돌.
 
@@ -77,7 +94,9 @@ dependencies {
 }
 ```
 
-### 패치 4 — `unityLibrary/src/main/AndroidManifest.xml`의 `UnityPlayerActivity`에 `:Unity` 프로세스 + LAUNCHER 제거
+### §3.4 — unityLibrary 매니페스트의 `<activity>`에 `:Unity` 추가 + LAUNCHER 제거
+
+**적용 조건**: §3 체크리스트 #4번에서 unityLibrary 매니페스트에 activity가 **선언돼 있는데** `:Unity` process 속성이 없거나 LAUNCHER intent-filter가 들어 있는 경우.
 
 **증상 1**: `:Unity` 프로세스 안 쓰면 Unity가 Flutter 앱과 같은 프로세스에서 돌면서 Surface 충돌, 메모리 충돌 가능. 분리해야 안전.
 **증상 2**: vanilla export엔 `<intent-filter>` 안에 `LAUNCHER` 카테고리가 박혀 있어서, Flutter 앱과 별개의 런처 아이콘이 하나 더 생기는 부작용.
@@ -86,7 +105,6 @@ dependencies {
 <activity android:name="com.unity3d.player.UnityPlayerActivity"
     android:process=":Unity"   <!-- ← 추가 -->
     android:theme="@style/UnityThemeSelector"
-    android:screenOrientation="fullUser"
     ...>
     <!-- ↓ 이 intent-filter 블록 통째로 삭제 -->
     <!--
@@ -100,7 +118,9 @@ dependencies {
 </activity>
 ```
 
-### 패치 5 — `unityLibrary/src/main/java/com/unity3d/player/UnityPlayerActivity.java` 뒤로가기 처리
+> 만약 unityLibrary 매니페스트에 activity 자체가 없는 경우엔 이 처방 건너뛰고 §3.7만 확인하면 됨 — 호스트 매니페스트에 영구 선언돼 있어서 자동으로 처리됨.
+
+### §3.5 — `UnityPlayerActivity.java` 뒤로가기 3중 안전장치
 
 **증상**: 안 하면 Unity 풀스크린에서 뒤로가기 눌렀을 때:
 1. `moveTaskToBack(true)`만 호출돼서 Flutter 앱이 아닌 안드로이드 홈으로 떨어짐
@@ -161,23 +181,13 @@ public class UnityPlayerActivity extends Activity implements IUnityPlayerLifecyc
 }
 ```
 
----
+### §3.6 — `strings.xml` 생성
 
-## 4. 추가 필수 파일 — `strings.xml`
+**적용 조건**: §3 체크리스트 #6번에서 `strings.xml` 자체가 없거나, 있어도 필수 string이 빠져 있는 경우.
 
-김은서 export엔 항상 `unityLibrary/src/main/res/values/strings.xml`이 빠져 있음. 빠지면 `UnityPlayer.<init>` 생성자가 `Resources.getString(R.string.game_view_content_description)`을 호출하다가 ID `0x0`으로 떨어지면서:
+**증상**: 빠지면 `UnityPlayer.<init>` 생성자가 `Resources.getString(R.string.game_view_content_description)`을 호출하다가 ID `0x0`으로 떨어지면서 `Resources$NotFoundException: String resource ID #0x0`로 Unity 프로세스 즉사.
 
-```
-java.lang.RuntimeException: Unable to start activity ComponentInfo{com.gecko.scan/com.unity3d.player.UnityPlayerActivity}:
-android.content.res.Resources$NotFoundException: String resource ID #0x0
-    at com.unity3d.player.i0.<init>(Unknown Source:104)
-    at com.unity3d.player.UnityPlayer.<init>(SourceFile:3)
-    at com.unity3d.player.UnityPlayerActivity.onCreate(SourceFile:31)
-```
-
-이 예외로 Unity 프로세스가 즉사함. **해결**: 새 export 받을 때마다 다음 파일을 직접 만들어주기.
-
-**파일 경로**: `android/unityLibrary/src/main/res/values/strings.xml`
+`unityLibrary/src/main/res/values/strings.xml` 생성 (또는 기존 파일에 두 string 추가):
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -187,9 +197,43 @@ android.content.res.Resources$NotFoundException: String resource ID #0x0
 </resources>
 ```
 
-> 호스트 앱(`com.gecko.scan`)이 `android:label="gecko"`로 라벨을 박아둬서 `app_name` 충돌 방지를 위해 `unity_app_name`이라는 이름으로 분리. `game_view_content_description`이 핵심 (Unity Player 생성자가 직접 참조).
+> `app_name` 이름으로 둬도 동작하긴 하지만, 호스트 앱 라벨(`android:label="gecko"`)과 의미상 충돌해서 `unity_app_name`으로 분리 추천. 김은서 export엔 `app_name`으로 들어 있을 수 있음 — 동작하면 그대로 둬도 OK.
+
+### §3.7 — 호스트 앱 매니페스트의 `UnityPlayerActivity` 선언 (1회성, 이미 적용됨)
+
+**적용 조건**: 영구 패치라서 한 번만 적용. 이미 git에 들어가 있으니 다시 손댈 일 없음.
+
+**왜 호스트에 두는가**: unityLibrary export 마다 매니페스트가 다른 상태로 옴 — 어떤 export는 `<activity>`가 들어 있고, 어떤 export는 `<application>`이 비어 있음. 후자의 경우 매니페스트 머지 후에도 `UnityPlayerActivity`가 어디에도 선언이 안 돼서 `Intent`로 띄울 때 `ActivityNotFoundException`. 호스트 측에 영구 선언해두면 unityLibrary 상태와 상관없이 항상 동작.
+
+**위치**: `android/app/src/main/AndroidManifest.xml` 의 `<application>` 블록 안.
+
+```xml
+<activity
+    android:name="com.unity3d.player.UnityPlayerActivity"
+    android:process=":Unity"
+    android:theme="@style/UnityThemeSelector"
+    android:screenOrientation="fullUser"
+    android:launchMode="singleTask"
+    android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density"
+    android:resizeableActivity="false"
+    android:hardwareAccelerated="false"
+    android:exported="false">
+    <meta-data android:name="unityplayer.UnityActivity" android:value="true" />
+    <meta-data android:name="notch_support" android:value="true" />
+</activity>
+```
+
+> `android:exported="false"` — 외부 앱이 우리 Unity 액티비티를 띄울 수 없게. 우리 앱 내부에서만 (MainActivity의 launchUnity MethodChannel에서만) 띄움.
 >
-> 진단 과정에서 `aapt dump --values resources` 로 김은서의 standalone APK (`com.DefaultCompany.UnityGaussianSplatting`) 리소스를 덤프해서, 표준 export엔 이 두 string이 들어 있다는 걸 확인함.
+> 만약 unityLibrary 매니페스트에도 같은 activity가 선언돼 있으면 매니페스트 머지 단계에서 충돌 → AGP가 두 선언 중 하나를 골라야 하는데, 호스트가 우선됨. 충돌 경고가 뜨면 호스트 선언에 `tools:replace="android:process,android:theme,..."` 추가 (현재까진 안 떴음).
+
+---
+
+## 4. `strings.xml` 누락 이슈 (참고)
+
+이 항목은 **§3.6 처방으로 통합**됐습니다. §3 검증 체크리스트 #6번에서 확인하고 빠지면 §3.6 적용.
+
+진단 배경 메모: 처음 받은 두 export엔 `strings.xml`이 통째로 빠져 있어서 `UnityPlayer.<init>` 생성자가 `Resources.getString(R.string.game_view_content_description)` 호출 시 ID `0x0`으로 떨어지며 `Resources$NotFoundException: String resource ID #0x0`로 즉사. 김은서의 standalone APK (`com.DefaultCompany.UnityGaussianSplatting`)를 폰에서 `adb pull`로 끌어와 `aapt dump --values resources`로 비교한 결과, 표준 export엔 `app_name`과 `game_view_content_description` 두 string이 들어 있다는 걸 확인. 그 이후 export(#3)에선 김은서가 직접 포함시켜서 보내줬지만, **다음 export에서 또 빠질 수 있으니 매번 §3 체크리스트 #6번을 확인할 것.**
 
 ---
 
@@ -232,20 +276,20 @@ android.content.res.Resources$NotFoundException: String resource ID #0x0
 >
 > 이렇게 export된 폴더에는 `OverrideUnityActivity.java`라는 새 클래스가 들어 있을 거야 (`unityLibrary/src/main/java/com/xraph/plugin/flutter_unity_widget/` 경로). 이게 들어 있어야 Flutter ↔ Unity 양방향 통신이 가능해.
 >
-> ### 3. 이전 export에서 빠져 있던 파일 (참고용)
+> ### 3. `strings.xml` 자동 포함 유지
 >
-> 지금 export에 `unityLibrary/src/main/res/values/strings.xml`이 없어서 Unity Player가 시작할 때 `Resources$NotFoundException: String resource ID #0x0`로 죽는 버그가 있었어. 우리 쪽에서 임시로 만들어서 해결했는데, 다음 export 할 때도 똑같이 빠질 가능성 있으니 한 번 확인해봐줘. 최소한 아래 두 줄은 들어가 있어야 해:
+> 이번 export(#3)엔 `unityLibrary/src/main/res/values/strings.xml`이 잘 들어 있더라 — 고마워. 다음 export 할 때도 빠지지 않게 해줘. 빠지면 Unity Player 생성자가 `R.string.game_view_content_description` 못 찾아서 `Resources$NotFoundException: String resource ID #0x0`로 즉사함. 최소 이 두 줄은 필수:
 >
 > ```xml
 > <string name="game_view_content_description">Game view</string>
-> <string name="unity_app_name">UnityGaussianSplatting</string>
+> <string name="app_name">UnityGaussianSplatting</string>
 > ```
 >
-> 일반적으로 Unity가 자동 생성해주는 파일인데 왜 빠져 있는지 모르겠어. Unity 버전이나 export 옵션이랑 관련 있을 수도.
+> Unity가 보통 자동 생성하는데 export 옵션에 따라 빠지는 경우가 있는 것 같음.
 >
 > ---
 >
-> 우선순위는 **#1번이 제일 급함**. #2번은 좀 큰 작업이라 시간 걸려도 괜찮고 — 사용자가 화면을 손가락으로 회전/줌만 할 수 있어도 일단 검증은 가능해. Flutter 쪽 UI 버튼은 #2번 끝나야 동작.
+> 우선순위는 **#1번이 제일 급함** (드래그는 되는데 핀치/패닝이 안 돼서 사용자가 모델을 가까이서 못 봄). #2번은 좀 큰 작업이라 시간 걸려도 괜찮고 — 사용자가 화면을 손가락으로 회전/줌만 할 수 있어도 일단 검증은 가능해. Flutter 쪽 UI 버튼은 #2번 끝나야 동작.
 
 ---
 

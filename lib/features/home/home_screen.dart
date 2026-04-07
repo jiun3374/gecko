@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -38,21 +37,12 @@ class _HomeScreenState extends State<HomeScreen> {
           style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: 1),
         ),
         actions: [
-          // Unity 직접 실행 테스트 (나중에 제거)
+          // Unity 인라인 뷰어 테스트 (나중에 제거)
+          // 큐브 아이콘 → /viewer/cube_test 로 진입해서 viewer 화면의 inline UnityWidget을 직접 트리거.
+          // (서버 없이 inline 임베드 검증용 — 실제 모델 없이 placeholder sphere만 보임.)
           IconButton(
             icon: const Icon(Icons.view_in_ar),
-            onPressed: () async {
-              try {
-                await const MethodChannel('gecko/unity')
-                    .invokeMethod('launchUnity');
-              } catch (e) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Unity 실행 실패: $e')),
-                  );
-                }
-              }
-            },
+            onPressed: () => context.push('/viewer/cube_test'),
           ),
           IconButton(
             icon: const Icon(Icons.settings_outlined),
