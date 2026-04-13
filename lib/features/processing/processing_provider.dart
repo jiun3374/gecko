@@ -20,22 +20,16 @@ class ProcessingProvider extends ChangeNotifier {
 
   static const List<String> stages = [
     'queued',
-    'feature_extraction',
-    'feature_matching',
-    'sparse_reconstruction',
-    'dense_reconstruction',
-    'mesh_generation',
-    'model_conversion',
+    'preprocessing',
+    'training',
+    'exporting',
   ];
 
   static const Map<String, String> stageLabels = {
     'queued': '대기 중',
-    'feature_extraction': '특징점 추출',
-    'feature_matching': '특징점 매칭',
-    'sparse_reconstruction': '희소 재구성',
-    'dense_reconstruction': '밀집 재구성',
-    'mesh_generation': '메시 생성',
-    'model_conversion': '모델 변환',
+    'preprocessing': '전처리',
+    'training': '학습 중',
+    'exporting': '모델 추출',
   };
 
   ProcessingProvider({required ScanRepository repository})
@@ -79,7 +73,12 @@ class ProcessingProvider extends ChangeNotifier {
 
       if (status.isCompleted) {
         stopPolling();
-        await _downloadModel(serverId, scanId);
+        if (status.modelUrl != null) {
+          await _downloadModel(status.modelUrl!, scanId);
+        } else {
+          _isCompleted = true;
+          _progress = 1.0;
+        }
       } else if (status.isFailed) {
         stopPolling();
         _isFailed = true;
@@ -100,12 +99,12 @@ class ProcessingProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _downloadModel(String serverId, String scanId) async {
+  Future<void> _downloadModel(String modelUrl, String scanId) async {
     try {
       _stage = 'downloading';
       notifyListeners();
 
-      _modelPath = await _repository.downloadModel(serverId, scanId);
+      _modelPath = await _repository.downloadModel(modelUrl, scanId);
       _isCompleted = true;
       _progress = 1.0;
     } catch (e) {
