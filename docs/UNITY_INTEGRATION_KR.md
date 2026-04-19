@@ -2,7 +2,7 @@
 
 이 문서는 Flutter 앱과 Unity (Gaussian Splatting) 통합의 **현재 상태**, **재현 가능한 셋업 절차**, **트러블슈팅**, 그리고 **김은서에게 요청해야 할 후속 작업**을 모두 담고 있습니다. 김은서가 Unity 프로젝트를 다시 export 해서 보낼 때마다 처음부터 다시 읽어야 합니다.
 
-> **마지막 검증**: 2026-04-07. Samsung SM-S906N (arm64-v8a) 실기에서 큐브 아이콘 → Unity 풀스크린 → Gaussian Splatting 씬 렌더링 확인.
+> **마지막 검증**: 2026-04-19. Samsung SM-S906N (arm64-v8a) 실기에서 큐브 아이콘 → Unity 풀스크린 → Gaussian Splatting 씬 + 드래그 회전 + 마커 클릭 이동(중앙 바라봄) + 뒤로가기 복귀까지 전부 확인.
 
 ---
 
@@ -38,13 +38,13 @@
 
 ## 3. 새 unityLibrary 받았을 때 — 검증 체크리스트 + 처방
 
-김은서가 보내는 export는 **버전마다 상태가 다릅니다.** 김은서가 Unity 측 빌드 옵션을 만지면서 어떤 패치는 선반영되고 어떤 건 또 빠집니다. 그래서 "매번 패치 N개" 식으로 외우지 말고, **받자마자 6개 항목을 체크**하고 빠진 것만 보충하는 식으로 진행하세요.
+김은서가 보내는 export는 **버전마다 상태가 다릅니다.** 김은서가 Unity 측 빌드 옵션을 만지면서 어떤 패치는 선반영되고 어떤 건 또 빠집니다. 그래서 "매번 패치 N개" 식으로 외우지 말고, **받자마자 7개 항목을 체크**하고 빠진 것만 보충하는 식으로 진행하세요.
 
 **1회성 영구 패치**: §3.7 (호스트 매니페스트에 `UnityPlayerActivity` 선언)는 `android/app/src/main/AndroidManifest.xml`에 영구 박혀 있고 git이 추적합니다. unityLibrary 재export와 무관하게 살아있으니 다시 적용 안 해도 됨.
 
 ### 검증 체크리스트
 
-새 unityLibrary 폴더 받으면 그 폴더 안에서 다음 6개 항목을 직접 열어서 확인:
+새 unityLibrary 폴더 받으면 그 폴더 안에서 다음 7개 항목을 직접 열어서 확인:
 
 | # | 무엇을 확인 | 어디서 확인 | 상태가 OK인 조건 |
 |---|---|---|---|
@@ -54,8 +54,9 @@
 | 4 | `<activity>` 선언 위치 | `src/main/AndroidManifest.xml` `<application>` 안 | unityLibrary 매니페스트에 있든 없든 OK. 단, **있으면** `android:process=":Unity"` 가 들어 있는지 + LAUNCHER intent-filter가 빠져 있는지 확인. 둘 다 안 맞으면 §3.4 처방 적용. **없으면** 호스트 패치(§3.7)가 처리하니 신경 안 써도 됨 |
 | 5 | `UnityPlayerActivity.java`의 `onUnityPlayerUnloaded()` | `src/main/java/com/unity3d/player/UnityPlayerActivity.java` | `finish()` 호출 + Android 13+ 백 콜백 + `onBackPressed()` 오버라이드까지 다 들어있어야 함. vanilla 상태(`moveTaskToBack(true)`만 있으면) §3.5 처방 적용 |
 | 6 | `strings.xml` 존재 + 필수 string 2개 | `src/main/res/values/strings.xml` | `game_view_content_description`, `app_name` (또는 `unity_app_name`) 둘 다 있어야 함. 빠지면 §3.6 처방 적용 |
+| 7 | `com/xraph/plugin/flutter_unity_widget/` 폴더 존재 여부 | `src/main/java/com/xraph/plugin/flutter_unity_widget/` | **폴더 자체가 없는 상태가 OK**. 파일 하나라도 있으면 pub 플러그인과 중복 → §3.8 적용 |
 
-빠진 항목별 처방은 §3.1~§3.6에 있습니다. **6개 모두 OK면 그대로 빌드해도 됨.**
+빠진 항목별 처방은 §3.1~§3.6, §3.8에 있습니다. **7개 모두 OK면 그대로 빌드해도 됨.**
 
 ### §3.1 — `unityStreamingAssets` 가드 추가
 
@@ -226,6 +227,30 @@ public class UnityPlayerActivity extends Activity implements IUnityPlayerLifecyc
 > `android:exported="false"` — 외부 앱이 우리 Unity 액티비티를 띄울 수 없게. 우리 앱 내부에서만 (MainActivity의 launchUnity MethodChannel에서만) 띄움.
 >
 > 만약 unityLibrary 매니페스트에도 같은 activity가 선언돼 있으면 매니페스트 머지 단계에서 충돌 → AGP가 두 선언 중 하나를 골라야 하는데, 호스트가 우선됨. 충돌 경고가 뜨면 호스트 선언에 `tools:replace="android:process,android:theme,..."` 추가 (현재까진 안 떴음).
+
+### §3.8 — `com/xraph/plugin/flutter_unity_widget/` 중복 파일 폴더째 삭제
+
+**적용 조건**: §3 체크리스트 #7번에서 `src/main/java/com/xraph/plugin/flutter_unity_widget/` 폴더에 파일이 하나라도 있는 경우.
+
+**증상 (둘 중 하나 또는 둘 다)**:
+- Kotlin 컴파일 에러 대량 — `Unresolved reference 'io'`, `'FlutterActivity'`, `'BinaryMessenger'`, `'PlatformView'`, `'MethodChannel'`, `'lifecycle'`, `'LifecycleOwner'` 등. unityLibrary 모듈엔 Flutter SDK 의존성이 없어서 `io.flutter.*`, `androidx.lifecycle.*`를 못 찾음.
+- 위를 고치고 컴파일이 돼도 `:app:mergeLibDexDebug` 단계에서 dex merge 에러: `Type com.xraph.plugin.flutter_unity_widget.OverrideUnityActivity$Companion is defined multiple times: .../flutter_unity_widget/.../..., .../unityLibrary/.../...`. 같은 클래스가 pub 플러그인과 unityLibrary 양쪽에서 컴파일돼서 dex 병합 단계 충돌.
+
+**원인**: 김은서의 `Flutter → Export Android (Plugin)` 메뉴가 pub 플러그인(`flutter_unity_widget: ^2022.2.1`, pubspec.yaml에 선언됨)의 Android 측 소스 전체(`com.xraph.plugin.flutter_unity_widget.*` 패키지)를 unityLibrary에 복사해서 내보냄. pub 플러그인이 이미 같은 클래스들을 제공하므로 중복.
+
+**처방**: 해당 폴더 **전체 삭제**.
+
+```bash
+rm -rf android/unityLibrary/src/main/java/com/xraph/
+```
+
+`OverrideUnityActivity.kt` 하나만 남기고 나머지 지우는 것도 해봤는데(2026-04-19 디버그 과정), 그것도 pub 플러그인이 제공하는 버전과 충돌해서 동일한 dex merge 에러 발생. **`com/xraph/` 폴더 자체를 통째로 지워야 함.**
+
+**영향**:
+- **방식 B (현재 사용 중인 standalone activity)**: 이 파일들을 전혀 안 씀 → 삭제해도 영향 0. 큐브 아이콘 → `com.unity3d.player.UnityPlayerActivity`만 쓰므로 pub 플러그인의 Flutter-side glue 클래스들은 호출 경로에 없음.
+- **방식 A (inline UnityWidget)**: pub 플러그인이 제공하는 동일 클래스들이 그대로 동작. 기능 손실 없음.
+
+**배경**: 2026-04-19에 받은 4번째 export에서 처음 발생. 그 이전 export들엔 `com/xraph/` 폴더가 아예 없었음 (김은서가 FlutterUnityIntegration 플러그인을 이번에 새로 설치해서 export한 것으로 보임). 다음 export에서도 똑같이 중복 포함될 가능성이 높으니 **체크리스트 #7번으로 매번 확인**.
 
 ---
 
