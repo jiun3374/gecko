@@ -222,6 +222,7 @@ def run_pipeline(job_root: Path):
             "job_id": job_id,
             "status": "processing",
             "stage": "extracting",
+            "progress": 0.1, 
             "message": "ffmpeg로 프레임 추출 중"
         })
 
@@ -231,6 +232,7 @@ def run_pipeline(job_root: Path):
             "job_id": job_id,
             "status": "processing",
             "stage": "preparing_scene",
+            "progress": 0.2,  
             "message": "scene/input 준비 중"
         })
 
@@ -240,6 +242,7 @@ def run_pipeline(job_root: Path):
             "job_id": job_id,
             "status": "processing",
             "stage": "colmap",
+            "progress": 0.4,
             "message": "COLMAP 실행 중"
         })
 
@@ -249,6 +252,7 @@ def run_pipeline(job_root: Path):
             "job_id": job_id,
             "status": "processing",
             "stage": "training",
+            "progress": 0.7,  
             "message": "Gaussian Splatting 학습 중"
         })
 
@@ -256,8 +260,9 @@ def run_pipeline(job_root: Path):
 
         save_status(job_root, {
             "job_id": job_id,
-            "status": "done",
+            "status": "completed",
             "stage": "finished",
+            "progress": 1.0,
             "message": "전체 파이프라인 완료",
             "scene_dir": str(scene_dir),
             "model_dir": str(model_dir)
@@ -269,6 +274,7 @@ def run_pipeline(job_root: Path):
             "job_id": job_id,
             "status": "failed",
             "stage": "error",
+            "progress": 0.0, 
             "message": "외부 명령 실행 실패",
             "error": str(e),
             "stdout": e.stdout[-2000:] if e.stdout else "",
@@ -281,6 +287,7 @@ def run_pipeline(job_root: Path):
             "job_id": job_id,
             "status": "failed",
             "stage": "error",
+            "progress": 0.0, 
             "message": "파이프라인 실패",
             "error": str(e)
         })
