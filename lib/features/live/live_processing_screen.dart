@@ -229,7 +229,7 @@ class _LiveProcessingScreenState extends State<LiveProcessingScreen>
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
-              onPressed: () => context.go('/demo'),
+              onPressed: () => context.push('/viewer/cube_test'),
               icon: const Icon(Icons.view_in_ar, size: 18),
               label: const Text('모델 자세히 보기'),
               style: FilledButton.styleFrom(
