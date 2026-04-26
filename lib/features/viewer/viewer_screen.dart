@@ -156,7 +156,7 @@ class _ViewerBodyState extends State<_ViewerBody> {
                 children: [
                   _buildControlButton(
                     icon: Icons.threed_rotation,
-                    label: '오빗',
+                    label: '회전',
                     isActive: provider.viewerMode == ViewerMode.orbit,
                     onTap: () =>
                         provider.setViewerMode(ViewerMode.orbit),

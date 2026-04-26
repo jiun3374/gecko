@@ -91,33 +91,36 @@ class GeckoTheme {
         ),
       );
 
-  // ── Dark Theme ──
+  // ── Dark Theme (글래스모피즘 베이스) ──
   static ThemeData get dark => ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
         colorScheme: const ColorScheme.dark(
-          primary: GeckoColors.primary,
-          onPrimary: Colors.white,
-          secondary: GeckoColors.secondary,
+          primary: GeckoColors.primaryLight,
+          onPrimary: Color(0xFF00251F),
+          secondary: GeckoColors.secondaryLight,
           onSecondary: Colors.white,
-          surface: GeckoColors.darkSurface,
-          onSurface: GeckoColors.darkTextPrimary,
+          surface: Color(0xFF101424),
+          onSurface: GeckoColors.glassText,
           error: GeckoColors.error,
           onError: Colors.white,
         ),
-        scaffoldBackgroundColor: GeckoColors.darkBackground,
+        // 화면마다 backdrop 그라데이션을 깔기 위해 scaffold는 투명
+        scaffoldBackgroundColor: const Color(0xFF0A0E1A),
         appBarTheme: const AppBarTheme(
-          backgroundColor: GeckoColors.darkSurface,
-          foregroundColor: GeckoColors.darkTextPrimary,
+          backgroundColor: Colors.transparent,
+          foregroundColor: GeckoColors.glassText,
           elevation: 0,
-          centerTitle: true,
-          scrolledUnderElevation: 1,
+          centerTitle: false,
+          scrolledUnderElevation: 0,
+          surfaceTintColor: Colors.transparent,
         ),
         cardTheme: CardThemeData(
-          color: GeckoColors.darkSurface,
-          elevation: GeckoDimensions.cardElevation,
+          color: const Color(0xFF131829),
+          elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
+            borderRadius: BorderRadius.circular(GeckoDimensions.radiusLg),
+            side: BorderSide(color: GeckoColors.glassBorder),
           ),
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(

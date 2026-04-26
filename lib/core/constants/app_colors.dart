@@ -34,6 +34,17 @@ abstract class GeckoColors {
   static const Color error = Color(0xFFEF4444);
   static const Color info = Color(0xFF3B82F6);
 
+  // ── Glass / Liquid (다크 글래스모피즘) ──
+  /// 글래스 카드 표면 (반투명 화이트 오버레이)
+  static Color glassFill = Colors.white.withValues(alpha: 0.06);
+  static Color glassFillStrong = Colors.white.withValues(alpha: 0.10);
+  static Color glassBorder = Colors.white.withValues(alpha: 0.12);
+  static Color glassBorderStrong = Colors.white.withValues(alpha: 0.20);
+
+  /// 글래스 위 텍스트
+  static const Color glassText = Color(0xFFE8ECF4);
+  static const Color glassTextMuted = Color(0xFF9AA3B5);
+
   // ── Gradients ──
   static const LinearGradient primaryGradient = LinearGradient(
     colors: [primary, primaryLight],
@@ -45,5 +56,35 @@ abstract class GeckoColors {
     colors: [Color(0xFF1A1A2E), Color(0xFF16213E)],
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
+  );
+
+  /// 앱 전역 배경 (딥 네이비 → 블랙)
+  static const LinearGradient appBackdrop = LinearGradient(
+    colors: [
+      Color(0xFF0A0E1A),
+      Color(0xFF0F0F23),
+      Color(0xFF0A0E1A),
+    ],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    stops: [0.0, 0.5, 1.0],
+  );
+
+  /// 화면 한 쪽 코너에 깔리는 컬러 글로우 (틸 → 투명)
+  static const RadialGradient tealGlow = RadialGradient(
+    colors: [
+      Color(0x4000BFA5),
+      Color(0x0000BFA5),
+    ],
+    radius: 0.8,
+  );
+
+  /// 반대쪽 글로우 (오렌지 → 투명)
+  static const RadialGradient orangeGlow = RadialGradient(
+    colors: [
+      Color(0x33FF6D00),
+      Color(0x00FF6D00),
+    ],
+    radius: 0.7,
   );
 }
