@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart' show ChangeNotifier, debugPrint;
 import 'package:uuid/uuid.dart';
 
@@ -24,6 +26,9 @@ class HomeProvider extends ChangeNotifier {
       _sessions = await _storage.loadSessions();
       // 최신 순 정렬
       _sessions.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      // Self-heal: status가 processing인데 모델 파일이 이미 있으면 completed로 보정.
+      // (앱 종료/재시작/listener 누락으로 상태 업데이트가 빠진 경우 대비)
+      await _reconcilePendingSessions();
     } catch (e) {
       debugPrint('세션 로드 실패: $e');
       _sessions = [];
@@ -31,6 +36,29 @@ class HomeProvider extends ChangeNotifier {
 
     _isLoading = false;
     notifyListeners();
+  }
+
+  /// processing 상태 세션 중 모델 파일이 디스크에 이미 있는 것은
+  /// completed로 보정한다. 변경된 세션이 있으면 SharedPreferences에 저장.
+  Future<void> _reconcilePendingSessions() async {
+    bool changed = false;
+    for (final session in _sessions) {
+      if (session.status != ScanStatus.processing) continue;
+      final modelPath = await _storage.getModelPath(session.id);
+      if (await File(modelPath).exists()) {
+        session.status = ScanStatus.completed;
+        session.modelPath = modelPath;
+        // cameras.json도 있으면 같이 보정
+        final camerasPath = await _storage.getCamerasPath(session.id);
+        if (await File(camerasPath).exists()) {
+          session.camerasPath = camerasPath;
+        }
+        changed = true;
+      }
+    }
+    if (changed) {
+      await _storage.saveSessions(_sessions);
+    }
   }
 
   Future<String> createSession(String name, CaptureMode mode) async {
@@ -100,6 +128,15 @@ class HomeProvider extends ChangeNotifier {
     final idx = _sessions.indexWhere((s) => s.id == scanId);
     if (idx == -1) return;
     _sessions[idx].modelPath = modelPath;
+    await _storage.saveSessions(_sessions);
+    notifyListeners();
+  }
+
+  Future<void> updateSessionCamerasPath(
+      String scanId, String camerasPath) async {
+    final idx = _sessions.indexWhere((s) => s.id == scanId);
+    if (idx == -1) return;
+    _sessions[idx].camerasPath = camerasPath;
     await _storage.saveSessions(_sessions);
     notifyListeners();
   }

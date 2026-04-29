@@ -55,4 +55,14 @@ class ScanRepository {
     );
     return savePath;
   }
+
+  /// 카메라 메타데이터(JSON) 다운로드 → 로컬 경로 반환
+  Future<String> downloadCameras(String camerasUrl, String scanId) async {
+    final savePath = await _storage.getCamerasPath(scanId);
+    await _api.downloadModel(
+      modelUrl: camerasUrl,
+      savePath: savePath,
+    );
+    return savePath;
+  }
 }

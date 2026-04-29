@@ -43,7 +43,10 @@ class _ViewerBodyState extends State<_ViewerBody> {
       if (!mounted) return;
       final session =
           context.read<HomeProvider>().getSession(widget.scanId);
-      context.read<ViewerProvider>().loadModel(session?.modelPath);
+      context.read<ViewerProvider>().loadModel(
+            session?.modelPath,
+            camerasPath: session?.camerasPath,
+          );
     });
 
     // 첫 진입 시 Unity 초기화 대기 후 자동 재진입

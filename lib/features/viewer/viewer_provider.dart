@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import '../../models/viewer_mode.dart';
@@ -6,6 +8,7 @@ class ViewerProvider extends ChangeNotifier {
   dynamic _unityController;
   bool _isUnityReady = false;
   String? _modelPath;
+  String? _camerasPath;
   ViewerMode _viewerMode = ViewerMode.orbit;
   bool _isModelLoaded = false;
   String? _errorMessage;
@@ -13,6 +16,7 @@ class ViewerProvider extends ChangeNotifier {
 
   bool get isUnityReady => _isUnityReady;
   String? get modelPath => _modelPath;
+  String? get camerasPath => _camerasPath;
   ViewerMode get viewerMode => _viewerMode;
   bool get isModelLoaded => _isModelLoaded;
   String? get errorMessage => _errorMessage;
@@ -43,8 +47,9 @@ class ViewerProvider extends ChangeNotifier {
     }
   }
 
-  void loadModel(String? path) {
-    _modelPath = path;
+  void loadModel(String? plyPath, {String? camerasPath}) {
+    _modelPath = plyPath;
+    _camerasPath = camerasPath;
     if (_isUnityReady && _modelPath != null) {
       _sendModelToUnity();
     }
@@ -52,11 +57,15 @@ class ViewerProvider extends ChangeNotifier {
   }
 
   void _sendModelToUnity() {
-    _unityController?.postMessage(
-      'GeckoManager',
-      'LoadModel',
-      _modelPath!,
-    );
+    // Unity GeckoManager.LoadModel(string)이 받을 payload는 JSON 문자열.
+    // 예: {"ply":"/path/to/model.ply","cameras":"/path/to/cameras.json"}
+    // cameras가 없으면 빈 문자열 또는 키 자체가 빠짐 — Unity는 둘 다 받아 처리.
+    final payload = jsonEncode({
+      'ply': _modelPath,
+      if (_camerasPath != null) 'cameras': _camerasPath,
+    });
+    _unityController?.postMessage('GeckoManager', 'LoadModel', payload);
+    log('LoadModel payload: $payload');
   }
 
   void setViewerMode(ViewerMode mode) {

@@ -4,6 +4,7 @@ class ProcessingStatusResponse {
   final double progress;
   final String? stage;
   final String? modelUrl;
+  final String? camerasUrl;
   final int? estimatedRemainingSeconds;
   final String? errorMessage;
 
@@ -13,6 +14,7 @@ class ProcessingStatusResponse {
     required this.progress,
     this.stage,
     this.modelUrl,
+    this.camerasUrl,
     this.estimatedRemainingSeconds,
     this.errorMessage,
   });
@@ -34,6 +36,7 @@ class ProcessingStatusResponse {
             json['current_stage'] as String?,
         modelUrl: json['model_url'] as String? ??
             json['result_url'] as String?,
+        camerasUrl: json['cameras_url'] as String?,
         estimatedRemainingSeconds:
             json['estimated_remaining_seconds'] as int? ??
                 json['eta'] as int?,
