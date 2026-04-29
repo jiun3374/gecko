@@ -32,68 +32,24 @@ class ApiService {
     _dio.options.baseUrl = url;
   }
 
-  /// 서버에 새 스캔 세션 생성 → serverId 반환
-  Future<String> createScan({
-    required String name,
-    int photoCount = 0,
-    bool hasVideo = false,
-  }) async {
-    final response = await _dio.post(
-      ApiConstants.scans,
-      data: {
-        'name': name,
-        'photo_count': photoCount,
-        'has_video': hasVideo,
-      },
-    );
-    final scanId = response.data?['scan_id'];
-    if (scanId == null) {
-      throw Exception('서버 응답에 scan_id가 없습니다');
-    }
-    return scanId as String;
-  }
-
-  /// 사진 업로드 (multipart)
-  Future<void> uploadPhotos({
-    required String serverId,
-    required List<String> photoPaths,
-    void Function(double)? onProgress,
-  }) async {
-    final formData = FormData();
-    for (final path in photoPaths) {
-      formData.files.add(MapEntry(
-        'files',
-        await MultipartFile.fromFile(path),
-      ));
-    }
-
-    await _dio.post(
-      ApiConstants.photosEndpoint(serverId),
-      data: formData,
-      options: Options(
-        sendTimeout:
-            Duration(milliseconds: ApiConstants.uploadTimeout),
-      ),
-      onSendProgress: (sent, total) {
-        if (total > 0 && onProgress != null) {
-          onProgress(sent / total);
-        }
-      },
-    );
-  }
-
-  /// 영상 업로드 (multipart)
-  Future<void> uploadVideo({
-    required String serverId,
-    required String videoPath,
+  /// 영상 파일을 업로드하고 처리 작업 생성 (gs_docker POST /jobs)
+  /// 반환값: job_id
+  Future<String> createJob({
+    required String filePath,
+    String trainer = 'gsplat',
+    int fps = 5,
+    int iterations = 3000,
     void Function(double)? onProgress,
   }) async {
     final formData = FormData.fromMap({
-      'file': await MultipartFile.fromFile(videoPath),
+      'file': await MultipartFile.fromFile(filePath),
+      'trainer': trainer,
+      'fps': fps.toString(),
+      'iterations': iterations.toString(),
     });
 
-    await _dio.post(
-      ApiConstants.videoEndpoint(serverId),
+    final response = await _dio.post(
+      ApiConstants.jobs,
       data: formData,
       options: Options(
         sendTimeout:
@@ -105,33 +61,35 @@ class ApiService {
         }
       },
     );
+
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      final jobId = data['job_id'] ?? data['id'];
+      if (jobId != null) return jobId.toString();
+    }
+    throw Exception('서버 응답에 job_id가 없습니다: $data');
   }
 
-  /// 3D 처리 시작 요청
-  Future<void> startProcessing({required String serverId}) async {
-    await _dio.post(ApiConstants.processEndpoint(serverId));
-  }
-
-  /// 처리 상태 조회
+  /// 처리 상태 조회 (gs_docker GET /jobs/{job_id})
   Future<ProcessingStatusResponse> getProcessingStatus({
     required String serverId,
   }) async {
     final response = await _dio.get(
-      ApiConstants.statusEndpoint(serverId),
+      ApiConstants.jobStatusEndpoint(serverId),
     );
     return ProcessingStatusResponse.fromJson(
       response.data as Map<String, dynamic>,
     );
   }
 
-  /// PLY 모델 파일 다운로드
+  /// 모델 파일 다운로드 (URL 직접 지정)
   Future<void> downloadModel({
-    required String serverId,
+    required String modelUrl,
     required String savePath,
     void Function(double)? onProgress,
   }) async {
     await _dio.download(
-      ApiConstants.modelEndpoint(serverId),
+      modelUrl,
       savePath,
       onReceiveProgress: (received, total) {
         if (total > 0 && onProgress != null) {

@@ -32,32 +32,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  /// URL 정규화: http:// 추가, /v1 추가, 후행 / 제거
+  /// URL 정규화: https:// 추가, 후행 / 제거, /v1 제거
   String _normalizeUrl(String input) {
     var url = input.trim();
     if (url.isEmpty) return ApiConstants.baseUrl;
 
-    // http:// 없으면 추가
+    // https:// 없으면 추가 (Cloudflare 터널 등 기본 HTTPS)
     if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      url = 'http://$url';
+      url = 'https://$url';
     }
     // 후행 / 제거
     while (url.endsWith('/')) {
       url = url.substring(0, url.length - 1);
     }
-    // /v1 없으면 추가
-    if (!url.endsWith('/v1')) {
-      url = '$url/v1';
+    // 기존 저장된 URL에 /v1이 남아있으면 제거
+    if (url.endsWith('/v1')) {
+      url = url.substring(0, url.length - 3);
     }
     return url;
   }
 
   void _showServerUrlDialog() {
-    // 표시용: /v1 제거해서 보여줌
-    final displayUrl = _serverUrl.endsWith('/v1')
-        ? _serverUrl.substring(0, _serverUrl.length - 3)
-        : _serverUrl;
-    final controller = TextEditingController(text: displayUrl);
+    final controller = TextEditingController(text: _serverUrl);
 
     showDialog(
       context: context,
@@ -77,7 +73,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               autofocus: true,
               keyboardType: TextInputType.url,
               decoration: const InputDecoration(
-                hintText: 'http://192.168.0.100:8000',
+                hintText: 'https://xxx.trycloudflare.com',
                 border: OutlineInputBorder(),
                 prefixIcon: Icon(Icons.dns_outlined),
               ),
@@ -118,11 +114,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // 표시용: /v1 제거
-    final displayUrl = _serverUrl.endsWith('/v1')
-        ? _serverUrl.substring(0, _serverUrl.length - 3)
-        : _serverUrl;
-
     return Scaffold(
       appBar: const GeckoAppBar(title: '설정'),
       body: ListView(
@@ -132,7 +123,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _buildSettingTile(
               icon: Icons.dns_outlined,
               title: '서버 주소',
-              subtitle: displayUrl,
+              subtitle: _serverUrl,
               onTap: _showServerUrlDialog,
             ),
           ]),

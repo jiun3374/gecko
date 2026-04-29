@@ -33,6 +33,23 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+
+        <!-- Unity 풀스크린 진입점. unityLibrary 매니페스트에 activity 선언이 빠진 export가
+             많아서 호스트 측에서 영구 선언. :Unity 별도 프로세스로 띄워서 Unity 크래시가
+             Flutter 본체에 전파되지 않게 한다. 자세한 통합 가이드는 docs/UNITY_INTEGRATION_KR.md 참조. -->
+        <activity
+            android:name="com.unity3d.player.UnityPlayerActivity"
+            android:process=":Unity"
+            android:theme="@style/UnityThemeSelector"
+            android:screenOrientation="fullUser"
+            android:launchMode="singleTask"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density"
+            android:resizeableActivity="false"
+            android:hardwareAccelerated="false"
+            android:exported="false">
+            <meta-data android:name="unityplayer.UnityActivity" android:value="true" />
+            <meta-data android:name="notch_support" android:value="true" />
+        </activity>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

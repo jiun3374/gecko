@@ -121,6 +121,11 @@ class LocalStorageService {
     return '${dir.path}/model.ply';
   }
 
+  Future<String> getCamerasPath(String scanId) async {
+    final dir = await getScanDirectory(scanId);
+    return '${dir.path}/cameras.json';
+  }
+
   Future<bool> hasModel(String scanId) async {
     final path = await getModelPath(scanId);
     return File(path).exists();

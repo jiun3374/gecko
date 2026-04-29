@@ -4,6 +4,7 @@
 # Unity export (별도 배포)
 android/unityLibrary/
 android/unityLibrary.old/
+android/unityLibrary.backup_*/
 
 # Miscellaneous
 *.class

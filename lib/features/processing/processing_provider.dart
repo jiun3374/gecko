@@ -17,25 +17,20 @@ class ProcessingProvider extends ChangeNotifier {
   bool _isFailed = false;
   String? _errorMessage;
   String? _modelPath;
+  String? _camerasPath;
 
   static const List<String> stages = [
     'queued',
-    'feature_extraction',
-    'feature_matching',
-    'sparse_reconstruction',
-    'dense_reconstruction',
-    'mesh_generation',
-    'model_conversion',
+    'preprocessing',
+    'training',
+    'exporting',
   ];
 
   static const Map<String, String> stageLabels = {
     'queued': '대기 중',
-    'feature_extraction': '특징점 추출',
-    'feature_matching': '특징점 매칭',
-    'sparse_reconstruction': '희소 재구성',
-    'dense_reconstruction': '밀집 재구성',
-    'mesh_generation': '메시 생성',
-    'model_conversion': '모델 변환',
+    'preprocessing': '전처리',
+    'training': '학습 중',
+    'exporting': '모델 추출',
   };
 
   ProcessingProvider({required ScanRepository repository})
@@ -48,6 +43,7 @@ class ProcessingProvider extends ChangeNotifier {
   bool get isFailed => _isFailed;
   String? get errorMessage => _errorMessage;
   String? get modelPath => _modelPath;
+  String? get camerasPath => _camerasPath;
 
   int get currentStageIndex {
     final idx = stages.indexOf(_stage);
@@ -79,7 +75,16 @@ class ProcessingProvider extends ChangeNotifier {
 
       if (status.isCompleted) {
         stopPolling();
-        await _downloadModel(serverId, scanId);
+        if (status.modelUrl != null) {
+          await _downloadModel(status.modelUrl!, scanId);
+          // 모델 다운로드 성공 후 cameras도 시도 (있으면)
+          if (!_isFailed && status.camerasUrl != null) {
+            await _downloadCameras(status.camerasUrl!, scanId);
+          }
+        } else {
+          _isCompleted = true;
+          _progress = 1.0;
+        }
       } else if (status.isFailed) {
         stopPolling();
         _isFailed = true;
@@ -100,17 +105,28 @@ class ProcessingProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _downloadModel(String serverId, String scanId) async {
+  Future<void> _downloadModel(String modelUrl, String scanId) async {
     try {
       _stage = 'downloading';
       notifyListeners();
 
-      _modelPath = await _repository.downloadModel(serverId, scanId);
+      _modelPath = await _repository.downloadModel(modelUrl, scanId);
       _isCompleted = true;
       _progress = 1.0;
     } catch (e) {
       _isFailed = true;
       _errorMessage = '모델 다운로드 실패: $e';
+    }
+    notifyListeners();
+  }
+
+  /// cameras.json은 옵션이므로 실패해도 전체 실패 처리하지 않음
+  Future<void> _downloadCameras(String camerasUrl, String scanId) async {
+    try {
+      _camerasPath = await _repository.downloadCameras(camerasUrl, scanId);
+    } catch (e) {
+      // 로깅만, 모델은 이미 받았으니 그대로 진행
+      debugPrint('cameras 다운로드 실패 (계속 진행): $e');
     }
     notifyListeners();
   }

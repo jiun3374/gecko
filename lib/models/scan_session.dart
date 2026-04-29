@@ -12,6 +12,7 @@ class ScanSession {
   String? videoPath;
   String? serverId;
   String? modelPath;
+  String? camerasPath;
   double uploadProgress;
   double processingProgress;
   String? processingStage;
@@ -28,6 +29,7 @@ class ScanSession {
     this.videoPath,
     this.serverId,
     this.modelPath,
+    this.camerasPath,
     this.uploadProgress = 0.0,
     this.processingProgress = 0.0,
     this.processingStage,
@@ -48,6 +50,7 @@ class ScanSession {
         'videoPath': videoPath,
         'serverId': serverId,
         'modelPath': modelPath,
+        'camerasPath': camerasPath,
         'uploadProgress': uploadProgress,
         'processingProgress': processingProgress,
         'processingStage': processingStage,
@@ -71,6 +74,7 @@ class ScanSession {
         videoPath: json['videoPath'] as String?,
         serverId: json['serverId'] as String?,
         modelPath: json['modelPath'] as String?,
+        camerasPath: json['camerasPath'] as String?,
         uploadProgress: (json['uploadProgress'] as num?)?.toDouble() ?? 0.0,
         processingProgress:
             (json['processingProgress'] as num?)?.toDouble() ?? 0.0,

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -5,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../core/widgets/gecko_button.dart';
+import '../../models/scan_status.dart';
 import '../home/home_provider.dart';
 import 'processing_provider.dart';
 
@@ -21,6 +24,7 @@ class _ProcessingScreenState extends State<ProcessingScreen>
     with WidgetsBindingObserver {
   String? _serverId;
   bool _noServerId = false;
+  ProcessingProvider? _processingProvider;
 
   @override
   void initState() {
@@ -32,9 +36,9 @@ class _ProcessingScreenState extends State<ProcessingScreen>
           context.read<HomeProvider>().getSession(widget.scanId);
       _serverId = session?.serverId;
       if (_serverId != null) {
-        context
-            .read<ProcessingProvider>()
-            .startPolling(_serverId!, widget.scanId);
+        _processingProvider = context.read<ProcessingProvider>();
+        _processingProvider!.addListener(_onProcessingChanged);
+        _processingProvider!.startPolling(_serverId!, widget.scanId);
       } else {
         setState(() => _noServerId = true);
       }
@@ -43,8 +47,37 @@ class _ProcessingScreenState extends State<ProcessingScreen>
 
   @override
   void dispose() {
+    _processingProvider?.removeListener(_onProcessingChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  /// 처리 완료/실패 시 홈 화면 세션 상태를 자동 갱신.
+  /// 사용자가 "3D 모델 보기" 버튼을 누르지 않고 뒤로 가도 홈에 "완료"가 표시되도록.
+  void _onProcessingChanged() {
+    if (!mounted) return;
+    final provider = _processingProvider!;
+    final homeProvider = context.read<HomeProvider>();
+    final session = homeProvider.getSession(widget.scanId);
+    if (session == null) return;
+
+    if (provider.isCompleted &&
+        session.status != ScanStatus.completed) {
+      homeProvider.updateSessionStatus(
+          widget.scanId, ScanStatus.completed);
+      if (provider.modelPath != null) {
+        homeProvider.updateSessionModelPath(
+            widget.scanId, provider.modelPath!);
+      }
+      if (provider.camerasPath != null) {
+        homeProvider.updateSessionCamerasPath(
+            widget.scanId, provider.camerasPath!);
+      }
+    } else if (provider.isFailed &&
+        session.status != ScanStatus.failed) {
+      homeProvider.updateSessionStatus(
+          widget.scanId, ScanStatus.failed);
+    }
   }
 
   @override
@@ -175,16 +208,28 @@ class _ProcessingScreenState extends State<ProcessingScreen>
 
             const Spacer(),
 
+            if (provider.isCompleted && provider.modelPath != null)
+              _DownloadInfoCard(
+                modelPath: provider.modelPath!,
+                camerasPath: provider.camerasPath,
+              ),
+
             if (provider.isCompleted)
               GeckoPrimaryButton(
                 text: '3D 모델 보기',
                 icon: Icons.view_in_ar,
                 onPressed: () {
-                  // modelPath를 세션에 저장
+                  // 다운로드 경로들을 세션에 저장
                   if (provider.modelPath != null) {
                     context.read<HomeProvider>().updateSessionModelPath(
                           widget.scanId,
                           provider.modelPath!,
+                        );
+                  }
+                  if (provider.camerasPath != null) {
+                    context.read<HomeProvider>().updateSessionCamerasPath(
+                          widget.scanId,
+                          provider.camerasPath!,
                         );
                   }
                   context.push('/viewer/${widget.scanId}');
@@ -256,5 +301,119 @@ class _ProcessingScreenState extends State<ProcessingScreen>
         ],
       ),
     );
+  }
+}
+
+class _DownloadInfoCard extends StatelessWidget {
+  final String modelPath;
+  final String? camerasPath;
+
+  const _DownloadInfoCard({
+    required this.modelPath,
+    this.camerasPath,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: GeckoDimensions.md),
+      padding: const EdgeInsets.all(GeckoDimensions.md),
+      decoration: BoxDecoration(
+        color: GeckoColors.success.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
+        border: Border.all(color: GeckoColors.success.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildFileRow('PLY 모델', modelPath),
+          if (camerasPath != null) ...[
+            const SizedBox(height: 8),
+            _buildFileRow('카메라 메타', camerasPath!),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFileRow(String label, String path) {
+    return FutureBuilder<int>(
+      future: File(path).length(),
+      builder: (context, snapshot) {
+        final ok = snapshot.hasData;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              ok ? Icons.check_circle : Icons.error_outline,
+              size: 16,
+              color: ok ? GeckoColors.success : GeckoColors.error,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        label,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      if (ok)
+                        Text(
+                          _formatSize(snapshot.data!),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: GeckoColors.textSecondary,
+                          ),
+                        )
+                      else if (snapshot.connectionState ==
+                          ConnectionState.waiting)
+                        const Text(
+                          '확인 중...',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: GeckoColors.textSecondary,
+                          ),
+                        )
+                      else
+                        const Text(
+                          '파일 없음',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: GeckoColors.error,
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    path,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: GeckoColors.textSecondary,
+                      fontFamily: 'monospace',
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  String _formatSize(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
   }
 }

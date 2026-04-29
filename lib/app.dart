@@ -6,7 +6,9 @@ import 'core/theme/app_theme.dart';
 import 'features/capture/capture_provider.dart';
 import 'features/capture/capture_screen.dart';
 import 'features/capture/capture_guide_screen.dart';
+import 'features/demo/demo_detail_screen.dart';
 import 'features/home/home_screen.dart';
+import 'features/live/live_processing_screen.dart';
 import 'features/processing/processing_provider.dart';
 import 'features/processing/processing_screen.dart';
 import 'features/settings/settings_screen.dart';
@@ -78,6 +80,14 @@ class GeckoApp extends StatelessWidget {
         path: '/settings',
         builder: (context, state) => const SettingsScreen(),
       ),
+      GoRoute(
+        path: '/demo',
+        builder: (context, state) => const DemoDetailScreen(),
+      ),
+      GoRoute(
+        path: '/live',
+        builder: (context, state) => const LiveProcessingScreen(),
+      ),
     ],
   );
 
@@ -86,9 +96,9 @@ class GeckoApp extends StatelessWidget {
     return MaterialApp.router(
       title: 'Gecko',
       debugShowCheckedModeBanner: false,
-      theme: GeckoTheme.light,
+      theme: GeckoTheme.dark,
       darkTheme: GeckoTheme.dark,
-      themeMode: ThemeMode.system,
+      themeMode: ThemeMode.dark,
       routerConfig: _router,
     );
   }
