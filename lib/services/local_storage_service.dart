@@ -118,7 +118,7 @@ class LocalStorageService {
 
   Future<String> getModelPath(String scanId) async {
     final dir = await getScanDirectory(scanId);
-    return '${dir.path}/model.ply';
+    return '${dir.path}/model.bytes';
   }
 
   Future<String> getCamerasPath(String scanId) async {

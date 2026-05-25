@@ -1,16 +1,13 @@
 enum ViewerMode {
   orbit,
-  pan,
-  path;
+  click;
 
   String get label {
     switch (this) {
       case ViewerMode.orbit:
-        return '오빗';
-      case ViewerMode.pan:
-        return '이동';
-      case ViewerMode.path:
-        return '경로';
+        return '회전';
+      case ViewerMode.click:
+        return '클릭이동';
     }
   }
 }

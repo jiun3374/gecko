@@ -33,8 +33,8 @@ dependencies:
   path_provider: ^2.1.2
   shared_preferences: ^2.2.2
 
-  # Unity 3D Viewer
-  flutter_unity_widget: ^2022.2.1
+  # Unity 3D Viewer (Unity 6000.x 호환 fork)
+  flutter_unity_widget_2: ^6000.1.0+1
 
   # UI Helpers
   # cached_network_image: ^3.3.1

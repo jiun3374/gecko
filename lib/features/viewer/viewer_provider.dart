@@ -34,21 +34,18 @@ class ViewerProvider extends ChangeNotifier {
     _unityController = controller;
     _isUnityReady = true;
 
-    // Unity에 테스트 메시지 전송
-    try {
-      _unityController?.postMessage('GeckoManager', 'ResetCamera', '');
-      log('ResetCamera 메시지 전송 완료');
-    } catch (e) {
-      log('메시지 전송 실패: $e');
-    }
+    // 초기 모드 설정
+    _sendViewerMode();
 
+    // 다운로드된 외부 모델 경로가 있으면 Unity에 전달.
+    // 없으면 Unity가 StreamingAssets의 번들 데이터를 그대로 사용.
     if (_modelPath != null) {
       _sendModelToUnity();
     }
   }
 
-  void loadModel(String? plyPath, {String? camerasPath}) {
-    _modelPath = plyPath;
+  void loadModel(String? modelPath, {String? camerasPath}) {
+    _modelPath = modelPath;
     _camerasPath = camerasPath;
     if (_isUnityReady && _modelPath != null) {
       _sendModelToUnity();
@@ -57,11 +54,10 @@ class ViewerProvider extends ChangeNotifier {
   }
 
   void _sendModelToUnity() {
-    // Unity GeckoManager.LoadModel(string)이 받을 payload는 JSON 문자열.
-    // 예: {"ply":"/path/to/model.ply","cameras":"/path/to/cameras.json"}
-    // cameras가 없으면 빈 문자열 또는 키 자체가 빠짐 — Unity는 둘 다 받아 처리.
+    // GeckoManager.LoadModel(string) payload — 외부 바이너리 모델/cameras 경로.
+    // 경로가 비면 Unity는 StreamingAssets 번들 사용.
     final payload = jsonEncode({
-      'ply': _modelPath,
+      'model': _modelPath,
       if (_camerasPath != null) 'cameras': _camerasPath,
     });
     _unityController?.postMessage('GeckoManager', 'LoadModel', payload);
@@ -70,12 +66,16 @@ class ViewerProvider extends ChangeNotifier {
 
   void setViewerMode(ViewerMode mode) {
     _viewerMode = mode;
+    _sendViewerMode();
+    notifyListeners();
+  }
+
+  void _sendViewerMode() {
     _unityController?.postMessage(
       'GeckoManager',
       'SetViewerMode',
-      mode.name,
+      _viewerMode.name,
     );
-    notifyListeners();
   }
 
   void resetCamera() {
