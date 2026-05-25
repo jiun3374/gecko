@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 
-import '../../../models/capture_mode.dart';
+import '../../../models/photo_shutter_mode.dart';
 
-class CaptureModeToggle extends StatelessWidget {
-  final CaptureMode mode;
+class ShutterModeToggle extends StatelessWidget {
+  final PhotoShutterMode mode;
   final bool enabled;
-  final VoidCallback onToggle;
+  final ValueChanged<PhotoShutterMode> onChanged;
 
-  const CaptureModeToggle({
+  const ShutterModeToggle({
     super.key,
     required this.mode,
     required this.enabled,
-    required this.onToggle,
+    required this.onChanged,
   });
 
   @override
@@ -27,16 +27,20 @@ class CaptureModeToggle extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             _buildOption(
-              label: '사진',
-              icon: Icons.photo_camera,
-              isSelected: mode == CaptureMode.photo,
-              onTap: enabled && mode != CaptureMode.photo ? onToggle : null,
+              label: '수동',
+              icon: Icons.touch_app,
+              isSelected: mode == PhotoShutterMode.manual,
+              onTap: enabled && mode != PhotoShutterMode.manual
+                  ? () => onChanged(PhotoShutterMode.manual)
+                  : null,
             ),
             _buildOption(
-              label: '동영상',
-              icon: Icons.videocam,
-              isSelected: mode == CaptureMode.video,
-              onTap: enabled && mode != CaptureMode.video ? onToggle : null,
+              label: '자동',
+              icon: Icons.auto_mode,
+              isSelected: mode == PhotoShutterMode.auto,
+              onTap: enabled && mode != PhotoShutterMode.auto
+                  ? () => onChanged(PhotoShutterMode.auto)
+                  : null,
             ),
           ],
         ),

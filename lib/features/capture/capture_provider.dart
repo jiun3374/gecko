@@ -1,13 +1,15 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
+import 'dart:math' as math;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../models/capture_mode.dart';
 import '../../models/photo.dart';
+import '../../models/photo_shutter_mode.dart';
 import '../../models/video.dart';
 import '../../services/local_storage_service.dart';
 
@@ -15,7 +17,14 @@ class CaptureProvider extends ChangeNotifier {
   final LocalStorageService _storage = LocalStorageService();
   final Uuid _uuid = const Uuid();
 
-  static const int maxPhotos = 50;
+  static const int minPhotos = 20;
+  static const int maxPhotos = 150;
+
+  /// 자동 캡처: 누적 회전이 이 값을 넘으면 한 장 찍는다 (라디안).
+  static const double _autoRotationThresholdRad = math.pi / 12; // 15°
+
+  /// 자동 캡처: 직전 캡처 후 쿨다운.
+  static const Duration _autoCooldown = Duration(milliseconds: 800);
 
   CameraController? _controller;
   List<Photo> _photos = [];
@@ -24,16 +33,19 @@ class CaptureProvider extends ChangeNotifier {
   String? _errorMessage;
   String _scanId = '';
 
-  // 영상 촬영 관련
-  CaptureMode _captureMode = CaptureMode.photo;
-  bool _isRecording = false;
-  Duration _recordingDuration = Duration.zero;
-  Timer? _recordingTimer;
-  Video? _video;
+  // 셔터 모드 (수동/자동)
+  PhotoShutterMode _shutterMode = PhotoShutterMode.manual;
 
-  // 루프 클로저 & 고스트 이미지
-  Uint8List? _ghostImageBytes;
-  bool _showLoopClosureDialog = false;
+  // 자동 캡처 상태
+  StreamSubscription<GyroscopeEvent>? _gyroSub;
+  double _accumulatedRotationRad = 0.0;
+  DateTime? _lastGyroEventAt;
+  DateTime _lastAutoCaptureAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  // 레거시: 영상 모드는 더 이상 새 화면에서 사용되지 않지만
+  // 기존 ScanSession 호환을 위해 모델/스토리지는 유지한다.
+  final CaptureMode _captureMode = CaptureMode.photo;
+  Video? _video;
 
   // Getters
   CameraController? get controller => _controller;
@@ -46,32 +58,31 @@ class CaptureProvider extends ChangeNotifier {
       _photos.isNotEmpty ? _photos.last.filePath : null;
 
   CaptureMode get captureMode => _captureMode;
-  bool get isRecording => _isRecording;
-  Duration get recordingDuration => _recordingDuration;
+  PhotoShutterMode get shutterMode => _shutterMode;
+  bool get isAutoMode => _shutterMode == PhotoShutterMode.auto;
+
   Video? get video => _video;
   bool get hasVideo => _video != null;
 
-  Uint8List? get ghostImageBytes => _ghostImageBytes;
-  bool get showLoopClosureDialog => _showLoopClosureDialog;
+  bool get hasReachedMin => photoCount >= minPhotos;
+  bool get hasReachedMax => photoCount >= maxPhotos;
 
   bool get canCapture {
     if (!_isInitialized || _isCapturing || _controller == null) return false;
-    if (_captureMode == CaptureMode.photo) {
-      return _photos.length < maxPhotos;
+    return !hasReachedMax;
+  }
+
+  bool get canProceed => hasReachedMin;
+
+  void setShutterMode(PhotoShutterMode mode) {
+    if (_shutterMode == mode) return;
+    _shutterMode = mode;
+    if (mode == PhotoShutterMode.auto) {
+      _startAutoCapture();
+    } else {
+      _stopAutoCapture();
     }
-    return !_isRecording;
-  }
-
-  bool get canProceed => photoCount > 0 || hasVideo;
-
-  String get recordingDurationText {
-    final min = _recordingDuration.inMinutes;
-    final sec = _recordingDuration.inSeconds % 60;
-    return '${min.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}';
-  }
-
-  void setCaptureMode(CaptureMode mode) {
-    _captureMode = mode;
+    notifyListeners();
   }
 
   Future<void> initialize(String scanId) async {
@@ -91,14 +102,18 @@ class CaptureProvider extends ChangeNotifier {
 
       _controller = CameraController(
         cameras.first,
-        ResolutionPreset.veryHigh, // 1080p로 상향
-        enableAudio: true,
+        ResolutionPreset.veryHigh,
+        enableAudio: false,
         imageFormatGroup: ImageFormatGroup.jpeg,
       );
 
       await _controller!.initialize();
       _isInitialized = true;
       _errorMessage = null;
+
+      if (isAutoMode) {
+        _startAutoCapture();
+      }
     } catch (e) {
       _errorMessage = '카메라 초기화 실패: $e';
       _isInitialized = false;
@@ -106,30 +121,7 @@ class CaptureProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // AE/AF Lock
-  Future<void> lockFocusAndExposure() async {
-    if (_controller == null || !_isInitialized) return;
-    try {
-      await _controller!.setFocusMode(FocusMode.locked);
-      await _controller!.setExposureMode(ExposureMode.locked);
-    } catch (e) {
-      debugPrint('AE/AF Lock 실패: $e');
-    }
-  }
-
-  Future<void> unlockFocusAndExposure() async {
-    if (_controller == null) return;
-    try {
-      await _controller!.setFocusMode(FocusMode.auto);
-      await _controller!.setExposureMode(ExposureMode.auto);
-    } catch (e) {
-      debugPrint('AE/AF Unlock 실패: $e');
-    }
-  }
-
-  // 사진 촬영
   Future<void> capturePhoto() async {
-    if (_captureMode != CaptureMode.photo) return;
     if (!canCapture || _controller == null) return;
 
     _isCapturing = true;
@@ -156,6 +148,10 @@ class CaptureProvider extends ChangeNotifier {
       _photos.add(photo);
 
       await _storage.savePhotos(_scanId, _photos);
+
+      if (hasReachedMax) {
+        _stopAutoCapture();
+      }
     } catch (e) {
       _errorMessage = '촬영 실패: $e';
     }
@@ -164,100 +160,52 @@ class CaptureProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // 영상 녹화 시작
-  Future<void> startVideoRecording({Uint8List? ghostBytes}) async {
-    if (_captureMode != CaptureMode.video) return;
-    if (_isRecording || _controller == null || !_isInitialized) return;
-
-    try {
-      await lockFocusAndExposure();
-      await _controller!.startVideoRecording();
-
-      _ghostImageBytes = ghostBytes;
-      _isRecording = true;
-      _recordingDuration = Duration.zero;
-      _showLoopClosureDialog = false;
-      _recordingTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-        _recordingDuration += const Duration(seconds: 1);
-        notifyListeners();
-      });
-      _errorMessage = null;
-    } catch (e) {
-      _errorMessage = '녹화 시작 실패: $e';
-      await unlockFocusAndExposure();
-    }
-    notifyListeners();
+  // ── 자동 캡처 ─────────────────────────────────────────────────────
+  void _startAutoCapture() {
+    if (_gyroSub != null) return;
+    _accumulatedRotationRad = 0;
+    _lastGyroEventAt = null;
+    _gyroSub = gyroscopeEventStream().listen(
+      _onGyroEvent,
+      onError: (Object e) {
+        debugPrint('자이로 스트림 오류: $e');
+      },
+    );
   }
 
-  // 종료 버튼 클릭 — 1분 이상이면 루프 클로저 다이얼로그
-  void requestStopRecording() {
-    if (!_isRecording) return;
-    if (_recordingDuration.inSeconds >= 60 && _ghostImageBytes != null) {
-      _showLoopClosureDialog = true;
-      notifyListeners();
-    } else {
-      stopVideoRecording();
-    }
+  void _stopAutoCapture() {
+    _gyroSub?.cancel();
+    _gyroSub = null;
+    _accumulatedRotationRad = 0;
+    _lastGyroEventAt = null;
   }
 
-  void dismissLoopClosureDialog() {
-    _showLoopClosureDialog = false;
-    notifyListeners();
-  }
+  void _onGyroEvent(GyroscopeEvent event) {
+    final now = DateTime.now();
+    final last = _lastGyroEventAt;
+    _lastGyroEventAt = now;
+    if (last == null) return;
 
-  Future<void> stopVideoRecording() async {
-    if (!_isRecording || _controller == null) return;
+    final dt = now.difference(last).inMicroseconds / 1e6;
+    if (dt <= 0 || dt > 0.5) return; // 비정상 간격은 무시
 
-    _showLoopClosureDialog = false;
-    _recordingTimer?.cancel();
-    _recordingTimer = null;
+    final omega = math.sqrt(
+      event.x * event.x + event.y * event.y + event.z * event.z,
+    );
+    _accumulatedRotationRad += omega * dt;
 
-    try {
-      final xFile = await _controller!.stopVideoRecording();
-      await unlockFocusAndExposure();
+    if (!canCapture) return;
+    if (now.difference(_lastAutoCaptureAt) < _autoCooldown) return;
+    if (_accumulatedRotationRad < _autoRotationThresholdRad) return;
 
-      final dir = await _storage.getScanDirectory(_scanId);
-      if (!await dir.exists()) {
-        await dir.create(recursive: true);
-      }
-
-      final destPath = '${dir.path}/video.mp4';
-      await File(xFile.path).copy(destPath);
-
-      if (_video != null) {
-        final oldFile = File(_video!.filePath);
-        if (await oldFile.exists()) await oldFile.delete();
-      }
-
-      _video = Video(
-        id: _uuid.v4(),
-        scanId: _scanId,
-        filePath: destPath,
-        capturedAt: DateTime.now(),
-        durationMs: _recordingDuration.inMilliseconds,
-      );
-
-      await _storage.saveVideo(_scanId, _video!);
-    } catch (e) {
-      _errorMessage = '녹화 저장 실패: $e';
-    }
-
-    _isRecording = false;
-    notifyListeners();
-  }
-
-  Future<void> deleteVideo() async {
-    if (_video == null) return;
-    final file = File(_video!.filePath);
-    if (await file.exists()) await file.delete();
-    _video = null;
-    await _storage.deleteVideo(_scanId);
-    notifyListeners();
+    _accumulatedRotationRad = 0;
+    _lastAutoCaptureAt = now;
+    // ignore: discarded_futures
+    capturePhoto();
   }
 
   Future<void> disposeCamera() async {
-    _recordingTimer?.cancel();
-    _recordingTimer = null;
+    _stopAutoCapture();
     final ctrl = _controller;
     _controller = null;
     _isInitialized = false;
@@ -266,8 +214,7 @@ class CaptureProvider extends ChangeNotifier {
 
   @override
   void dispose() {
-    _recordingTimer?.cancel();
-    _recordingTimer = null;
+    _stopAutoCapture();
     _controller?.dispose();
     _controller = null;
     _isInitialized = false;

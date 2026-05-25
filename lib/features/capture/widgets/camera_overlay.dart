@@ -33,7 +33,6 @@ class _CameraOverlayState extends State<CameraOverlay>
   // 센서 구독
   double _pitch = 0; // 앞뒤 기울기 (수평계)
   double _roll = 0;  // 좌우 기울기 (수평계)
-  double _gyroMagnitude = 0; // 회전 속도 크기
 
   bool _isTooFast = false;
 
@@ -79,7 +78,6 @@ class _CameraOverlayState extends State<CameraOverlay>
         );
         if (!mounted) return;
         setState(() {
-          _gyroMagnitude = magnitude;
           // 임계값: 1.2 rad/s 초과 시 경고
           _isTooFast = magnitude > 1.2;
         });

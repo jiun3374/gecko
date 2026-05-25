@@ -15,8 +15,13 @@ class CaptureGuideScreen extends StatelessWidget {
         children: [
           _buildGuideCard(
             icon: Icons.camera_alt,
-            title: '20~50장 촬영',
-            description: '공간을 다양한 각도에서 충분히 촬영해주세요. 최소 20장 이상이 필요합니다.',
+            title: '20~150장 촬영',
+            description: '공간을 다양한 각도에서 충분히 촬영해주세요. 최소 20장 이상이 필요하며 최대 150장까지 가능합니다.',
+          ),
+          _buildGuideCard(
+            icon: Icons.auto_mode,
+            title: '자동/수동 모드',
+            description: '자동 모드에서는 폰을 천천히 회전시키면 일정 각도마다 자동으로 촬영됩니다. 수동 모드에서는 셔터 버튼을 직접 눌러 촬영하세요.',
           ),
           _buildGuideCard(
             icon: Icons.grid_on,
