@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_unity_widget/flutter_unity_widget.dart';
+import 'package:flutter_unity_widget_2/flutter_unity_widget_2.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -165,18 +165,11 @@ class _ViewerBodyState extends State<_ViewerBody> {
                         provider.setViewerMode(ViewerMode.orbit),
                   ),
                   _buildControlButton(
-                    icon: Icons.open_with,
-                    label: '이동',
-                    isActive: provider.viewerMode == ViewerMode.pan,
+                    icon: Icons.touch_app,
+                    label: '클릭이동',
+                    isActive: provider.viewerMode == ViewerMode.click,
                     onTap: () =>
-                        provider.setViewerMode(ViewerMode.pan),
-                  ),
-                  _buildControlButton(
-                    icon: Icons.route,
-                    label: '경로',
-                    isActive: provider.viewerMode == ViewerMode.path,
-                    onTap: () =>
-                        provider.setViewerMode(ViewerMode.path),
+                        provider.setViewerMode(ViewerMode.click),
                   ),
                   _buildControlButton(
                     icon: Icons.restart_alt,
@@ -246,7 +239,7 @@ class _ViewerBodyState extends State<_ViewerBody> {
             const SizedBox(height: 16),
             Text(
               provider.modelPath != null
-                  ? 'PLY 모델 준비됨\n(Unity 뷰어 연동 대기)'
+                  ? '3D 모델 준비됨\n(Unity 뷰어 연동 대기)'
                   : 'Unity 3D 뷰어\n(Unity export 후 활성화)',
               textAlign: TextAlign.center,
               style: TextStyle(

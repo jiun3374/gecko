@@ -1,24 +1,19 @@
 import 'dart:io';
-import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
-import '../../models/capture_mode.dart';
 import '../home/home_provider.dart';
 import 'capture_provider.dart';
 import 'widgets/camera_overlay.dart';
 import 'widgets/capture_button.dart';
-import 'widgets/loop_closure_dialog.dart';
 import 'widgets/photo_counter.dart';
-import 'widgets/recording_timer.dart';
+import 'widgets/shutter_mode_toggle.dart';
 
 class CaptureScreen extends StatefulWidget {
   final String scanId;
@@ -31,9 +26,6 @@ class CaptureScreen extends StatefulWidget {
 
 class _CaptureScreenState extends State<CaptureScreen>
     with WidgetsBindingObserver {
-  /// 녹화 시작 직전 캡처할 프리뷰 키
-  final GlobalKey _previewKey = GlobalKey();
-
   @override
   void initState() {
     super.initState();
@@ -62,17 +54,8 @@ class _CaptureScreenState extends State<CaptureScreen>
     final cameraStatus = await Permission.camera.request();
     if (!mounted) return;
 
-    await Permission.microphone.request();
-    if (!mounted) return;
-
     if (cameraStatus.isGranted) {
-      if (!mounted) return;
-      final session = context.read<HomeProvider>().getSession(widget.scanId);
-      final provider = context.read<CaptureProvider>();
-      if (session != null) {
-        provider.setCaptureMode(session.captureMode);
-      }
-      provider.initialize(widget.scanId);
+      context.read<CaptureProvider>().initialize(widget.scanId);
     } else if (cameraStatus.isPermanentlyDenied) {
       _showPermissionDeniedDialog();
     }
@@ -116,18 +99,12 @@ class _CaptureScreenState extends State<CaptureScreen>
       provider.photoCount,
       provider.lastPhotoPath,
     );
-    if (provider.hasVideo) {
-      homeProvider.updateSessionVideoPath(
-        widget.scanId,
-        provider.video!.filePath,
-      );
-    }
     context.push('/upload/${widget.scanId}');
   }
 
   void _onClosePressed() {
     final provider = context.read<CaptureProvider>();
-    if (provider.photoCount > 0 || provider.hasVideo) {
+    if (provider.photoCount > 0) {
       context.read<HomeProvider>().updateSessionPhotos(
         widget.scanId,
         provider.photoCount,
@@ -137,40 +114,10 @@ class _CaptureScreenState extends State<CaptureScreen>
     context.pop();
   }
 
-  /// 녹화 시작 — 프리뷰 스크린샷 캡처 후 ghost로 저장
-  Future<void> _onStartRecording() async {
-    final provider = context.read<CaptureProvider>();
-    Uint8List? ghostBytes;
-
-    try {
-      // RepaintBoundary로 감싼 프리뷰를 PNG 바이트로 캡처
-      final boundary =
-          _previewKey.currentContext?.findRenderObject()
-              as RenderRepaintBoundary?;
-      if (boundary != null) {
-        final image = await boundary.toImage(pixelRatio: 0.5);
-        final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-        ghostBytes = byteData?.buffer.asUint8List();
-      }
-    } catch (e) {
-      debugPrint('고스트 이미지 캡처 실패: $e');
-    }
-
-    await provider.startVideoRecording(ghostBytes: ghostBytes);
-  }
-
   void _onCapturePressed() {
     final provider = context.read<CaptureProvider>();
-    if (provider.captureMode == CaptureMode.photo) {
-      provider.capturePhoto();
-    } else {
-      if (provider.isRecording) {
-        // 종료 요청 → 루프 클로저 다이얼로그 or 즉시 종료
-        provider.requestStopRecording();
-      } else {
-        _onStartRecording();
-      }
-    }
+    if (provider.isAutoMode) return;
+    provider.capturePhoto();
   }
 
   @override
@@ -183,26 +130,16 @@ class _CaptureScreenState extends State<CaptureScreen>
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // 카메라 프리뷰
             _buildCameraPreview(provider),
-
-            // 카메라 오버레이 (그리드 + 수평계 + 흔들림 경고)
             if (provider.isInitialized)
-              CameraOverlay(
-                isRecording: provider.isRecording,
-                ghostImageBytes: provider.ghostImageBytes,
-                showGhost: false, // 오버레이는 다이얼로그에서만 보임
+              const CameraOverlay(
+                isRecording: false,
+                ghostImageBytes: null,
+                showGhost: false,
               ),
-
-            // 상단 바
             _buildTopBar(provider),
-
-            // 하단 컨트롤
             _buildBottomControls(provider),
-
-            // 최대 매수 경고
-            if (provider.captureMode == CaptureMode.photo &&
-                provider.photoCount >= CaptureProvider.maxPhotos)
+            if (provider.hasReachedMax)
               Positioned(
                 top: 100,
                 left: GeckoDimensions.md,
@@ -215,21 +152,11 @@ class _CaptureScreenState extends State<CaptureScreen>
                       GeckoDimensions.radiusSm,
                     ),
                   ),
-                  child: const Text(
-                    '최대 촬영 매수(50장)에 도달했습니다. 다음 단계로 이동하세요.',
-                    style: TextStyle(color: Colors.white, fontSize: 13),
+                  child: Text(
+                    '최대 ${CaptureProvider.maxPhotos}장에 도달했습니다. 다음 단계로 이동하세요.',
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
                     textAlign: TextAlign.center,
                   ),
-                ),
-              ),
-
-            // 루프 클로저 다이얼로그 (전체 오버레이)
-            if (provider.showLoopClosureDialog)
-              Positioned.fill(
-                child: LoopClosureDialog(
-                  ghostImageBytes: provider.ghostImageBytes,
-                  onConfirm: () => provider.stopVideoRecording(),
-                  onCancel: () => provider.dismissLoopClosureDialog(),
                 ),
               ),
           ],
@@ -275,11 +202,7 @@ class _CaptureScreenState extends State<CaptureScreen>
       );
     }
 
-    // RepaintBoundary로 감싸서 고스트 이미지 캡처 가능하게
-    return RepaintBoundary(
-      key: _previewKey,
-      child: Center(child: CameraPreview(provider.controller!)),
-    );
+    return Center(child: CameraPreview(provider.controller!));
   }
 
   Widget _buildTopBar(CaptureProvider provider) {
@@ -301,35 +224,17 @@ class _CaptureScreenState extends State<CaptureScreen>
           children: [
             IconButton(
               icon: const Icon(Icons.close, color: Colors.white),
-              onPressed: provider.isRecording ? null : _onClosePressed,
+              onPressed: _onClosePressed,
             ),
-            if (provider.isRecording)
-              RecordingTimer(durationText: provider.recordingDurationText)
-            else if (provider.captureMode == CaptureMode.photo)
-              PhotoCounter(count: provider.photoCount)
-            else if (provider.hasVideo)
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.green.withValues(alpha: 0.7),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  '영상 ${provider.video!.formattedDuration}',
-                  style: const TextStyle(color: Colors.white, fontSize: 13),
-                ),
-              )
-            else
-              const SizedBox(width: 48),
+            PhotoCounter(
+              count: provider.photoCount,
+              min: CaptureProvider.minPhotos,
+              max: CaptureProvider.maxPhotos,
+            ),
             IconButton(
               icon: const Icon(Icons.help_outline, color: Colors.white),
               onPressed:
-                  provider.isRecording
-                      ? null
-                      : () => context.push('/capture/${widget.scanId}/guide'),
+                  () => context.push('/capture/${widget.scanId}/guide'),
             ),
           ],
         ),
@@ -354,48 +259,66 @@ class _CaptureScreenState extends State<CaptureScreen>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // 녹화 중 "종료하기" 힌트
-            if (provider.isRecording &&
-                provider.recordingDuration.inSeconds >= 60)
+            // 자동/수동 토글
+            ShutterModeToggle(
+              mode: provider.shutterMode,
+              enabled: provider.isInitialized && !provider.hasReachedMax,
+              onChanged: provider.setShutterMode,
+            ),
+            const SizedBox(height: 10),
+
+            // 자동 모드 힌트
+            if (provider.isAutoMode && !provider.hasReachedMax)
               Padding(
-                padding: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  '버튼을 눌러 시작 위치로 돌아와 녹화를 종료하세요',
+                  '폰을 천천히 돌리면 자동으로 촬영됩니다',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.7),
+                    color: Colors.white.withValues(alpha: 0.75),
                     fontSize: 12,
                   ),
                   textAlign: TextAlign.center,
                 ),
               ),
+
+            // 최소 매수 안내
+            if (!provider.hasReachedMin)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  '업로드하려면 최소 ${CaptureProvider.minPhotos}장이 필요합니다 (${provider.photoCount}/${CaptureProvider.minPhotos})',
+                  style: const TextStyle(
+                    color: GeckoColors.warning,
+                    fontSize: 12,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
                 _buildThumbnail(provider),
                 CaptureButton(
-                  enabled: provider.isRecording ? true : provider.canCapture,
-                  mode: provider.captureMode,
-                  isRecording: provider.isRecording,
+                  enabled: provider.canCapture,
+                  autoMode: provider.isAutoMode,
                   onPressed: _onCapturePressed,
                 ),
                 GestureDetector(
-                  onTap:
-                      provider.canProceed && !provider.isRecording
-                          ? _onNextPressed
-                          : null,
+                  onTap: provider.canProceed ? _onNextPressed : null,
                   child: Container(
                     width: 48,
                     height: 48,
                     decoration: BoxDecoration(
-                      color:
-                          provider.canProceed && !provider.isRecording
-                              ? GeckoColors.primary
-                              : Colors.white.withValues(alpha: 0.2),
+                      color: provider.canProceed
+                          ? GeckoColors.primary
+                          : Colors.white.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(
                         GeckoDimensions.radiusFull,
                       ),
                     ),
-                    child: const Icon(Icons.arrow_forward, color: Colors.white),
+                    child:
+                        const Icon(Icons.arrow_forward, color: Colors.white),
                   ),
                 ),
               ],
@@ -407,22 +330,6 @@ class _CaptureScreenState extends State<CaptureScreen>
   }
 
   Widget _buildThumbnail(CaptureProvider provider) {
-    if (provider.captureMode == CaptureMode.video && provider.hasVideo) {
-      return Container(
-        width: 48,
-        height: 48,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          color: Colors.red.withValues(alpha: 0.3),
-          border: Border.all(
-            color: Colors.red.withValues(alpha: 0.6),
-            width: 2,
-          ),
-        ),
-        child: const Icon(Icons.videocam, color: Colors.white, size: 24),
-      );
-    }
-
     final path = provider.lastPhotoPath;
     if (path != null && File(path).existsSync()) {
       return ClipRRect(

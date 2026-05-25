@@ -326,7 +326,7 @@ class _DownloadInfoCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildFileRow('PLY 모델', modelPath),
+          _buildFileRow('3D 모델', modelPath),
           if (camerasPath != null) ...[
             const SizedBox(height: 8),
             _buildFileRow('카메라 메타', camerasPath!),

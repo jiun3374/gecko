@@ -121,139 +121,54 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _showNewScanDialog() {
     final controller = TextEditingController();
-    CaptureMode selectedMode = CaptureMode.photo;
 
     showDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: const Color(0xFF161B2E),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(GeckoDimensions.radiusLg),
-            side: BorderSide(color: GeckoColors.glassBorder),
-          ),
-          title: const Text('새 스캔',
-              style: TextStyle(color: GeckoColors.glassText)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: controller,
-                autofocus: true,
-                style: const TextStyle(color: GeckoColors.glassText),
-                decoration: const InputDecoration(
-                  hintText: '스캔 이름을 입력하세요',
-                  hintStyle: TextStyle(color: GeckoColors.glassTextMuted),
-                ),
-                onSubmitted: (_) =>
-                    _createScan(ctx, controller, selectedMode),
-              ),
-              const SizedBox(height: 16),
-              const Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  '촬영 방식',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: GeckoColors.glassTextMuted,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildModeOption(
-                      icon: Icons.photo_camera,
-                      label: '사진',
-                      description: '여러 장 촬영',
-                      isSelected: selectedMode == CaptureMode.photo,
-                      onTap: () => setDialogState(
-                          () => selectedMode = CaptureMode.photo),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _buildModeOption(
-                      icon: Icons.videocam,
-                      label: '동영상',
-                      description: '영상 촬영',
-                      isSelected: selectedMode == CaptureMode.video,
-                      onTap: () => setDialogState(
-                          () => selectedMode = CaptureMode.video),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('취소',
-                  style: TextStyle(color: GeckoColors.glassTextMuted)),
-            ),
-            FilledButton(
-              onPressed: () => _createScan(ctx, controller, selectedMode),
-              child: const Text('시작'),
-            ),
-          ],
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF161B2E),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(GeckoDimensions.radiusLg),
+          side: BorderSide(color: GeckoColors.glassBorder),
         ),
-      ),
-    );
-  }
-
-  Widget _buildModeOption({
-    required IconData icon,
-    required String label,
-    required String description,
-    required bool isSelected,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? GeckoColors.primary.withValues(alpha: 0.18)
-              : GeckoColors.glassFill,
-          border: Border.all(
-            color: isSelected
-                ? GeckoColors.primaryLight
-                : GeckoColors.glassBorder,
-            width: isSelected ? 1.5 : 1,
-          ),
-          borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
-        ),
-        child: Column(
+        title: const Text('새 스캔',
+            style: TextStyle(color: GeckoColors.glassText)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              icon,
-              size: 28,
-              color: isSelected
-                  ? GeckoColors.primaryLight
-                  : GeckoColors.glassTextMuted,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: isSelected
-                    ? GeckoColors.primaryLight
-                    : GeckoColors.glassText,
+            TextField(
+              controller: controller,
+              autofocus: true,
+              style: const TextStyle(color: GeckoColors.glassText),
+              decoration: const InputDecoration(
+                hintText: '스캔 이름을 입력하세요',
+                hintStyle: TextStyle(color: GeckoColors.glassTextMuted),
               ),
+              onSubmitted: (_) => _createScan(ctx, controller),
             ),
-            Text(
-              description,
-              style: const TextStyle(
-                  fontSize: 11, color: GeckoColors.glassTextMuted),
+            const SizedBox(height: 12),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '촬영 화면에서 자동/수동 모드를 선택할 수 있습니다 (최소 20장, 최대 150장)',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: GeckoColors.glassTextMuted,
+                ),
+              ),
             ),
           ],
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('취소',
+                style: TextStyle(color: GeckoColors.glassTextMuted)),
+          ),
+          FilledButton(
+            onPressed: () => _createScan(ctx, controller),
+            child: const Text('시작'),
+          ),
+        ],
       ),
     );
   }
@@ -261,14 +176,14 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _createScan(
     BuildContext dialogContext,
     TextEditingController controller,
-    CaptureMode mode,
   ) async {
     final name = controller.text.trim();
     if (name.isEmpty) return;
     Navigator.pop(dialogContext);
 
-    final scanId =
-        await context.read<HomeProvider>().createSession(name, mode);
+    final scanId = await context
+        .read<HomeProvider>()
+        .createSession(name, CaptureMode.photo);
     if (mounted) {
       context.push('/capture/$scanId');
     }

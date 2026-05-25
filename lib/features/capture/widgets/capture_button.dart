@@ -1,20 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../../models/capture_mode.dart';
-
 class CaptureButton extends StatefulWidget {
   final bool enabled;
+  final bool autoMode;
   final VoidCallback? onPressed;
-  final CaptureMode mode;
-  final bool isRecording;
 
   const CaptureButton({
     super.key,
     this.enabled = true,
+    this.autoMode = false,
     this.onPressed,
-    this.mode = CaptureMode.photo,
-    this.isRecording = false,
   });
 
   @override
@@ -22,57 +18,69 @@ class CaptureButton extends StatefulWidget {
 }
 
 class _CaptureButtonState extends State<CaptureButton>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _animController;
-  late Animation<double> _scaleAnim;
+    with TickerProviderStateMixin {
+  late final AnimationController _tapController;
+  late final Animation<double> _scaleAnim;
+
+  late final AnimationController _pulseController;
+  late final Animation<double> _pulseAnim;
 
   @override
   void initState() {
     super.initState();
-    _animController = AnimationController(
+    _tapController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 100),
     );
     _scaleAnim = Tween<double>(begin: 1.0, end: 0.85).animate(
-      CurvedAnimation(parent: _animController, curve: Curves.easeInOut),
+      CurvedAnimation(parent: _tapController, curve: Curves.easeInOut),
+    );
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    )..repeat(reverse: true);
+    _pulseAnim = Tween<double>(begin: 0.85, end: 1.0).animate(
+      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
   }
 
   @override
   void dispose() {
-    _animController.dispose();
+    _tapController.dispose();
+    _pulseController.dispose();
     super.dispose();
   }
 
   void _handleTap() {
-    if (!widget.enabled && !widget.isRecording) return;
+    if (widget.autoMode) return;
+    if (!widget.enabled) return;
     if (widget.onPressed == null) return;
     HapticFeedback.mediumImpact();
-    _animController.forward().then((_) => _animController.reverse());
+    _tapController.forward().then((_) => _tapController.reverse());
     widget.onPressed!();
   }
 
   @override
   Widget build(BuildContext context) {
+    final inactiveOpacity = widget.autoMode ? 0.7 : 0.4;
     return GestureDetector(
       onTap: _handleTap,
       child: AnimatedBuilder(
-        animation: _scaleAnim,
+        animation:
+            widget.autoMode ? _pulseAnim : _scaleAnim,
         builder: (context, child) => Transform.scale(
-          scale: _scaleAnim.value,
+          scale: widget.autoMode ? _pulseAnim.value : _scaleAnim.value,
           child: child,
         ),
         child: Opacity(
-          opacity: (widget.enabled || widget.isRecording) ? 1.0 : 0.4,
-          child: widget.mode == CaptureMode.photo
-              ? _buildPhotoButton()
-              : _buildVideoButton(),
+          opacity: widget.enabled ? 1.0 : inactiveOpacity,
+          child: _buildButton(),
         ),
       ),
     );
   }
 
-  Widget _buildPhotoButton() {
+  Widget _buildButton() {
     return Container(
       width: 72,
       height: 72,
@@ -82,34 +90,15 @@ class _CaptureButtonState extends State<CaptureButton>
       ),
       child: Container(
         margin: const EdgeInsets.all(4),
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: Colors.white,
+          color: widget.autoMode
+              ? Colors.white.withValues(alpha: 0.6)
+              : Colors.white,
         ),
-      ),
-    );
-  }
-
-  Widget _buildVideoButton() {
-    return Container(
-      width: 72,
-      height: 72,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: Colors.white, width: 4),
-      ),
-      child: Center(
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          width: widget.isRecording ? 24 : 52,
-          height: widget.isRecording ? 24 : 52,
-          decoration: BoxDecoration(
-            color: Colors.red,
-            borderRadius: BorderRadius.circular(
-              widget.isRecording ? 4 : 26,
-            ),
-          ),
-        ),
+        child: widget.autoMode
+            ? const Icon(Icons.auto_mode, color: Colors.black87, size: 28)
+            : null,
       ),
     );
   }
