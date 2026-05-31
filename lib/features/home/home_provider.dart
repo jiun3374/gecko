@@ -44,12 +44,35 @@ class HomeProvider extends ChangeNotifier {
     bool changed = false;
     for (final session in _sessions) {
       if (session.status != ScanStatus.processing) continue;
-      final modelPath = await _storage.getModelPath(session.id);
-      if (await File(modelPath).exists()) {
+
+      // PLY 단일 파일 우선 확인 (WebView 뷰어가 직접 렌더링).
+      // 신규 경로(.ply) → 옛 경로(.bytes — Phase 3 시절 PLY를 그 확장자로 저장) 순서.
+      final dir = await _storage.getScanDirectory(session.id);
+      final camerasPath = await _storage.getCamerasPath(session.id);
+      String? foundModelPath;
+      for (final candidate in [
+        '${dir.path}/model.ply',
+        '${dir.path}/model.bytes',
+      ]) {
+        if (await File(candidate).exists()) {
+          foundModelPath = candidate;
+          break;
+        }
+      }
+      if (foundModelPath != null) {
         session.status = ScanStatus.completed;
-        session.modelPath = modelPath;
-        // cameras.json도 있으면 같이 보정
-        final camerasPath = await _storage.getCamerasPath(session.id);
+        session.modelPath = foundModelPath;
+        if (await File(camerasPath).exists()) {
+          session.camerasPath = camerasPath;
+        }
+        changed = true;
+        continue;
+      }
+
+      // GS 번들(5개 .bytes) 폴백 — WebView 뷰어에선 reject되지만 일단 status는 completed로
+      if (await _storage.hasGsBundle(session.id)) {
+        session.status = ScanStatus.completed;
+        session.modelPath = await _storage.getGsBundleDirPath(session.id);
         if (await File(camerasPath).exists()) {
           session.camerasPath = camerasPath;
         }

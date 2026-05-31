@@ -42,10 +42,13 @@ class CaptureProvider extends ChangeNotifier {
   DateTime? _lastGyroEventAt;
   DateTime _lastAutoCaptureAt = DateTime.fromMillisecondsSinceEpoch(0);
 
-  // 레거시: 영상 모드는 더 이상 새 화면에서 사용되지 않지만
-  // 기존 ScanSession 호환을 위해 모델/스토리지는 유지한다.
-  final CaptureMode _captureMode = CaptureMode.photo;
+  // capture 모드: photo (사진 N장) 또는 video (영상 1개)
+  CaptureMode _captureMode = CaptureMode.photo;
   Video? _video;
+
+  // 영상 녹화 상태
+  bool _isRecording = false;
+  DateTime? _recordingStartedAt;
 
   // Getters
   CameraController? get controller => _controller;
@@ -63,6 +66,10 @@ class CaptureProvider extends ChangeNotifier {
 
   Video? get video => _video;
   bool get hasVideo => _video != null;
+  bool get isRecording => _isRecording;
+  Duration get recordingElapsed => _recordingStartedAt == null
+      ? Duration.zero
+      : DateTime.now().difference(_recordingStartedAt!);
 
   bool get hasReachedMin => photoCount >= minPhotos;
   bool get hasReachedMax => photoCount >= maxPhotos;
@@ -85,8 +92,10 @@ class CaptureProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> initialize(String scanId) async {
+  Future<void> initialize(String scanId,
+      {CaptureMode mode = CaptureMode.photo}) async {
     _scanId = scanId;
+    _captureMode = mode;
     _errorMessage = null;
 
     _photos = await _storage.loadPhotos(scanId);
@@ -103,7 +112,8 @@ class CaptureProvider extends ChangeNotifier {
       _controller = CameraController(
         cameras.first,
         ResolutionPreset.veryHigh,
-        enableAudio: false,
+        // 영상 모드면 오디오 녹음. 사진 모드는 끔.
+        enableAudio: mode == CaptureMode.video,
         imageFormatGroup: ImageFormatGroup.jpeg,
       );
 
@@ -111,12 +121,60 @@ class CaptureProvider extends ChangeNotifier {
       _isInitialized = true;
       _errorMessage = null;
 
-      if (isAutoMode) {
+      if (mode == CaptureMode.photo && isAutoMode) {
         _startAutoCapture();
       }
     } catch (e) {
       _errorMessage = '카메라 초기화 실패: $e';
       _isInitialized = false;
+    }
+    notifyListeners();
+  }
+
+  // ── 영상 녹화 ─────────────────────────────────────────────────────
+  Future<void> startVideoRecording() async {
+    if (_captureMode != CaptureMode.video) return;
+    if (_isRecording || _controller == null || !_isInitialized) return;
+
+    try {
+      await _controller!.startVideoRecording();
+      _isRecording = true;
+      _recordingStartedAt = DateTime.now();
+      _errorMessage = null;
+    } catch (e) {
+      _errorMessage = '녹화 시작 실패: $e';
+    }
+    notifyListeners();
+  }
+
+  Future<void> stopVideoRecording() async {
+    if (!_isRecording || _controller == null) return;
+
+    try {
+      final xFile = await _controller!.stopVideoRecording();
+
+      final dir = await _storage.getScanDirectory(_scanId);
+      if (!await dir.exists()) {
+        await dir.create(recursive: true);
+      }
+
+      final destPath = '${dir.path}/video.mp4';
+      await File(xFile.path).copy(destPath);
+
+      final video = Video(
+        id: _uuid.v4(),
+        scanId: _scanId,
+        filePath: destPath,
+        capturedAt: DateTime.now(),
+        durationMs: recordingElapsed.inMilliseconds,
+      );
+      _video = video;
+      await _storage.saveVideo(_scanId, video);
+    } catch (e) {
+      _errorMessage = '녹화 중지 실패: $e';
+    } finally {
+      _isRecording = false;
+      _recordingStartedAt = null;
     }
     notifyListeners();
   }

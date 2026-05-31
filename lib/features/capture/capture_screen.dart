@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
+import '../../models/capture_mode.dart';
 import '../home/home_provider.dart';
 import 'capture_provider.dart';
 import 'widgets/camera_overlay.dart';
@@ -39,6 +40,14 @@ class _CaptureScreenState extends State<CaptureScreen>
     super.dispose();
   }
 
+  /// 현재 세션의 captureMode를 HomeProvider에서 조회.
+  /// 못 찾으면 photo로 기본.
+  CaptureMode _resolveMode() {
+    final session =
+        context.read<HomeProvider>().getSession(widget.scanId);
+    return session?.captureMode ?? CaptureMode.photo;
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!mounted) return;
@@ -46,17 +55,26 @@ class _CaptureScreenState extends State<CaptureScreen>
     if (state == AppLifecycleState.inactive) {
       provider.disposeCamera();
     } else if (state == AppLifecycleState.resumed) {
-      provider.initialize(widget.scanId);
+      provider.initialize(widget.scanId, mode: _resolveMode());
     }
   }
 
   Future<void> _requestPermissions() async {
-    final cameraStatus = await Permission.camera.request();
+    final cameraPerm = await Permission.camera.request();
     if (!mounted) return;
 
-    if (cameraStatus.isGranted) {
-      context.read<CaptureProvider>().initialize(widget.scanId);
-    } else if (cameraStatus.isPermanentlyDenied) {
+    // 영상 모드면 마이크 권한도 같이 요청
+    final mode = _resolveMode();
+    if (mode == CaptureMode.video) {
+      await Permission.microphone.request();
+      if (!mounted) return;
+    }
+
+    if (cameraPerm.isGranted) {
+      context
+          .read<CaptureProvider>()
+          .initialize(widget.scanId, mode: mode);
+    } else if (cameraPerm.isPermanentlyDenied) {
       _showPermissionDeniedDialog();
     }
   }
@@ -94,11 +112,16 @@ class _CaptureScreenState extends State<CaptureScreen>
   void _onNextPressed() {
     final provider = context.read<CaptureProvider>();
     final homeProvider = context.read<HomeProvider>();
-    homeProvider.updateSessionPhotos(
-      widget.scanId,
-      provider.photoCount,
-      provider.lastPhotoPath,
-    );
+    if (provider.captureMode == CaptureMode.video && provider.hasVideo) {
+      homeProvider.updateSessionVideoPath(
+          widget.scanId, provider.video!.filePath);
+    } else {
+      homeProvider.updateSessionPhotos(
+        widget.scanId,
+        provider.photoCount,
+        provider.lastPhotoPath,
+      );
+    }
     context.push('/upload/${widget.scanId}');
   }
 
@@ -132,8 +155,8 @@ class _CaptureScreenState extends State<CaptureScreen>
           children: [
             _buildCameraPreview(provider),
             if (provider.isInitialized)
-              const CameraOverlay(
-                isRecording: false,
+              CameraOverlay(
+                isRecording: provider.isRecording,
                 ghostImageBytes: null,
                 showGhost: false,
               ),
@@ -243,6 +266,7 @@ class _CaptureScreenState extends State<CaptureScreen>
   }
 
   Widget _buildBottomControls(CaptureProvider provider) {
+    final isVideo = provider.captureMode == CaptureMode.video;
     return Positioned(
       bottom: 0,
       left: 0,
@@ -256,77 +280,160 @@ class _CaptureScreenState extends State<CaptureScreen>
             colors: [Colors.black.withValues(alpha: 0.6), Colors.transparent],
           ),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // 자동/수동 토글
-            ShutterModeToggle(
-              mode: provider.shutterMode,
-              enabled: provider.isInitialized && !provider.hasReachedMax,
-              onChanged: provider.setShutterMode,
-            ),
-            const SizedBox(height: 10),
-
-            // 자동 모드 힌트
-            if (provider.isAutoMode && !provider.hasReachedMax)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  '폰을 천천히 돌리면 자동으로 촬영됩니다',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.75),
-                    fontSize: 12,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-
-            // 최소 매수 안내
-            if (!provider.hasReachedMin)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  '업로드하려면 최소 ${CaptureProvider.minPhotos}장이 필요합니다 (${provider.photoCount}/${CaptureProvider.minPhotos})',
-                  style: const TextStyle(
-                    color: GeckoColors.warning,
-                    fontSize: 12,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                _buildThumbnail(provider),
-                CaptureButton(
-                  enabled: provider.canCapture,
-                  autoMode: provider.isAutoMode,
-                  onPressed: _onCapturePressed,
-                ),
-                GestureDetector(
-                  onTap: provider.canProceed ? _onNextPressed : null,
-                  child: Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: provider.canProceed
-                          ? GeckoColors.primary
-                          : Colors.white.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(
-                        GeckoDimensions.radiusFull,
-                      ),
-                    ),
-                    child:
-                        const Icon(Icons.arrow_forward, color: Colors.white),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+        child: isVideo
+            ? _buildVideoControls(provider)
+            : _buildPhotoControls(provider),
       ),
     );
+  }
+
+  Widget _buildPhotoControls(CaptureProvider provider) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ShutterModeToggle(
+          mode: provider.shutterMode,
+          enabled: provider.isInitialized && !provider.hasReachedMax,
+          onChanged: provider.setShutterMode,
+        ),
+        const SizedBox(height: 10),
+        if (provider.isAutoMode && !provider.hasReachedMax)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              '폰을 천천히 돌리면 자동으로 촬영됩니다',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.75),
+                fontSize: 12,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        if (!provider.hasReachedMin)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              '업로드하려면 최소 ${CaptureProvider.minPhotos}장이 필요합니다 (${provider.photoCount}/${CaptureProvider.minPhotos})',
+              style: const TextStyle(
+                color: GeckoColors.warning,
+                fontSize: 12,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            _buildThumbnail(provider),
+            CaptureButton(
+              enabled: provider.canCapture,
+              autoMode: provider.isAutoMode,
+              onPressed: _onCapturePressed,
+            ),
+            _buildNextButton(provider.canProceed),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildVideoControls(CaptureProvider provider) {
+    final recording = provider.isRecording;
+    final hasVideo = provider.hasVideo;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (recording)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              _formatDuration(provider.recordingElapsed),
+              style: const TextStyle(
+                color: GeckoColors.error,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          )
+        else if (!hasVideo)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              '버튼을 눌러 녹화를 시작하세요',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.75),
+                fontSize: 12,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          )
+        else
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text(
+              '녹화 완료. 다음 단계로 진행하세요.',
+              style: TextStyle(color: GeckoColors.success, fontSize: 12),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            const SizedBox(width: 48),
+            GestureDetector(
+              onTap: () {
+                if (recording) {
+                  provider.stopVideoRecording();
+                } else {
+                  provider.startVideoRecording();
+                }
+              },
+              child: Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 4),
+                ),
+                child: Container(
+                  margin: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: GeckoColors.error,
+                    shape: recording ? BoxShape.rectangle : BoxShape.circle,
+                    borderRadius: recording ? BorderRadius.circular(6) : null,
+                  ),
+                ),
+              ),
+            ),
+            _buildNextButton(hasVideo && !recording),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNextButton(bool enabled) {
+    return GestureDetector(
+      onTap: enabled ? _onNextPressed : null,
+      child: Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          color: enabled
+              ? GeckoColors.primary
+              : Colors.white.withValues(alpha: 0.2),
+          borderRadius:
+              BorderRadius.circular(GeckoDimensions.radiusFull),
+        ),
+        child: const Icon(Icons.arrow_forward, color: Colors.white),
+      ),
+    );
+  }
+
+  String _formatDuration(Duration d) {
+    final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '● $m:$s';
   }
 
   Widget _buildThumbnail(CaptureProvider provider) {

@@ -3,8 +3,21 @@ class ProcessingStatusResponse {
   final String status;
   final double progress;
   final String? stage;
-  final String? modelUrl;
+
+  /// Gaussian Splatting 번들의 5개 .bytes 파일 URL.
+  /// 서버 응답에 모두 있어야 다운로드 가능.
+  final String? chunkUrl;
+  final String? colorUrl;
+  final String? otherUrl;
+  final String? posUrl;
+  final String? shUrl;
+
+  /// 카메라 메타데이터 JSON URL
   final String? camerasUrl;
+
+  /// (legacy) 단일 PLY/바이너리 URL — gs 번들 도입 전 호환용.
+  final String? modelUrl;
+
   final int? estimatedRemainingSeconds;
   final String? errorMessage;
 
@@ -13,8 +26,13 @@ class ProcessingStatusResponse {
     required this.status,
     required this.progress,
     this.stage,
-    this.modelUrl,
+    this.chunkUrl,
+    this.colorUrl,
+    this.otherUrl,
+    this.posUrl,
+    this.shUrl,
     this.camerasUrl,
+    this.modelUrl,
     this.estimatedRemainingSeconds,
     this.errorMessage,
   });
@@ -25,6 +43,14 @@ class ProcessingStatusResponse {
   bool get isCompleted => status == 'completed' || status == 'done';
   bool get isFailed => status == 'failed' || status == 'error';
 
+  /// 5개 .bytes URL이 모두 채워졌는지
+  bool get hasGsBundle =>
+      chunkUrl != null &&
+      colorUrl != null &&
+      otherUrl != null &&
+      posUrl != null &&
+      shUrl != null;
+
   factory ProcessingStatusResponse.fromJson(Map<String, dynamic> json) =>
       ProcessingStatusResponse(
         serverId:
@@ -34,9 +60,14 @@ class ProcessingStatusResponse {
         progress: _parseProgress(json),
         stage: json['stage'] as String? ??
             json['current_stage'] as String?,
+        chunkUrl: json['chunk_url'] as String?,
+        colorUrl: json['color_url'] as String?,
+        otherUrl: json['other_url'] as String?,
+        posUrl: json['pos_url'] as String?,
+        shUrl: json['sh_url'] as String?,
+        camerasUrl: json['cameras_url'] as String?,
         modelUrl: json['model_url'] as String? ??
             json['result_url'] as String?,
-        camerasUrl: json['cameras_url'] as String?,
         estimatedRemainingSeconds:
             json['estimated_remaining_seconds'] as int? ??
                 json['eta'] as int?,

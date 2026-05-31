@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Gecko 3D Viewer</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #1a1a2e;
+      color: #ffffff;
+      font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+      touch-action: none;
+    }
+    #status {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      padding: 10px 12px;
+      background: rgba(0, 0, 0, 0.55);
+      border-radius: 8px;
+      font-size: 12px;
+      line-height: 1.5;
+      z-index: 10;
+      pointer-events: none;
+      white-space: pre-line;
+    }
+    #status.hidden {
+      display: none;
+    }
+    #fallback {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      color: #ff8080;
+      padding: 20px;
+      text-align: center;
+      font-size: 14px;
+    }
+    #fallback.shown { display: flex; }
+  </style>
+</head>
+<body>
+  <div id="status">초기화 중...</div>
+  <div id="fallback"></div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./lib/three.module.min.js",
+      "@mkkellogg/gaussian-splats-3d": "./lib/gaussian-splats-3d.module.min.js"
+    }
+  }
+  </script>
+
+  <script type="module">
+    const statusEl = document.getElementById('status');
+    const fallbackEl = document.getElementById('fallback');
+
+    let viewer = null;
+    let lastError = null;
+
+    function setStatus(msg, isError = false) {
+      console.log('[viewer]', msg);
+      statusEl.textContent = msg;
+      statusEl.style.color = isError ? '#ff8080' : '#ffffff';
+      // Flutter로 상태 broadcast (있으면)
+      if (window.flutter_inappwebview && window.flutter_inappwebview.callHandler) {
+        window.flutter_inappwebview.callHandler('viewerStatus', { message: msg, isError });
+      }
+    }
+
+    function showFallback(msg) {
+      statusEl.classList.add('hidden');
+      fallbackEl.classList.add('shown');
+      fallbackEl.textContent = msg;
+    }
+
+    let THREE_ref = null;
+
+    async function importLibs() {
+      try {
+        const [THREE, GS] = await Promise.all([
+          import('three'),
+          import('@mkkellogg/gaussian-splats-3d'),
+        ]);
+        THREE_ref = THREE;
+        return { THREE, GS };
+      } catch (err) {
+        lastError = err;
+        throw err;
+      }
+    }
+
+    /** splat scene의 모든 splat center 좌표를 훑어서 bounding box 계산.
+     *  Three.js의 Box3.setFromObject는 mkkellogg의 SplatMesh가 geometry 노출 안 해서
+     *  empty로 떨어짐. splatBuffer.getSplatCenter() 직접 호출이 안정적.
+     */
+    function computeSplatBoundingBox() {
+      if (!viewer || !THREE_ref) return null;
+      try {
+        const splatMesh = viewer.splatMesh;
+        if (!splatMesh) return null;
+        // mkkellogg API: splatMesh.getSplatCount(), getSplatCenter(idx, out)
+        const count =
+          (splatMesh.getSplatCount && splatMesh.getSplatCount()) ||
+          (splatMesh.scenes && splatMesh.scenes[0] &&
+            splatMesh.scenes[0].splatBuffer &&
+            splatMesh.scenes[0].splatBuffer.getSplatCount());
+        if (!count || count <= 0) return null;
+        const min = new THREE_ref.Vector3(Infinity, Infinity, Infinity);
+        const max = new THREE_ref.Vector3(-Infinity, -Infinity, -Infinity);
+        const tmp = new THREE_ref.Vector3();
+        // 너무 많은 splat 다 훑으면 느리니까 최대 10000개 샘플
+        const step = Math.max(1, Math.floor(count / 10000));
+        let sampled = 0;
+        for (let i = 0; i < count; i += step) {
+          if (splatMesh.getSplatCenter) {
+            splatMesh.getSplatCenter(i, tmp, false);
+          } else if (splatMesh.scenes && splatMesh.scenes[0] &&
+              splatMesh.scenes[0].splatBuffer) {
+            const buf = splatMesh.scenes[0].splatBuffer;
+            const arr = [0, 0, 0];
+            buf.getSplatCenter(i, arr);
+            tmp.set(arr[0], arr[1], arr[2]);
+          } else {
+            return null;
+          }
+          if (Number.isFinite(tmp.x) && Number.isFinite(tmp.y) && Number.isFinite(tmp.z)) {
+            min.min(tmp);
+            max.max(tmp);
+            sampled++;
+          }
+        }
+        if (sampled === 0) return null;
+        return new THREE_ref.Box3(min, max);
+      } catch (e) {
+        console.warn('[viewer] bbox 계산 실패:', e);
+        return null;
+      }
+    }
+
+    /** Controls의 제한 해제 + 줌 범위 모델 크기에 맞춤 */
+    function unblockControls(maxDim) {
+      const ctrl = viewer && viewer.controls;
+      if (!ctrl) return;
+      // 위/아래 회전 막힘 해제
+      if ('maxPolarAngle' in ctrl) ctrl.maxPolarAngle = Math.PI;
+      if ('minPolarAngle' in ctrl) ctrl.minPolarAngle = 0;
+      // 좌우 무한 회전
+      if ('maxAzimuthAngle' in ctrl) ctrl.maxAzimuthAngle = Infinity;
+      if ('minAzimuthAngle' in ctrl) ctrl.minAzimuthAngle = -Infinity;
+      // 줌/팬/회전 모두 켜기
+      if ('enableRotate' in ctrl) ctrl.enableRotate = true;
+      if ('enablePan' in ctrl) ctrl.enablePan = true;
+      if ('enableZoom' in ctrl) ctrl.enableZoom = true;
+      // 줌 범위
+      if ('minDistance' in ctrl) ctrl.minDistance = maxDim * 0.05;
+      if ('maxDistance' in ctrl) ctrl.maxDistance = maxDim * 20;
+      if (ctrl.update) ctrl.update();
+    }
+
+    /** cameras.json 첫 카메라 포즈를 카메라에 적용. 좌표계 호환 가정.
+     *  cameras.json 형식: [{ position: [x,y,z], rotation: [[3x3]], ... }, ...]
+     *  return: 성공시 lookAt center (Vector3), 실패시 null
+     */
+    function applyFirstCamera(camerasData) {
+      if (!viewer || !THREE_ref || !viewer.camera) return null;
+      if (!Array.isArray(camerasData) || camerasData.length === 0) return null;
+      const cam = camerasData[0];
+      if (!cam || !Array.isArray(cam.position) || !Array.isArray(cam.rotation)) return null;
+      try {
+        const pos = new THREE_ref.Vector3(cam.position[0], cam.position[1], cam.position[2]);
+        const r = cam.rotation;
+        // rotation: 3x3 row-major. THREE는 column-major이지만 Matrix4.set(row-major 인자) OK.
+        const rotMat = new THREE_ref.Matrix4().set(
+          r[0][0], r[0][1], r[0][2], 0,
+          r[1][0], r[1][1], r[1][2], 0,
+          r[2][0], r[2][1], r[2][2], 0,
+          0,       0,       0,       1
+        );
+        // 카메라 forward (-Z) 방향을 rotation에서 추출 → lookAt 계산
+        const forward = new THREE_ref.Vector3(0, 0, -1).applyMatrix4(rotMat).normalize();
+        const lookAt = pos.clone().add(forward.multiplyScalar(2));
+        viewer.camera.position.copy(pos);
+        viewer.camera.lookAt(lookAt);
+        viewer.camera.updateProjectionMatrix();
+        if (viewer.controls && viewer.controls.target && viewer.controls.target.copy) {
+          viewer.controls.target.copy(lookAt);
+          if (viewer.controls.update) viewer.controls.update();
+        }
+        console.log('[viewer] first camera applied. pos=', pos, 'lookAt=', lookAt);
+        return lookAt;
+      } catch (e) {
+        console.warn('[viewer] applyFirstCamera 실패:', e);
+        return null;
+      }
+    }
+
+    let modelCenter = null;
+    let modelMaxDim = 2.0;
+
+    /** 카메라 자동 fit + 세로 영상 보정 + dolly-back */
+    function setupInitialCamera(camerasData) {
+      if (!viewer || !THREE_ref) return;
+      try {
+        const bbox = computeSplatBoundingBox();
+        const center = bbox && !bbox.isEmpty()
+          ? bbox.getCenter(new THREE_ref.Vector3())
+          : new THREE_ref.Vector3(0, 0, 0);
+        const size = bbox && !bbox.isEmpty()
+          ? bbox.getSize(new THREE_ref.Vector3())
+          : new THREE_ref.Vector3(2, 2, 2);
+        const maxDim = Math.max(size.x, size.y, size.z) || 2.0;
+        modelCenter = center;
+        modelMaxDim = maxDim;
+
+        console.log('[viewer] bbox center=', center.toArray(),
+          'size=', size.toArray(), 'maxDim=', maxDim);
+
+        viewer.camera.near = Math.max(maxDim * 0.001, 0.01);
+        viewer.camera.far = maxDim * 100;
+
+        // 표준 Y-up. 서버에서 ffmpeg autorotate 적용 후 자연스러운 회전.
+        viewer.camera.up.set(0, 1, 0);
+
+        // cameras.json 첫 카메라 position에서 dolly back → 모델 안쪽에 갇히지 않음
+        if (Array.isArray(camerasData) && camerasData.length > 0 &&
+            camerasData[0] && Array.isArray(camerasData[0].position)) {
+          const raw = camerasData[0].position;
+          const p = new THREE_ref.Vector3(raw[0], raw[1], raw[2]);
+          // p → center 방향의 역방향으로 maxDim*0.3 후퇴 (모델 안쪽에서 빠져나옴)
+          const dir = new THREE_ref.Vector3().subVectors(center, p).normalize();
+          const offset = maxDim * 0.3;
+          const pos = p.clone().sub(dir.multiplyScalar(offset));
+          viewer.camera.position.copy(pos);
+          viewer.camera.lookAt(center);
+          if (viewer.controls && viewer.controls.target) {
+            viewer.controls.target.copy(center);
+          }
+          console.log('[viewer] camera = cameras[0] dolly-back. pos=', pos.toArray());
+        } else {
+          const dist = Math.max(maxDim * 0.8, 1.0);
+          viewer.camera.position.set(center.x, center.y, center.z + dist);
+          viewer.camera.lookAt(center);
+          if (viewer.controls && viewer.controls.target) {
+            viewer.controls.target.copy(center);
+          }
+        }
+        viewer.camera.updateProjectionMatrix();
+        unblockControls(maxDim);
+      } catch (e) {
+        console.warn('[viewer] setupInitialCamera 실패:', e);
+      }
+    }
+
+    // ───── Flutter 컨트롤 버튼 API ─────
+
+    /** target을 중심으로 카메라 spherical orbit. dx/dy: radians */
+    window.rotateView = function (dx, dy) {
+      if (!viewer || !viewer.camera) return;
+      const cam = viewer.camera;
+      const tgt = (viewer.controls && viewer.controls.target)
+        ? viewer.controls.target
+        : (modelCenter || new THREE_ref.Vector3(0, 0, 0));
+      const offset = cam.position.clone().sub(tgt);
+      // up vector 기준 spherical로 변환 (default Y-up이지만 우린 X-up 가정)
+      // camera.up이 (-1,0,0)이면 spherical phi는 X축 기준 각도
+      const spherical = new THREE_ref.Spherical().setFromVector3(offset);
+      spherical.theta -= dx;
+      spherical.phi -= dy;
+      spherical.phi = Math.max(0.001, Math.min(Math.PI - 0.001, spherical.phi));
+      offset.setFromSpherical(spherical);
+      cam.position.copy(tgt).add(offset);
+      cam.lookAt(tgt);
+    };
+
+    /** 카메라 시점 기준 좌우/상하 패닝 */
+    window.panView = function (dx, dy) {
+      if (!viewer || !viewer.camera) return;
+      const cam = viewer.camera;
+      const tgt = (viewer.controls && viewer.controls.target)
+        ? viewer.controls.target
+        : (modelCenter || new THREE_ref.Vector3(0, 0, 0));
+      const forward = new THREE_ref.Vector3();
+      cam.getWorldDirection(forward);
+      const right = new THREE_ref.Vector3().crossVectors(forward, cam.up).normalize();
+      const up = new THREE_ref.Vector3().crossVectors(right, forward).normalize();
+      const scale = modelMaxDim * 0.05; // 모델 크기 5%/클릭
+      const move = right.multiplyScalar(dx * scale).add(up.multiplyScalar(dy * scale));
+      cam.position.add(move);
+      tgt.add(move);
+    };
+
+    /** 카메라 dolly. factor < 1 = 줌인, factor > 1 = 줌아웃 */
+    window.dollyView = function (factor) {
+      if (!viewer || !viewer.camera) return;
+      const cam = viewer.camera;
+      const tgt = (viewer.controls && viewer.controls.target)
+        ? viewer.controls.target
+        : (modelCenter || new THREE_ref.Vector3(0, 0, 0));
+      const dir = cam.position.clone().sub(tgt);
+      dir.multiplyScalar(factor);
+      cam.position.copy(tgt).add(dir);
+    };
+
+    // ───── 자동 투어 (cameras.json 순서대로 카메라 이동) ─────
+
+    let tourRaf = null;
+    let tourStartTime = 0;
+    const TOUR_DURATION_MS = 15000; // 영상 한 바퀴 ~15초
+
+    /** Flutter에서 호출. cameras 데이터를 순서대로 카메라 위치 보간 이동. */
+    window.startTour = function () {
+      window.stopTour();
+      if (!viewer || !Array.isArray(lastCamerasData) || lastCamerasData.length < 2) {
+        setStatus('투어 불가 (cameras.json 없음)', true);
+        return;
+      }
+      tourStartTime = performance.now();
+      tourRaf = requestAnimationFrame(tickTour);
+      setStatus('자동 투어 재생 중...');
+    };
+
+    window.stopTour = function () {
+      if (tourRaf !== null) {
+        cancelAnimationFrame(tourRaf);
+        tourRaf = null;
+      }
+    };
+
+    function tickTour(now) {
+      if (!viewer || !THREE_ref) {
+        tourRaf = null;
+        return;
+      }
+      const cams = lastCamerasData;
+      if (!cams || cams.length < 2) {
+        tourRaf = null;
+        return;
+      }
+      const t = Math.min(1, (now - tourStartTime) / TOUR_DURATION_MS);
+      const idxF = t * (cams.length - 1);
+      const i0 = Math.floor(idxF);
+      const i1 = Math.min(cams.length - 1, i0 + 1);
+      const frac = idxF - i0;
+
+      const p0 = cams[i0].position;
+      const p1 = cams[i1].position;
+      if (!Array.isArray(p0) || !Array.isArray(p1)) {
+        tourRaf = requestAnimationFrame(tickTour);
+        return;
+      }
+
+      // 1) 카메라 위치 보간 (사용자가 영상에서 움직인 경로)
+      const pos = new THREE_ref.Vector3(
+        p0[0] + (p1[0] - p0[0]) * frac,
+        p0[1] + (p1[1] - p0[1]) * frac,
+        p0[2] + (p1[2] - p0[2]) * frac,
+      );
+      viewer.camera.position.copy(pos);
+
+      // 2) lookAt: 항상 모델 중심을 바라보면서 위치만 보간 이동 (더 안정)
+      const lookAt = modelCenter || new THREE_ref.Vector3(0, 0, 0);
+      viewer.camera.lookAt(lookAt);
+      if (viewer.controls && viewer.controls.target) {
+        viewer.controls.target.copy(lookAt);
+      }
+
+      if (t < 1) {
+        tourRaf = requestAnimationFrame(tickTour);
+      } else {
+        tourRaf = null;
+        setStatus('투어 완료');
+        setTimeout(() => statusEl.classList.add('hidden'), 1500);
+      }
+    }
+
+    let lastCamerasData = null;
+
+    /** Flutter가 호출. plyPath: data URL 또는 path. camerasData: cameras.json 객체(또는 null) */
+    window.loadModel = async function (plyPath, camerasData) {
+      lastCamerasData = camerasData || null;
+      if (!plyPath) {
+        setStatus('모델 경로가 비어있습니다', true);
+        return;
+      }
+      setStatus('라이브러리 로드 중...');
+      let libs;
+      try {
+        libs = await importLibs();
+      } catch (err) {
+        showFallback('3D 뷰어 라이브러리 로드 실패\n\n' + (err && err.message ? err.message : err));
+        return;
+      }
+      const { GS } = libs;
+
+      setStatus('모델 로드 중...\n' + plyPath);
+
+      try {
+        if (viewer) {
+          try { viewer.dispose(); } catch (_) {}
+          viewer = null;
+        }
+        viewer = new GS.Viewer({
+          // 표준 Y-up. 서버 ffmpeg autorotate 적용 후 모델이 똑바로 학습되면
+          // 이 상태에서 회전 조작이 자연스러워짐. 지금은 모델이 누워 보일 수 있음.
+          cameraUp: [0, 1, 0],
+          initialCameraPosition: [0, 0, 3],
+          initialCameraLookAt: [0, 0, 0],
+          useBuiltInControls: true,
+          rootElement: document.body,
+          ignoreDevicePixelRatio: false,
+          sharedMemoryForWorkers: false,
+          gpuAcceleratedSort: false, // 모바일 호환성 (compute X)
+          dynamicScene: false,
+          halfPrecisionCovariancesOnGPU: true,
+          webXRMode: GS.WebXRMode.None,
+        });
+        await viewer.addSplatScene(plyPath, {
+          showLoadingUI: true,
+          format: GS.SceneFormat.Ply,
+        });
+        viewer.start();
+        // 모델 로드 직후 초기 카메라 설정 (cameras.json 우선, 없으면 bbox fit).
+        // GS3D 내부 초기화 한 프레임 늦으니까 다음 tick + 한 번 더 시도.
+        requestAnimationFrame(() => {
+          setupInitialCamera(lastCamerasData);
+          setTimeout(() => setupInitialCamera(lastCamerasData), 200);
+        });
+        // splat 수 카운트 (가능하면) + 상태 표시
+        let splatCount = 0;
+        try {
+          splatCount =
+            (viewer.splatMesh && viewer.splatMesh.getSplatCount &&
+              viewer.splatMesh.getSplatCount()) ||
+            (viewer.splatMesh && viewer.splatMesh.scenes &&
+              viewer.splatMesh.scenes[0] &&
+              viewer.splatMesh.scenes[0].splatBuffer &&
+              viewer.splatMesh.scenes[0].splatBuffer.getSplatCount()) ||
+            0;
+        } catch (_) {}
+        console.log('[viewer] splat count =', splatCount);
+        setStatus(splatCount > 0
+          ? '로드 완료 — splat ' + splatCount.toLocaleString() + '개'
+          : '로드 완료');
+        setTimeout(() => statusEl.classList.add('hidden'), 2500);
+      } catch (err) {
+        console.error(err);
+        showFallback('모델 로드 실패\n\n' + (err && err.message ? err.message : err));
+      }
+    };
+
+    window.resetCamera = function () {
+      if (!viewer) return;
+      try {
+        setupInitialCamera(lastCamerasData);
+      } catch (err) {
+        console.warn('resetCamera 실패:', err);
+      }
+    };
+
+    setStatus('자동 로드 중...');
+
+    // 페이지가 shelf 서버 (http://localhost:PORT) 에서 로드됐다 가정.
+    // /cameras.json 있으면 받고, /model.ply 는 무조건 GS3D에 전달.
+    (async () => {
+      let cameras = null;
+      try {
+        const res = await fetch('/cameras.json');
+        if (res.ok) cameras = await res.json();
+      } catch (_) {}
+      window.loadModel('/model.ply', cameras);
+    })();
+  </script>
+</body>
+</html>
