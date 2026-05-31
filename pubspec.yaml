@@ -26,6 +26,9 @@ dependencies:
   # Camera
   camera: ^0.11.0
 
+  # Gallery picker (갤러리/파일에서 영상 선택)
+  file_picker: ^8.1.4
+
   # Permissions
   permission_handler: ^11.3.0
 
@@ -33,8 +36,14 @@ dependencies:
   path_provider: ^2.1.2
   shared_preferences: ^2.2.2
 
-  # Unity 3D Viewer (Unity 6000.x 호환 fork)
+  # Unity 3D Viewer (Unity 6000.x 호환 fork) — 모바일 호환성 문제로 보류, viewer는 WebView로 대체
   flutter_unity_widget_2: ^6000.1.0+1
+
+  # WebView 기반 3D 뷰어 (mkkellogg/GaussianSplats3D + Three.js)
+  flutter_inappwebview: ^6.1.5
+
+  # 로컬 HTTP 서버 (큰 PLY 파일을 stream으로 viewer에 서빙)
+  shelf: ^1.4.1
 
   # UI Helpers
   # cached_network_image: ^3.3.1
@@ -54,3 +63,5 @@ flutter:
 
   assets:
     - assets/images/
+    - assets/web/
+    - assets/web/lib/

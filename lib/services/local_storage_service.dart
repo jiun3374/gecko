@@ -116,19 +116,47 @@ class LocalStorageService {
     return getScanDirectory(scanId);
   }
 
+  /// Gaussian Splatting 번들의 5개 .bytes 파일명 (Unity 측 StreamingAssets와 동일).
+  static const List<String> gsBundleFileNames = [
+    'chunk.bytes',
+    'color.bytes',
+    'other.bytes',
+    'pos.bytes',
+    'sh.bytes',
+  ];
+  static const String camerasFileName = 'cameras.json';
+
+  /// PLY 단일 모델 파일 경로. WebView (GaussianSplats3D) 가 이 경로를 직접 로드.
   Future<String> getModelPath(String scanId) async {
     final dir = await getScanDirectory(scanId);
-    return '${dir.path}/model.bytes';
+    return '${dir.path}/model.ply';
   }
 
   Future<String> getCamerasPath(String scanId) async {
     final dir = await getScanDirectory(scanId);
-    return '${dir.path}/cameras.json';
+    return '${dir.path}/$camerasFileName';
   }
 
-  Future<bool> hasModel(String scanId) async {
-    final path = await getModelPath(scanId);
-    return File(path).exists();
+  /// scanId의 GS 번들 디렉토리 ({app_docs}/gecko_scans/{scanId}).
+  /// 안에 chunk/color/other/pos/sh.bytes 5개 + cameras.json이 들어감.
+  Future<String> getGsBundleDirPath(String scanId) async {
+    final dir = await getScanDirectory(scanId);
+    return dir.path;
+  }
+
+  /// chunk.bytes 같은 한 파일의 절대 경로.
+  Future<String> getGsFilePath(String scanId, String fileName) async {
+    final dir = await getScanDirectory(scanId);
+    return '${dir.path}/$fileName';
+  }
+
+  /// 5개 .bytes 파일이 모두 존재하는지
+  Future<bool> hasGsBundle(String scanId) async {
+    for (final name in gsBundleFileNames) {
+      final path = await getGsFilePath(scanId, name);
+      if (!await File(path).exists()) return false;
+    }
+    return true;
   }
 
   Future<int> calculateSessionSize(String scanId) async {

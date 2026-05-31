@@ -1,12 +1,19 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../core/widgets/glass_card.dart';
 import '../../models/capture_mode.dart';
 import '../../models/scan_status.dart';
+import '../../models/video.dart';
+import '../../services/local_storage_service.dart';
 import 'home_provider.dart';
 import 'widgets/scan_card.dart';
 
@@ -45,7 +52,29 @@ class _HomeScreenState extends State<HomeScreen> {
           IconButton(
             icon: const Icon(Icons.view_in_ar,
                 color: GeckoColors.glassText),
-            onPressed: () => context.push('/viewer/cube_test'),
+            // standalone Unity 풀스크린 진입. MainActivity.kt의 launchUnity 핸들러가
+            // UnityPlayerActivity를 :Unity 별도 프로세스로 띄우면서, 가장 최근에 완성된
+            // 모델 디렉토리 경로(loadPath)를 Intent extras로 전달.
+            // UnityPlayerActivity가 3초 후 UnityPlayer.UnitySendMessage로
+            // GeckoManager.OnMessage("LOAD_PATH:" + path) 호출 → 모델 로드.
+            onPressed: () async {
+              // 최신 정렬된 sessions에서 첫 번째 completed + modelPath 있는 항목
+              String? loadPath;
+              for (final s in provider.sessions) {
+                if (s.status == ScanStatus.completed && s.modelPath != null) {
+                  loadPath = s.modelPath;
+                  break;
+                }
+              }
+              try {
+                await const MethodChannel('gecko/unity').invokeMethod(
+                  'launchUnity',
+                  loadPath != null ? {'loadPath': loadPath} : null,
+                );
+              } catch (e) {
+                debugPrint('launchUnity 실패: $e');
+              }
+            },
           ),
           IconButton(
             icon: const Icon(Icons.settings_outlined,
@@ -143,13 +172,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 hintText: '스캔 이름을 입력하세요',
                 hintStyle: TextStyle(color: GeckoColors.glassTextMuted),
               ),
-              onSubmitted: (_) => _createScan(ctx, controller),
+              onSubmitted: (_) =>
+                  _createScan(ctx, controller, CaptureMode.photo),
             ),
             const SizedBox(height: 12),
             const Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                '촬영 화면에서 자동/수동 모드를 선택할 수 있습니다 (최소 20장, 최대 150장)',
+                '촬영 방식을 선택하세요. 사진은 여러 장, 영상은 짧은 클립 1개를 보냅니다.',
                 style: TextStyle(
                   fontSize: 12,
                   color: GeckoColors.glassTextMuted,
@@ -164,9 +194,20 @@ class _HomeScreenState extends State<HomeScreen> {
             child: const Text('취소',
                 style: TextStyle(color: GeckoColors.glassTextMuted)),
           ),
-          FilledButton(
-            onPressed: () => _createScan(ctx, controller),
-            child: const Text('시작'),
+          TextButton.icon(
+            onPressed: () => _importFromGallery(ctx, controller),
+            icon: const Icon(Icons.photo_library_outlined, size: 18),
+            label: const Text('갤러리'),
+          ),
+          TextButton.icon(
+            onPressed: () => _createScan(ctx, controller, CaptureMode.video),
+            icon: const Icon(Icons.videocam_outlined, size: 18),
+            label: const Text('영상'),
+          ),
+          FilledButton.icon(
+            onPressed: () => _createScan(ctx, controller, CaptureMode.photo),
+            icon: const Icon(Icons.photo_camera_outlined, size: 18),
+            label: const Text('사진'),
           ),
         ],
       ),
@@ -176,17 +217,82 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _createScan(
     BuildContext dialogContext,
     TextEditingController controller,
+    CaptureMode mode,
   ) async {
     final name = controller.text.trim();
     if (name.isEmpty) return;
     Navigator.pop(dialogContext);
 
-    final scanId = await context
-        .read<HomeProvider>()
-        .createSession(name, CaptureMode.photo);
+    final scanId =
+        await context.read<HomeProvider>().createSession(name, mode);
     if (mounted) {
       context.push('/capture/$scanId');
     }
+  }
+
+  /// 갤러리/파일에서 영상 1개를 선택해 새 세션으로 생성 + 업로드 화면 직행.
+  /// (촬영 단계 건너뜀)
+  Future<void> _importFromGallery(
+    BuildContext dialogContext,
+    TextEditingController controller,
+  ) async {
+    final name = controller.text.trim();
+    if (name.isEmpty) return;
+
+    FilePickerResult? result;
+    try {
+      result = await FilePicker.platform.pickFiles(type: FileType.video);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('파일 선택 실패: $e')),
+      );
+      return;
+    }
+    if (result == null || result.files.isEmpty) return;
+    final pickedPath = result.files.first.path;
+    if (pickedPath == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('선택한 영상 경로를 읽을 수 없습니다')),
+      );
+      return;
+    }
+
+    if (!mounted) return;
+    Navigator.pop(dialogContext);
+
+    final homeProvider = context.read<HomeProvider>();
+    final scanId =
+        await homeProvider.createSession(name, CaptureMode.video);
+
+    final storage = LocalStorageService();
+    final dir = await storage.getScanDirectory(scanId);
+    if (!await dir.exists()) await dir.create(recursive: true);
+    final destPath = '${dir.path}/video.mp4';
+    try {
+      await File(pickedPath).copy(destPath);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('영상 복사 실패: $e')),
+      );
+      return;
+    }
+
+    final video = Video(
+      id: const Uuid().v4(),
+      scanId: scanId,
+      filePath: destPath,
+      capturedAt: DateTime.now(),
+    );
+    await storage.saveVideo(scanId, video);
+    await homeProvider.updateSessionVideoPath(scanId, destPath);
+    await homeProvider.updateSessionStatus(
+        scanId, ScanStatus.readyToUpload);
+
+    if (!mounted) return;
+    context.push('/upload/$scanId');
   }
 
   void _confirmDelete(String scanId, String name) {

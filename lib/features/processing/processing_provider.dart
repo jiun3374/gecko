@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../models/processing_status.dart';
 import '../../repositories/scan_repository.dart';
 
 class ProcessingProvider extends ChangeNotifier {
@@ -75,9 +76,15 @@ class ProcessingProvider extends ChangeNotifier {
 
       if (status.isCompleted) {
         stopPolling();
+        // WebView 뷰어가 PLY를 직접 렌더링하므로 PLY 단일 파일을 우선 받음.
+        // GS 번들(.bytes 5개)은 PLY가 없을 때만 폴백.
         if (status.modelUrl != null) {
           await _downloadModel(status.modelUrl!, scanId);
-          // 모델 다운로드 성공 후 cameras도 시도 (있으면)
+          if (!_isFailed && status.camerasUrl != null) {
+            await _downloadCameras(status.camerasUrl!, scanId);
+          }
+        } else if (status.hasGsBundle) {
+          await _downloadGsBundle(status, scanId);
           if (!_isFailed && status.camerasUrl != null) {
             await _downloadCameras(status.camerasUrl!, scanId);
           }
@@ -111,6 +118,34 @@ class ProcessingProvider extends ChangeNotifier {
       notifyListeners();
 
       _modelPath = await _repository.downloadModel(modelUrl, scanId);
+      _isCompleted = true;
+      _progress = 1.0;
+    } catch (e) {
+      _isFailed = true;
+      _errorMessage = '모델 다운로드 실패: $e';
+    }
+    notifyListeners();
+  }
+
+  Future<void> _downloadGsBundle(
+      ProcessingStatusResponse status, String scanId) async {
+    try {
+      _stage = 'downloading';
+      _progress = 0.0;
+      notifyListeners();
+
+      _modelPath = await _repository.downloadGsBundle(
+        scanId: scanId,
+        chunkUrl: status.chunkUrl!,
+        colorUrl: status.colorUrl!,
+        otherUrl: status.otherUrl!,
+        posUrl: status.posUrl!,
+        shUrl: status.shUrl!,
+        onProgress: (p) {
+          _progress = p;
+          notifyListeners();
+        },
+      );
       _isCompleted = true;
       _progress = 1.0;
     } catch (e) {
