@@ -3,30 +3,39 @@ import 'package:flutter/material.dart';
 /// Gecko 앱 컬러 팔레트
 /// 모든 색상은 이 파일에서 관리합니다.
 abstract class GeckoColors {
-  // ── Primary (틸 그린) ──
-  static const Color primary = Color(0xFF00BFA5);
-  static const Color primaryLight = Color(0xFF5DF2D6);
-  static const Color primaryDark = Color(0xFF008E76);
+  // ── Primary (딥 네이비 — 브랜드 메인) ──
+  static const Color primary = Color(0xFF1B3A5B);
+  static const Color primaryLight = Color(0xFF2E5E8F);
+  static const Color primaryDark = Color(0xFF122A43);
 
-  // ── Secondary (딥 오렌지 포인트) ──
-  static const Color secondary = Color(0xFFFF6D00);
-  static const Color secondaryLight = Color(0xFFFF9E40);
+  // ── Secondary (블루 포인트 — 다크 모드 CTA/강조) ──
+  static const Color secondary = Color(0xFF2E7CF6);
+  static const Color secondaryLight = Color(0xFF5B9BFF);
 
-  // ── Light Mode ──
-  static const Color background = Color(0xFFF5F7FA);
+  // ── Light Accent (화이트 + 로즈골드 + 골드) ──
+  /// 라이트 모드 메인 강조 (로즈골드)
+  static const Color roseGold = Color(0xFFB76E79);
+  static const Color roseGoldLight = Color(0xFFD9A7AE);
+  static const Color roseGoldDark = Color(0xFF965561);
+  /// 라이트 모드 포인트 (골드)
+  static const Color gold = Color(0xFFC9A227);
+  static const Color goldLight = Color(0xFFE2C873);
+
+  // ── Light Mode (웜 화이트 베이스) ──
+  static const Color background = Color(0xFFFAF7F5);
   static const Color surface = Color(0xFFFFFFFF);
-  static const Color surfaceVariant = Color(0xFFEEF1F6);
-  static const Color textPrimary = Color(0xFF1A1A2E);
-  static const Color textSecondary = Color(0xFF6B7280);
-  static const Color divider = Color(0xFFE5E7EB);
+  static const Color surfaceVariant = Color(0xFFF3ECE8);
+  static const Color textPrimary = Color(0xFF2A2320);
+  static const Color textSecondary = Color(0xFF8A7E78);
+  static const Color divider = Color(0xFFECE3DE);
 
-  // ── Dark Mode ──
-  static const Color darkBackground = Color(0xFF0F0F23);
-  static const Color darkSurface = Color(0xFF1A1A2E);
-  static const Color darkSurfaceVariant = Color(0xFF252540);
-  static const Color darkTextPrimary = Color(0xFFE5E7EB);
-  static const Color darkTextSecondary = Color(0xFF9CA3AF);
-  static const Color darkDivider = Color(0xFF374151);
+  // ── Dark Mode (딥 네이비 베이스) ──
+  static const Color darkBackground = Color(0xFF0D1320);
+  static const Color darkSurface = Color(0xFF141C2B);
+  static const Color darkSurfaceVariant = Color(0xFF1E2839);
+  static const Color darkTextPrimary = Color(0xFFE6EAF0);
+  static const Color darkTextSecondary = Color(0xFF93A0B2);
+  static const Color darkDivider = Color(0xFF2A3547);
 
   // ── Status ──
   static const Color success = Color(0xFF10B981);
@@ -47,43 +56,45 @@ abstract class GeckoColors {
 
   // ── Gradients ──
   static const LinearGradient primaryGradient = LinearGradient(
-    colors: [primary, primaryLight],
+    colors: [primary, secondary],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient darkGradient = LinearGradient(
-    colors: [Color(0xFF1A1A2E), Color(0xFF16213E)],
+    colors: [Color(0xFF141C2B), Color(0xFF0D1320)],
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
   );
 
-  /// 앱 전역 배경 (딥 네이비 → 블랙)
+  /// 앱 전역 배경 (딥 네이비)
   static const LinearGradient appBackdrop = LinearGradient(
     colors: [
-      Color(0xFF0A0E1A),
-      Color(0xFF0F0F23),
-      Color(0xFF0A0E1A),
+      Color(0xFF0A1020),
+      Color(0xFF0D1320),
+      Color(0xFF0A1020),
     ],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
     stops: [0.0, 0.5, 1.0],
   );
 
-  /// 화면 한 쪽 코너에 깔리는 컬러 글로우 (틸 → 투명)
+  /// 화면 한 쪽 코너에 깔리는 컬러 글로우 (블루 → 투명)
+  /// (레거시 이름 tealGlow 유지 — 다른 파일 참조 보존. 값은 브랜드 블루)
   static const RadialGradient tealGlow = RadialGradient(
     colors: [
-      Color(0x4000BFA5),
-      Color(0x0000BFA5),
+      Color(0x402E7CF6),
+      Color(0x002E7CF6),
     ],
     radius: 0.8,
   );
 
-  /// 반대쪽 글로우 (오렌지 → 투명)
+  /// 반대쪽 글로우 (네이비 → 투명)
+  /// (레거시 이름 orangeGlow 유지 — 값은 브랜드 네이비)
   static const RadialGradient orangeGlow = RadialGradient(
     colors: [
-      Color(0x33FF6D00),
-      Color(0x00FF6D00),
+      Color(0x332E5E8F),
+      Color(0x002E5E8F),
     ],
     radius: 0.7,
   );

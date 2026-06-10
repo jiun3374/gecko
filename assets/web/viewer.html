@@ -263,6 +263,233 @@
       }
     }
 
+    // ───── 웨이포인트 이동 API ─────
+
+    let waypoints = [];
+    let currentWaypointIndex = -1;
+    let waypointMoveRaf = null;
+    const WAYPOINT_MOVE_DURATION_MS = 1200;
+
+    /** cameras.json / viewpoints.json 모두 대응.
+     * 지원 형식:
+     *  1) [{ id, position, rotation }, ...]
+     *  2) { cameras: [...] }
+     *  3) { viewpoints: [...] }
+     */
+    function normalizeWaypointSource(data) {
+      if (!data) return [];
+      if (Array.isArray(data)) return data;
+      if (Array.isArray(data.cameras)) return data.cameras;
+      if (Array.isArray(data.viewpoints)) return data.viewpoints;
+      return [];
+    }
+
+    function cameraQuaternionFromRotationMatrix(rotation) {
+      if (!THREE_ref || !Array.isArray(rotation) || rotation.length < 3) return null;
+      if (!Array.isArray(rotation[0]) || !Array.isArray(rotation[1]) || !Array.isArray(rotation[2])) return null;
+
+      try {
+        const r = rotation;
+        const rotMat = new THREE_ref.Matrix4().set(
+          r[0][0], r[0][1], r[0][2], 0,
+          r[1][0], r[1][1], r[1][2], 0,
+          r[2][0], r[2][1], r[2][2], 0,
+          0,       0,       0,       1
+        );
+        const q = new THREE_ref.Quaternion();
+        q.setFromRotationMatrix(rotMat);
+        return q;
+      } catch (e) {
+        console.warn('[viewer] rotation matrix 변환 실패:', e);
+        return null;
+      }
+    }
+
+    function getLookTargetFromQuaternion(position, quaternion) {
+      if (!THREE_ref || !position || !quaternion) {
+        return modelCenter ? modelCenter.clone() : new THREE_ref.Vector3(0, 0, 0);
+      }
+
+      const distance = Math.max(modelMaxDim * 0.5, 1.0);
+      const forward = new THREE_ref.Vector3(0, 0, -1).applyQuaternion(quaternion).normalize();
+      return position.clone().add(forward.multiplyScalar(distance));
+    }
+
+    function getQuaternionLookingAt(position, target) {
+      const obj = new THREE_ref.Object3D();
+      obj.position.copy(position);
+      obj.up.copy(viewer.camera.up);
+      obj.lookAt(target);
+      return obj.quaternion.clone();
+    }
+
+    function buildWaypoints(camerasData) {
+      if (!THREE_ref) return [];
+
+      const source = normalizeWaypointSource(camerasData);
+      waypoints = source
+        .filter(item => item && Array.isArray(item.position) && item.position.length >= 3)
+        .map((item, index) => {
+          const position = new THREE_ref.Vector3(
+            Number(item.position[0]),
+            Number(item.position[1]),
+            Number(item.position[2])
+          );
+          const quaternion = cameraQuaternionFromRotationMatrix(item.rotation);
+          const lookTarget = quaternion
+            ? getLookTargetFromQuaternion(position, quaternion)
+            : (modelCenter ? modelCenter.clone() : new THREE_ref.Vector3(0, 0, 0));
+
+          return {
+            id: item.id ?? index,
+            index,
+            position,
+            quaternion,
+            lookTarget,
+            raw: item,
+          };
+        })
+        .filter(wp => Number.isFinite(wp.position.x) && Number.isFinite(wp.position.y) && Number.isFinite(wp.position.z));
+
+      console.log('[viewer] waypoints built:', waypoints.length);
+      return waypoints;
+    }
+
+    function smoothMoveCameraToWaypoint(waypoint, durationMs = WAYPOINT_MOVE_DURATION_MS) {
+      if (!viewer || !viewer.camera || !THREE_ref || !waypoint) return;
+
+      if (waypointMoveRaf !== null) {
+        cancelAnimationFrame(waypointMoveRaf);
+        waypointMoveRaf = null;
+      }
+
+      window.stopTour();
+
+      const cam = viewer.camera;
+      const controls = viewer.controls;
+      const wasControlsEnabled = controls && 'enabled' in controls ? controls.enabled : true;
+      if (controls && 'enabled' in controls) controls.enabled = false;
+
+      const startPos = cam.position.clone();
+      const startQuat = cam.quaternion.clone();
+      const startTarget = controls && controls.target
+        ? controls.target.clone()
+        : (modelCenter ? modelCenter.clone() : new THREE_ref.Vector3(0, 0, 0));
+
+      const endPos = waypoint.position.clone();
+      const endTarget = waypoint.lookTarget
+        ? waypoint.lookTarget.clone()
+        : (modelCenter ? modelCenter.clone() : new THREE_ref.Vector3(0, 0, 0));
+      const endQuat = waypoint.quaternion
+        ? waypoint.quaternion.clone()
+        : getQuaternionLookingAt(endPos, endTarget);
+
+      const currentPos = new THREE_ref.Vector3();
+      const currentQuat = new THREE_ref.Quaternion();
+      const currentTarget = new THREE_ref.Vector3();
+      const startTime = performance.now();
+
+      function smoothStep(t) {
+        return t * t * (3 - 2 * t);
+      }
+
+      function tick(now) {
+        const rawT = Math.min(1, (now - startTime) / durationMs);
+        const t = smoothStep(rawT);
+
+        currentPos.lerpVectors(startPos, endPos, t);
+        currentQuat.copy(startQuat).slerp(endQuat, t);
+        currentTarget.lerpVectors(startTarget, endTarget, t);
+
+        cam.position.copy(currentPos);
+        cam.quaternion.copy(currentQuat);
+        cam.updateMatrixWorld();
+
+        if (controls && controls.target) {
+          controls.target.copy(currentTarget);
+          if (controls.update) controls.update();
+        }
+
+        if (rawT < 1) {
+          waypointMoveRaf = requestAnimationFrame(tick);
+          return;
+        }
+
+        waypointMoveRaf = null;
+        cam.position.copy(endPos);
+        cam.quaternion.copy(endQuat);
+        cam.updateProjectionMatrix();
+        cam.updateMatrixWorld();
+
+        if (controls && controls.target) {
+          controls.target.copy(endTarget);
+          if ('enabled' in controls) controls.enabled = wasControlsEnabled;
+          if (controls.update) controls.update();
+        }
+
+        setStatus('웨이포인트 이동 완료: ' + waypoint.id);
+        setTimeout(() => statusEl.classList.add('hidden'), 1200);
+      }
+
+      setStatus('웨이포인트 이동 중: ' + waypoint.id);
+      waypointMoveRaf = requestAnimationFrame(tick);
+    }
+
+    /** Flutter에서 호출: controller.evaluateJavascript(source: 'window.moveToWaypoint(0);') */
+    window.moveToWaypoint = function (id, durationMs) {
+      if (!viewer || !THREE_ref) return false;
+      if (!waypoints.length) buildWaypoints(lastCamerasData);
+
+      const waypoint = waypoints.find(wp => String(wp.id) === String(id));
+      if (!waypoint) {
+        setStatus('웨이포인트를 찾을 수 없습니다: ' + id, true);
+        return false;
+      }
+
+      currentWaypointIndex = waypoint.index;
+      smoothMoveCameraToWaypoint(waypoint, Number(durationMs) > 0 ? Number(durationMs) : WAYPOINT_MOVE_DURATION_MS);
+      return true;
+    };
+
+    window.moveToWaypointIndex = function (index, durationMs) {
+      if (!viewer || !THREE_ref) return false;
+      if (!waypoints.length) buildWaypoints(lastCamerasData);
+
+      const idx = Math.max(0, Math.min(waypoints.length - 1, Number(index) || 0));
+      const waypoint = waypoints[idx];
+      if (!waypoint) return false;
+
+      currentWaypointIndex = idx;
+      smoothMoveCameraToWaypoint(waypoint, Number(durationMs) > 0 ? Number(durationMs) : WAYPOINT_MOVE_DURATION_MS);
+      return true;
+    };
+
+    window.moveToNextWaypoint = function (durationMs) {
+      if (!waypoints.length) buildWaypoints(lastCamerasData);
+      if (!waypoints.length) return false;
+      const next = currentWaypointIndex < 0 ? 0 : (currentWaypointIndex + 1) % waypoints.length;
+      return window.moveToWaypointIndex(next, durationMs);
+    };
+
+    window.moveToPreviousWaypoint = function (durationMs) {
+      if (!waypoints.length) buildWaypoints(lastCamerasData);
+      if (!waypoints.length) return false;
+      const prev = currentWaypointIndex < 0
+        ? 0
+        : (currentWaypointIndex - 1 + waypoints.length) % waypoints.length;
+      return window.moveToWaypointIndex(prev, durationMs);
+    };
+
+    window.getWaypoints = function () {
+      if (!waypoints.length) buildWaypoints(lastCamerasData);
+      return waypoints.map(wp => ({
+        id: wp.id,
+        index: wp.index,
+        position: wp.position.toArray(),
+        hasRotation: !!wp.quaternion,
+      }));
+    };
+
     // ───── Flutter 컨트롤 버튼 API ─────
 
     /** target을 중심으로 카메라 spherical orbit. dx/dy: radians */
@@ -435,7 +662,11 @@
         // GS3D 내부 초기화 한 프레임 늦으니까 다음 tick + 한 번 더 시도.
         requestAnimationFrame(() => {
           setupInitialCamera(lastCamerasData);
-          setTimeout(() => setupInitialCamera(lastCamerasData), 200);
+          buildWaypoints(lastCamerasData);
+          setTimeout(() => {
+            setupInitialCamera(lastCamerasData);
+            buildWaypoints(lastCamerasData);
+          }, 200);
         });
         // splat 수 카운트 (가능하면) + 상태 표시
         let splatCount = 0;
@@ -464,6 +695,7 @@
       if (!viewer) return;
       try {
         setupInitialCamera(lastCamerasData);
+        buildWaypoints(lastCamerasData);
       } catch (err) {
         console.warn('resetCamera 실패:', err);
       }

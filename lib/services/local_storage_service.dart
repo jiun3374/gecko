@@ -5,14 +5,52 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/photo.dart';
+import '../models/project.dart';
 import '../models/scan_session.dart';
 import '../models/video.dart';
 
 class LocalStorageService {
   static const _sessionsKey = 'scan_sessions';
+  static const _projectsKey = 'projects';
   static const _serverUrlKey = 'server_url';
+  static const _themeModeKey = 'theme_mode';
   static String _photosKey(String scanId) => 'photos_$scanId';
   static String _videoKey(String scanId) => 'video_$scanId';
+
+  // ── Projects (현장/공정/기록 — 새 데이터 계층) ──
+
+  Future<List<Project>> loadProjects() async {
+    final prefs = await SharedPreferences.getInstance();
+    final jsonStr = prefs.getString(_projectsKey);
+    if (jsonStr == null) return [];
+    try {
+      final list = jsonDecode(jsonStr) as List;
+      return list
+          .map((e) => Project.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveProjects(List<Project> projects) async {
+    final prefs = await SharedPreferences.getInstance();
+    final jsonStr = jsonEncode(projects.map((p) => p.toJson()).toList());
+    await prefs.setString(_projectsKey, jsonStr);
+  }
+
+  // ── Theme ──
+
+  /// 저장된 테마 모드 문자열 ('light' | 'dark' | 'system'). 없으면 null.
+  Future<String?> loadThemeMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_themeModeKey);
+  }
+
+  Future<void> saveThemeMode(String mode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_themeModeKey, mode);
+  }
 
   // ── Server URL ──
 
@@ -110,6 +148,21 @@ class LocalStorageService {
   Future<Directory> getScanDirectory(String scanId) async {
     final docsDir = await getApplicationDocumentsDirectory();
     return Directory('${docsDir.path}/gecko_scans/$scanId');
+  }
+
+  /// 현장(프로젝트)별 파일 저장 디렉토리.
+  /// 사진/영상 등 기록 파일이 여기에 복사된다.
+  Future<Directory> getProjectDirectory(String projectId) async {
+    final docsDir = await getApplicationDocumentsDirectory();
+    return Directory('${docsDir.path}/gecko_projects/$projectId');
+  }
+
+  /// 현장 디렉토리 통째 삭제 (현장 삭제 시).
+  Future<void> deleteProjectFiles(String projectId) async {
+    final dir = await getProjectDirectory(projectId);
+    if (await dir.exists()) {
+      await dir.delete(recursive: true);
+    }
   }
 
   Future<Directory> getPhotosDirectory(String scanId) async {

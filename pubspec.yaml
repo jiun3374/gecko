@@ -65,3 +65,4 @@ flutter:
     - assets/images/
     - assets/web/
     - assets/web/lib/
+    - assets/sample/

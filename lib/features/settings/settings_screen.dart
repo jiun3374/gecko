@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
+import '../../core/theme/theme_provider.dart';
 import '../../core/widgets/gecko_app_bar.dart';
 import '../../services/api_service.dart';
 import '../../services/local_storage_service.dart';
@@ -112,6 +113,49 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  String _themeModeLabel(ThemeMode mode) {
+    switch (mode) {
+      case ThemeMode.light:
+        return '라이트';
+      case ThemeMode.dark:
+        return '다크';
+      case ThemeMode.system:
+        return '시스템 설정 따름';
+    }
+  }
+
+  void _showThemeDialog() {
+    final provider = context.read<ThemeProvider>();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('테마'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final mode in ThemeMode.values)
+              ListTile(
+                title: Text(_themeModeLabel(mode)),
+                trailing: provider.mode == mode
+                    ? const Icon(Icons.check, color: GeckoColors.secondary)
+                    : null,
+                onTap: () {
+                  provider.setMode(mode);
+                  Navigator.pop(ctx);
+                },
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('닫기'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -130,12 +174,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: GeckoDimensions.md),
           _buildSection('화면', [
             _buildSettingTile(
-              icon: Icons.dark_mode_outlined,
-              title: '다크 모드',
-              subtitle: '시스템 설정 따름',
-              onTap: () {
-                // TODO: 테마 설정
-              },
+              icon: Icons.brightness_6_outlined,
+              title: '테마',
+              subtitle: _themeModeLabel(
+                  context.watch<ThemeProvider>().mode),
+              onTap: _showThemeDialog,
             ),
           ]),
           const SizedBox(height: GeckoDimensions.md),

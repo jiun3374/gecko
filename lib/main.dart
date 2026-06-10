@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'app.dart';
+import 'core/theme/theme_provider.dart';
 import 'features/home/home_provider.dart';
+import 'features/projects/project_provider.dart';
 import 'services/api_service.dart';
 import 'services/local_storage_service.dart';
 
@@ -26,11 +28,18 @@ void main() async {
   if (savedUrl != null) {
     await storage.saveServerUrl(savedUrl);
   }
+  final themeMode = ThemeProvider.parse(await storage.loadThemeMode());
   runApp(
     MultiProvider(
       providers: [
         Provider(create: (_) => ApiService(baseUrl: savedUrl)),
         ChangeNotifierProvider(create: (_) => HomeProvider()..loadSessions()),
+        ChangeNotifierProvider(
+            create: (_) => ProjectProvider()..loadProjects()),
+        ChangeNotifierProvider(
+          create: (_) =>
+              ThemeProvider(storage: storage, initial: themeMode),
+        ),
       ],
       child: GeckoApp(),
     ),

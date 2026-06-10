@@ -9,6 +9,7 @@ import '../../core/constants/app_dimensions.dart';
 import '../../core/widgets/gecko_button.dart';
 import '../../models/scan_status.dart';
 import '../home/home_provider.dart';
+import '../projects/project_provider.dart';
 import 'processing_provider.dart';
 
 class ProcessingScreen extends StatefulWidget {
@@ -72,6 +73,12 @@ class _ProcessingScreenState extends State<ProcessingScreen>
       if (provider.camerasPath != null) {
         homeProvider.updateSessionCamerasPath(
             widget.scanId, provider.camerasPath!);
+      }
+      // 현장에서 시작된 스캔이면: 그 공정의 3D 기록으로 자동 등록 + 현장 복귀.
+      // (modelPath/camerasPath는 위에서 같은 세션 객체에 이미 반영됨)
+      if (session.isProjectScan) {
+        context.read<ProjectProvider>().importScan(session);
+        if (mounted) context.go('/project/${session.projectId}');
       }
     } else if (provider.isFailed &&
         session.status != ScanStatus.failed) {

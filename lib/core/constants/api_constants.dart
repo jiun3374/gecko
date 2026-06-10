@@ -3,11 +3,11 @@ abstract class ApiConstants {
   // 개발 서버 (로컬)
   static const String devBaseUrl = 'http://localhost:8000';
 
-  // 운영 서버 (추후 변경)
-  static const String prodBaseUrl = 'https://api.gecko-app.com';
+  // 운영 서버 (고정 도메인). /v1 없이 사용 — 엔드포인트는 /jobs (gs_docker).
+  static const String prodBaseUrl = 'https://api.9ecko.com';
 
-  // 현재 사용할 Base URL
-  static const String baseUrl = devBaseUrl;
+  // 현재 사용할 Base URL (런타임에는 SharedPreferences 저장값이 우선)
+  static const String baseUrl = prodBaseUrl;
 
   // Endpoints (gs_docker)
   static const String jobs = '/jobs';

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -11,6 +12,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../core/widgets/glass_card.dart';
 import '../../models/capture_mode.dart';
+import '../../models/scan_session.dart';
 import '../../models/scan_status.dart';
 import '../../models/video.dart';
 import '../../services/local_storage_service.dart';
@@ -76,6 +78,13 @@ class _HomeScreenState extends State<HomeScreen> {
               }
             },
           ),
+          if (kDebugMode)
+            IconButton(
+              icon: const Icon(Icons.science_outlined,
+                  color: GeckoColors.glassText),
+              tooltip: '샘플 모델 로드 (디버그)',
+              onPressed: _loadSampleModel,
+            ),
           IconButton(
             icon: const Icon(Icons.settings_outlined,
                 color: GeckoColors.glassText),
@@ -293,6 +302,45 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (!mounted) return;
     context.push('/upload/$scanId');
+  }
+
+  /// [디버그 전용] assets/sample 의 PLY+cameras.json 을 새 세션 디렉토리로
+  /// 복사하고 completed 세션으로 등록한 뒤 뷰어로 바로 진입한다.
+  /// 서버/촬영 없이 viewer.html 렌더링을 단독 테스트하기 위한 진입점.
+  Future<void> _loadSampleModel() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final home = context.read<HomeProvider>();
+    try {
+      final scanId = const Uuid().v4();
+      final storage = LocalStorageService();
+      final dir = await storage.getScanDirectory(scanId);
+      if (!await dir.exists()) await dir.create(recursive: true);
+
+      final modelPath = '${dir.path}/model.ply';
+      final camerasPath = '${dir.path}/cameras.json';
+      final ply = await rootBundle.load('assets/sample/model.ply');
+      await File(modelPath).writeAsBytes(ply.buffer.asUint8List());
+      final cams = await rootBundle.load('assets/sample/cameras.json');
+      await File(camerasPath).writeAsBytes(cams.buffer.asUint8List());
+
+      await home.addOrUpdateSession(
+        ScanSession(
+          id: scanId,
+          name: '샘플 모델 (디버그)',
+          createdAt: DateTime.now(),
+          captureMode: CaptureMode.video,
+          status: ScanStatus.completed,
+          modelPath: modelPath,
+          camerasPath: camerasPath,
+        ),
+      );
+      if (!mounted) return;
+      context.push('/viewer/$scanId');
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('샘플 로드 실패: $e')),
+      );
+    }
   }
 
   void _confirmDelete(String scanId, String name) {

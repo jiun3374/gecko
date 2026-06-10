@@ -11,9 +11,9 @@ class GeckoTheme {
         useMaterial3: true,
         brightness: Brightness.light,
         colorScheme: const ColorScheme.light(
-          primary: GeckoColors.primary,
+          primary: GeckoColors.roseGold,
           onPrimary: Colors.white,
-          secondary: GeckoColors.secondary,
+          secondary: GeckoColors.gold,
           onSecondary: Colors.white,
           surface: GeckoColors.surface,
           onSurface: GeckoColors.textPrimary,
@@ -37,7 +37,7 @@ class GeckoTheme {
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
-            backgroundColor: GeckoColors.primary,
+            backgroundColor: GeckoColors.roseGold,
             foregroundColor: Colors.white,
             elevation: 0,
             padding: const EdgeInsets.symmetric(
@@ -51,8 +51,8 @@ class GeckoTheme {
         ),
         outlinedButtonTheme: OutlinedButtonThemeData(
           style: OutlinedButton.styleFrom(
-            foregroundColor: GeckoColors.primary,
-            side: const BorderSide(color: GeckoColors.primary),
+            foregroundColor: GeckoColors.roseGold,
+            side: const BorderSide(color: GeckoColors.roseGold),
             padding: const EdgeInsets.symmetric(
               horizontal: GeckoDimensions.lg,
               vertical: GeckoDimensions.md,
@@ -71,7 +71,8 @@ class GeckoTheme {
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
-            borderSide: const BorderSide(color: GeckoColors.primary, width: 2),
+            borderSide:
+                const BorderSide(color: GeckoColors.roseGold, width: 2),
           ),
           contentPadding: const EdgeInsets.symmetric(
             horizontal: GeckoDimensions.md,
@@ -84,7 +85,7 @@ class GeckoTheme {
         ),
         bottomNavigationBarTheme: const BottomNavigationBarThemeData(
           backgroundColor: GeckoColors.surface,
-          selectedItemColor: GeckoColors.primary,
+          selectedItemColor: GeckoColors.roseGold,
           unselectedItemColor: GeckoColors.textSecondary,
           type: BottomNavigationBarType.fixed,
           elevation: 8,
@@ -96,17 +97,17 @@ class GeckoTheme {
         useMaterial3: true,
         brightness: Brightness.dark,
         colorScheme: const ColorScheme.dark(
-          primary: GeckoColors.primaryLight,
-          onPrimary: Color(0xFF00251F),
+          primary: GeckoColors.secondary,
+          onPrimary: Colors.white,
           secondary: GeckoColors.secondaryLight,
           onSecondary: Colors.white,
-          surface: Color(0xFF101424),
+          surface: GeckoColors.darkSurface,
           onSurface: GeckoColors.glassText,
           error: GeckoColors.error,
           onError: Colors.white,
         ),
         // 화면마다 backdrop 그라데이션을 깔기 위해 scaffold는 투명
-        scaffoldBackgroundColor: const Color(0xFF0A0E1A),
+        scaffoldBackgroundColor: GeckoColors.darkBackground,
         appBarTheme: const AppBarTheme(
           backgroundColor: Colors.transparent,
           foregroundColor: GeckoColors.glassText,
@@ -116,7 +117,7 @@ class GeckoTheme {
           surfaceTintColor: Colors.transparent,
         ),
         cardTheme: CardThemeData(
-          color: const Color(0xFF131829),
+          color: GeckoColors.darkSurface,
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(GeckoDimensions.radiusLg),
@@ -125,7 +126,7 @@ class GeckoTheme {
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
-            backgroundColor: GeckoColors.primary,
+            backgroundColor: GeckoColors.secondary,
             foregroundColor: Colors.white,
             elevation: 0,
             padding: const EdgeInsets.symmetric(
@@ -139,8 +140,8 @@ class GeckoTheme {
         ),
         outlinedButtonTheme: OutlinedButtonThemeData(
           style: OutlinedButton.styleFrom(
-            foregroundColor: GeckoColors.primaryLight,
-            side: const BorderSide(color: GeckoColors.primaryLight),
+            foregroundColor: GeckoColors.secondary,
+            side: const BorderSide(color: GeckoColors.secondary),
             padding: const EdgeInsets.symmetric(
               horizontal: GeckoDimensions.lg,
               vertical: GeckoDimensions.md,
@@ -159,7 +160,7 @@ class GeckoTheme {
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
-            borderSide: const BorderSide(color: GeckoColors.primary, width: 2),
+            borderSide: const BorderSide(color: GeckoColors.secondary, width: 2),
           ),
           contentPadding: const EdgeInsets.symmetric(
             horizontal: GeckoDimensions.md,
@@ -172,7 +173,7 @@ class GeckoTheme {
         ),
         bottomNavigationBarTheme: const BottomNavigationBarThemeData(
           backgroundColor: GeckoColors.darkSurface,
-          selectedItemColor: GeckoColors.primary,
+          selectedItemColor: GeckoColors.secondary,
           unselectedItemColor: GeckoColors.darkTextSecondary,
           type: BottomNavigationBarType.fixed,
           elevation: 8,
