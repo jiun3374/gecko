@@ -139,6 +139,11 @@ class ApiService {
     await _dio.download(
       modelUrl,
       savePath,
+      // 큰 PLY 다운로드 — 전역 receiveTimeout(30s)은 서버가 잠깐만 멈칫해도
+      // 터지므로 길게(uploadTimeout) 적용.
+      options: Options(
+        receiveTimeout: Duration(milliseconds: ApiConstants.uploadTimeout),
+      ),
       onReceiveProgress: (received, total) {
         if (total > 0 && onProgress != null) {
           onProgress(received / total);
