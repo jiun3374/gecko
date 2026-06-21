@@ -232,18 +232,24 @@ class _ActionButtons extends StatelessWidget {
           width: double.infinity,
           height: 50,
           child: FilledButton.icon(
-              onPressed: () => context.push('/project/$projectId/stages'),
+              onPressed: () => context.push('/project/$projectId/timeline'),
               icon: const Icon(Icons.view_in_ar_outlined),
-              label: const Text('3D 모델·기록 보기'))),
+              label: const Text('3D 모델 타임라인'))),
       const SizedBox(height: GeckoDimensions.sm),
-      SizedBox(
-          width: double.infinity,
-          height: 50,
-          child: OutlinedButton.icon(
-              onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('채팅은 준비 중입니다'))),
-              icon: const Icon(Icons.chat_bubble_outline),
-              label: const Text('채팅 및 파일 공유'))),
+      Row(children: [
+        Expanded(
+            child: OutlinedButton.icon(
+                onPressed: () => context.push('/project/$projectId/stages'),
+                icon: const Icon(Icons.layers_outlined),
+                label: const Text('공정·기록'))),
+        const SizedBox(width: GeckoDimensions.sm),
+        Expanded(
+            child: OutlinedButton.icon(
+                onPressed: () =>
+                    context.push('/project/$projectId/annotations'),
+                icon: const Icon(Icons.comment_outlined),
+                label: const Text('주석'))),
+      ]),
     ]);
   }
 }

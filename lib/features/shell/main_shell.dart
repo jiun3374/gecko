@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../models/user_role.dart';
 import '../auth/auth_provider.dart';
+import '../models/models_tab_screen.dart';
 import '../placeholder/coming_soon_screen.dart';
 import '../projects/project_home_screen.dart';
 
@@ -57,8 +58,7 @@ class _MainShellState extends State<MainShell> {
       _Tab(
           label: '3D 모델',
           icon: Icons.view_in_ar_outlined,
-          page: ComingSoonScreen(
-              title: '3D 모델', icon: Icons.view_in_ar_outlined)),
+          page: ModelsTabScreen()),
       _Tab(
           label: '채팅',
           icon: Icons.chat_bubble_outline,

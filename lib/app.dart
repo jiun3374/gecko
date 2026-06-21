@@ -13,7 +13,9 @@ import 'features/capture/capture_screen.dart';
 import 'features/capture/capture_guide_screen.dart';
 import 'features/demo/demo_detail_screen.dart';
 import 'features/home/home_screen.dart';
+import 'features/annotations/annotation_screen.dart';
 import 'features/live/live_processing_screen.dart';
+import 'features/models/model_timeline_screen.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/shell/main_shell.dart';
 import 'features/processing/processing_provider.dart';
@@ -91,6 +93,18 @@ class GeckoApp extends StatelessWidget {
           GoRoute(
             path: 'stages',
             builder: (context, state) => ProjectStagesScreen(
+              projectId: state.pathParameters['id']!,
+            ),
+          ),
+          GoRoute(
+            path: 'timeline',
+            builder: (context, state) => ModelTimelineScreen(
+              projectId: state.pathParameters['id']!,
+            ),
+          ),
+          GoRoute(
+            path: 'annotations',
+            builder: (context, state) => AnnotationScreen(
               projectId: state.pathParameters['id']!,
             ),
           ),
