@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/app_user.dart';
 import '../models/photo.dart';
 import '../models/project.dart';
 import '../models/scan_session.dart';
@@ -15,6 +16,8 @@ class LocalStorageService {
   static const _serverUrlKey = 'server_url';
   static const _themeModeKey = 'theme_mode';
   static const _onboardingSeenKey = 'onboarding_seen';
+  static const _currentUserKey = 'current_user';
+  static const _loggedInKey = 'logged_in';
   static String _photosKey(String scanId) => 'photos_$scanId';
   static String _videoKey(String scanId) => 'video_$scanId';
 
@@ -38,6 +41,42 @@ class LocalStorageService {
     final prefs = await SharedPreferences.getInstance();
     final jsonStr = jsonEncode(projects.map((p) => p.toJson()).toList());
     await prefs.setString(_projectsKey, jsonStr);
+  }
+
+  // ── Current user (로컬/목업 인증) ──
+
+  Future<AppUser?> loadCurrentUser() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_currentUserKey);
+    if (raw == null) return null;
+    try {
+      return AppUser.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveCurrentUser(AppUser user) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_currentUserKey, jsonEncode(user.toJson()));
+  }
+
+  Future<void> clearCurrentUser() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_currentUserKey);
+    await prefs.remove(_loggedInKey);
+  }
+
+  /// 세션 플래그 — 계정(저장된 사용자)과 별개. 로그아웃해도 계정은 남고
+  /// 이 플래그만 false가 되어, 재시작 후에도 로그아웃이 유지된다.
+  Future<bool> isLoggedIn() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_loggedInKey) ?? false;
+  }
+
+  Future<void> setLoggedIn(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_loggedInKey, value);
   }
 
   // ── Onboarding ──
