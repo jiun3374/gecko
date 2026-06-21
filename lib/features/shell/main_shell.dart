@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../models/user_role.dart';
 import '../auth/auth_provider.dart';
+import '../management/management_tab_screen.dart';
 import '../models/models_tab_screen.dart';
 import '../placeholder/coming_soon_screen.dart';
 import '../projects/project_home_screen.dart';
@@ -67,8 +68,7 @@ class _MainShellState extends State<MainShell> {
       _Tab(
           label: '관리',
           icon: Icons.dashboard_outlined,
-          page:
-              ComingSoonScreen(title: '관리', icon: Icons.dashboard_outlined)),
+          page: ManagementTabScreen()),
     ];
   }
 

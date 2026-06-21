@@ -15,6 +15,9 @@ import 'features/demo/demo_detail_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/annotations/annotation_screen.dart';
 import 'features/live/live_processing_screen.dart';
+import 'features/management/budget_screen.dart';
+import 'features/management/project_manage_hub.dart';
+import 'features/management/schedule_screen.dart';
 import 'features/models/model_timeline_screen.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/shell/main_shell.dart';
@@ -105,6 +108,24 @@ class GeckoApp extends StatelessWidget {
           GoRoute(
             path: 'annotations',
             builder: (context, state) => AnnotationScreen(
+              projectId: state.pathParameters['id']!,
+            ),
+          ),
+          GoRoute(
+            path: 'manage',
+            builder: (context, state) => ProjectManageHub(
+              projectId: state.pathParameters['id']!,
+            ),
+          ),
+          GoRoute(
+            path: 'budget',
+            builder: (context, state) => BudgetScreen(
+              projectId: state.pathParameters['id']!,
+            ),
+          ),
+          GoRoute(
+            path: 'schedule',
+            builder: (context, state) => ScheduleScreen(
               projectId: state.pathParameters['id']!,
             ),
           ),

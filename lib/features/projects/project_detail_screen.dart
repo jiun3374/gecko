@@ -250,6 +250,14 @@ class _ActionButtons extends StatelessWidget {
                 icon: const Icon(Icons.comment_outlined),
                 label: const Text('주석'))),
       ]),
+      const SizedBox(height: GeckoDimensions.sm),
+      SizedBox(
+          width: double.infinity,
+          height: 50,
+          child: OutlinedButton.icon(
+              onPressed: () => context.push('/project/$projectId/manage'),
+              icon: const Icon(Icons.dashboard_outlined),
+              label: const Text('예산·일정 관리'))),
     ]);
   }
 }
