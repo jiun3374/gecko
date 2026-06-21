@@ -52,6 +52,12 @@
 <body>
   <div id="status">초기화 중...</div>
   <div id="fallback"></div>
+  <div id="flipbar" style="position:fixed;top:8px;right:8px;z-index:30;display:flex;gap:6px;align-items:center;background:rgba(0,0,0,0.55);padding:6px 8px;border-radius:8px;font:12px -apple-system,'Segoe UI',Roboto,sans-serif;color:#fff;">
+    <span style="opacity:.7;">축 반전</span>
+    <button data-axis="x" style="background:#2b3340;color:#fff;border:1px solid #3a4452;border-radius:6px;padding:5px 9px;">X</button>
+    <button data-axis="y" style="background:#2b3340;color:#fff;border:1px solid #3a4452;border-radius:6px;padding:5px 9px;">Y</button>
+    <button data-axis="z" style="background:#2b3340;color:#fff;border:1px solid #3a4452;border-radius:6px;padding:5px 9px;">Z</button>
+  </div>
 
   <script type="importmap">
   {
@@ -613,10 +619,14 @@
     }
 
     let lastCamerasData = null;
+    let lastPlyPath = null;
+    // 축 반전(거울) 테스트용. 원근 반전 진단 — 어느 축을 뒤집어야 정상인지 확인.
+    const flip = { x: 1, y: 1, z: 1 };
 
     /** Flutter가 호출. plyPath: data URL 또는 path. camerasData: cameras.json 객체(또는 null) */
     window.loadModel = async function (plyPath, camerasData) {
       lastCamerasData = camerasData || null;
+      lastPlyPath = plyPath;
       if (!plyPath) {
         setStatus('모델 경로가 비어있습니다', true);
         return;
@@ -656,6 +666,7 @@
         await viewer.addSplatScene(plyPath, {
           showLoadingUI: true,
           format: GS.SceneFormat.Ply,
+          scale: [flip.x, flip.y, flip.z],
         });
         viewer.start();
         // 모델 로드 직후 초기 카메라 설정 (cameras.json 우선, 없으면 bbox fit).
@@ -700,6 +711,18 @@
         console.warn('resetCamera 실패:', err);
       }
     };
+
+    // 축 반전 버튼 — 토글 후 같은 모델 재로드(거울/원근 반전 진단).
+    document.querySelectorAll('#flipbar button').forEach((b) => {
+      b.addEventListener('click', () => {
+        const ax = b.dataset.axis;
+        flip[ax] = -flip[ax];
+        const on = flip[ax] === -1;
+        b.style.background = on ? '#3b5bff' : '#2b3340';
+        b.style.borderColor = on ? '#3b5bff' : '#3a4452';
+        if (lastPlyPath) window.loadModel(lastPlyPath, lastCamerasData);
+      });
+    });
 
     setStatus('자동 로드 중...');
 

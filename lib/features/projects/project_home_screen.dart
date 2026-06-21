@@ -11,6 +11,7 @@ import '../../core/widgets/glass_card.dart';
 import '../../core/widgets/soft_card.dart';
 import '../../models/user_role.dart';
 import '../auth/auth_provider.dart';
+import '../viewer/open_local_ply.dart';
 import 'invite_dialogs.dart';
 import 'project_provider.dart';
 import 'widgets/new_project_dialog.dart';
@@ -53,6 +54,10 @@ class ProjectHomeScreen extends StatelessWidget {
             const SizedBox(height: GeckoDimensions.md),
             FadeSlideIn(
                 index: 1, child: _ListCta(onTap: () => context.push('/projects'))),
+            const SizedBox(height: GeckoDimensions.sm),
+            FadeSlideIn(
+                index: 2,
+                child: _OpenPlyCta(onTap: () => openLocalPly(context))),
             const SizedBox(height: GeckoDimensions.lg),
             FadeSlideIn(
                 index: 2,
@@ -174,6 +179,42 @@ class _ListCta extends StatelessWidget {
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
               const SizedBox(height: 2),
               Text('진행 중인 모든 프로젝트를 확인합니다',
+                  style: TextStyle(
+                      fontSize: 12,
+                      color: cs.onSurface.withValues(alpha: 0.55))),
+            ])),
+        Icon(Icons.chevron_right, color: cs.onSurface.withValues(alpha: 0.4)),
+      ]),
+    );
+  }
+}
+
+class _OpenPlyCta extends StatelessWidget {
+  final VoidCallback onTap;
+  const _OpenPlyCta({required this.onTap});
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return SoftCard(
+      onTap: onTap,
+      child: Row(children: [
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: cs.secondary.withValues(alpha: 0.12)),
+          child: Icon(Icons.file_open_outlined, color: cs.secondary),
+        ),
+        const SizedBox(width: GeckoDimensions.md),
+        Expanded(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+              const Text('3D 모델 파일 열기',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+              const SizedBox(height: 2),
+              Text('다운로드한 .ply를 뷰어로 바로 봅니다',
                   style: TextStyle(
                       fontSize: 12,
                       color: cs.onSurface.withValues(alpha: 0.55))),
