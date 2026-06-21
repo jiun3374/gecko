@@ -63,65 +63,91 @@ class GeckoDialog extends StatelessWidget {
         vertical: GeckoDimensions.xl,
       ),
       child: Padding(
-        padding: const EdgeInsets.all(GeckoDimensions.lg),
+        padding: const EdgeInsets.fromLTRB(
+          GeckoDimensions.lg,
+          GeckoDimensions.lg,
+          GeckoDimensions.lg,
+          GeckoDimensions.md,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (icon != null) ...[
-              Container(
-                width: 52,
-                height: 52,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: tint.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
+            // 헤더: 좌측 정렬 제목 + 작은 인라인 아이콘 (와이어프레임 모달 스타일)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                if (icon != null) ...[
+                  Container(
+                    width: 38,
+                    height: 38,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: tint.withValues(alpha: 0.12),
+                      borderRadius:
+                          BorderRadius.circular(GeckoDimensions.radiusMd),
+                    ),
+                    child: Icon(icon, color: tint, size: 20),
+                  ),
+                  const SizedBox(width: GeckoDimensions.sm),
+                ],
+                Expanded(
+                  child: Text(
+                    title,
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleLarge
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
                 ),
-                child: Icon(icon, color: tint, size: 26),
-              ),
-              const SizedBox(height: GeckoDimensions.md),
-            ],
-            Text(
-              title,
-              style: Theme.of(context)
-                  .textTheme
-                  .titleLarge
-                  ?.copyWith(fontWeight: FontWeight.w700),
+              ],
             ),
             if (message != null) ...[
               const SizedBox(height: GeckoDimensions.sm),
               Text(
                 message!,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: cs.onSurface.withValues(alpha: 0.7),
+                      color: cs.onSurface.withValues(alpha: 0.65),
                       height: 1.45,
                     ),
               ),
             ],
             if (content != null) ...[
-              const SizedBox(height: GeckoDimensions.md),
+              const SizedBox(height: GeckoDimensions.lg),
               content!,
             ],
             if (actions.isNotEmpty) ...[
               const SizedBox(height: GeckoDimensions.lg),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: _spaced(actions),
-              ),
+              _ActionFooter(actions: actions),
             ],
           ],
         ),
       ),
     );
   }
+}
 
-  List<Widget> _spaced(List<Widget> items) {
-    final out = <Widget>[];
-    for (var i = 0; i < items.length; i++) {
-      if (i > 0) out.add(const SizedBox(width: GeckoDimensions.sm));
-      out.add(items[i]);
+/// 액션 버튼 푸터. 2개 이하면 꽉 찬 가로 분할(취소|저장), 3개 이상은 우측 정렬.
+class _ActionFooter extends StatelessWidget {
+  final List<Widget> actions;
+  const _ActionFooter({required this.actions});
+
+  @override
+  Widget build(BuildContext context) {
+    if (actions.length <= 2) {
+      final row = <Widget>[];
+      for (var i = 0; i < actions.length; i++) {
+        if (i > 0) row.add(const SizedBox(width: GeckoDimensions.sm));
+        row.add(Expanded(child: actions[i]));
+      }
+      return Row(children: row);
     }
-    return out;
+    final row = <Widget>[];
+    for (var i = 0; i < actions.length; i++) {
+      if (i > 0) row.add(const SizedBox(width: GeckoDimensions.xs));
+      row.add(actions[i]);
+    }
+    return Row(mainAxisAlignment: MainAxisAlignment.end, children: row);
   }
 }
 
