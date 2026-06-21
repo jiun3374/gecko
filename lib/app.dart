@@ -20,6 +20,8 @@ import 'features/management/project_manage_hub.dart';
 import 'features/management/schedule_screen.dart';
 import 'features/models/model_timeline_screen.dart';
 import 'features/onboarding/onboarding_screen.dart';
+import 'features/reports/report_detail_screen.dart';
+import 'features/reports/reports_screen.dart';
 import 'features/shell/main_shell.dart';
 import 'features/processing/processing_provider.dart';
 import 'features/processing/processing_screen.dart';
@@ -127,6 +129,19 @@ class GeckoApp extends StatelessWidget {
             path: 'schedule',
             builder: (context, state) => ScheduleScreen(
               projectId: state.pathParameters['id']!,
+            ),
+          ),
+          GoRoute(
+            path: 'reports',
+            builder: (context, state) => ReportsScreen(
+              projectId: state.pathParameters['id']!,
+            ),
+          ),
+          GoRoute(
+            path: 'report/:rid',
+            builder: (context, state) => ReportDetailScreen(
+              projectId: state.pathParameters['id']!,
+              reportId: state.pathParameters['rid']!,
             ),
           ),
         ],

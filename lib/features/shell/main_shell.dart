@@ -7,6 +7,7 @@ import '../management/management_tab_screen.dart';
 import '../models/models_tab_screen.dart';
 import '../placeholder/coming_soon_screen.dart';
 import '../projects/project_home_screen.dart';
+import '../reports/reports_tab_screen.dart';
 
 class _Tab {
   final String label;
@@ -47,8 +48,7 @@ class _MainShellState extends State<MainShell> {
         _Tab(
             label: '알림·보고서',
             icon: Icons.notifications_outlined,
-            page: ComingSoonScreen(
-                title: '알림·보고서', icon: Icons.notifications_outlined)),
+            page: ReportsTabScreen()),
       ];
     }
     return const [

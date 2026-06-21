@@ -53,9 +53,8 @@ class ProjectManageHub extends StatelessWidget {
             tile(Icons.event_note_outlined, '일정 관리', '시공 단계별 일정과 진행률',
                 () => context.push('/project/$projectId/schedule')),
             const SizedBox(height: GeckoDimensions.sm),
-            tile(Icons.description_outlined, '알림·보고서', '준비 중입니다',
-                () => ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('보고서·알림은 준비 중입니다')))),
+            tile(Icons.description_outlined, '알림·보고서', '단계 알림 전송과 진행 보고서',
+                () => context.push('/project/$projectId/reports')),
           ],
         ),
       ),
