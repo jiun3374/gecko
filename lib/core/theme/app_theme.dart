@@ -22,24 +22,40 @@ class GeckoTheme {
         ),
         scaffoldBackgroundColor: GeckoColors.background,
         appBarTheme: const AppBarTheme(
-          backgroundColor: GeckoColors.surface,
+          backgroundColor: GeckoColors.background,
           foregroundColor: GeckoColors.textPrimary,
           elevation: 0,
-          centerTitle: true,
-          scrolledUnderElevation: 1,
+          centerTitle: false,
+          scrolledUnderElevation: 0,
+          surfaceTintColor: Colors.transparent,
+          titleTextStyle: TextStyle(
+            color: GeckoColors.textPrimary,
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
+          ),
         ),
         cardTheme: CardThemeData(
           color: GeckoColors.surface,
-          elevation: GeckoDimensions.cardElevation,
+          elevation: 6,
+          shadowColor: GeckoColors.shadowTint.withValues(alpha: 0.18),
+          surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
+            borderRadius: BorderRadius.circular(GeckoDimensions.radiusLg),
           ),
+          margin: EdgeInsets.zero,
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
             backgroundColor: GeckoColors.roseGold,
             foregroundColor: Colors.white,
             elevation: 0,
+            minimumSize: const Size(0, 52),
+            textStyle: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.2,
+            ),
             padding: const EdgeInsets.symmetric(
               horizontal: GeckoDimensions.lg,
               vertical: GeckoDimensions.md,
@@ -49,10 +65,40 @@ class GeckoTheme {
             ),
           ),
         ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            backgroundColor: GeckoColors.roseGold,
+            foregroundColor: Colors.white,
+            minimumSize: const Size(0, 48),
+            textStyle: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.2,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
+            ),
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+            foregroundColor: GeckoColors.roseGoldDark,
+            textStyle: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
         outlinedButtonTheme: OutlinedButtonThemeData(
           style: OutlinedButton.styleFrom(
             foregroundColor: GeckoColors.roseGold,
-            side: const BorderSide(color: GeckoColors.roseGold),
+            side: const BorderSide(color: GeckoColors.roseGold, width: 1.5),
+            minimumSize: const Size(0, 52),
+            textStyle: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.2,
+            ),
             padding: const EdgeInsets.symmetric(
               horizontal: GeckoDimensions.lg,
               vertical: GeckoDimensions.md,
@@ -69,6 +115,10 @@ class GeckoTheme {
             borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
             borderSide: BorderSide.none,
           ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
+            borderSide: BorderSide.none,
+          ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
             borderSide:
@@ -77,6 +127,55 @@ class GeckoTheme {
           contentPadding: const EdgeInsets.symmetric(
             horizontal: GeckoDimensions.md,
             vertical: GeckoDimensions.md,
+          ),
+        ),
+        dialogTheme: DialogThemeData(
+          backgroundColor: GeckoColors.surface,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(GeckoDimensions.radiusXl),
+          ),
+          titleTextStyle: const TextStyle(
+            color: GeckoColors.textPrimary,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        bottomSheetTheme: const BottomSheetThemeData(
+          backgroundColor: GeckoColors.surface,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(GeckoDimensions.radiusXl),
+            ),
+          ),
+          showDragHandle: true,
+        ),
+        snackBarTheme: SnackBarThemeData(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: GeckoColors.primary,
+          contentTextStyle:
+              const TextStyle(color: Colors.white, fontSize: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
+          ),
+          elevation: 4,
+        ),
+        chipTheme: ChipThemeData(
+          backgroundColor: GeckoColors.surfaceVariant,
+          side: BorderSide.none,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(GeckoDimensions.radiusFull),
+          ),
+        ),
+        floatingActionButtonTheme: FloatingActionButtonThemeData(
+          backgroundColor: GeckoColors.roseGold,
+          foregroundColor: Colors.white,
+          elevation: 4,
+          highlightElevation: 2,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(GeckoDimensions.radiusLg),
           ),
         ),
         dividerTheme: const DividerThemeData(
@@ -165,6 +264,68 @@ class GeckoTheme {
           contentPadding: const EdgeInsets.symmetric(
             horizontal: GeckoDimensions.md,
             vertical: GeckoDimensions.md,
+          ),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            backgroundColor: GeckoColors.secondary,
+            foregroundColor: Colors.white,
+            minimumSize: const Size(0, 48),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
+            ),
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+            foregroundColor: GeckoColors.secondaryLight,
+            textStyle: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        dialogTheme: DialogThemeData(
+          backgroundColor: GeckoColors.darkSurface,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(GeckoDimensions.radiusXl),
+            side: BorderSide(color: GeckoColors.glassBorder),
+          ),
+          titleTextStyle: const TextStyle(
+            color: GeckoColors.glassText,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        bottomSheetTheme: const BottomSheetThemeData(
+          backgroundColor: GeckoColors.darkSurface,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(GeckoDimensions.radiusXl),
+            ),
+          ),
+          showDragHandle: true,
+        ),
+        snackBarTheme: SnackBarThemeData(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: GeckoColors.darkSurfaceVariant,
+          contentTextStyle:
+              const TextStyle(color: GeckoColors.glassText, fontSize: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
+            side: BorderSide(color: GeckoColors.glassBorder),
+          ),
+          elevation: 4,
+        ),
+        floatingActionButtonTheme: FloatingActionButtonThemeData(
+          backgroundColor: GeckoColors.secondary,
+          foregroundColor: Colors.white,
+          elevation: 4,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(GeckoDimensions.radiusLg),
           ),
         ),
         dividerTheme: const DividerThemeData(

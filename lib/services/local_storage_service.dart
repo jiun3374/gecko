@@ -14,6 +14,7 @@ class LocalStorageService {
   static const _projectsKey = 'projects';
   static const _serverUrlKey = 'server_url';
   static const _themeModeKey = 'theme_mode';
+  static const _onboardingSeenKey = 'onboarding_seen';
   static String _photosKey(String scanId) => 'photos_$scanId';
   static String _videoKey(String scanId) => 'video_$scanId';
 
@@ -37,6 +38,19 @@ class LocalStorageService {
     final prefs = await SharedPreferences.getInstance();
     final jsonStr = jsonEncode(projects.map((p) => p.toJson()).toList());
     await prefs.setString(_projectsKey, jsonStr);
+  }
+
+  // ── Onboarding ──
+
+  /// 온보딩을 한 번이라도 끝까지 봤는지. 최초 실행 게이트에 사용.
+  Future<bool> isOnboardingSeen() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_onboardingSeenKey) ?? false;
+  }
+
+  Future<void> setOnboardingSeen() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_onboardingSeenKey, true);
   }
 
   // ── Theme ──

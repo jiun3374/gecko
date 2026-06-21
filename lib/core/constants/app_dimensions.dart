@@ -8,11 +8,12 @@ abstract class GeckoDimensions {
   static const double xl = 32.0;
   static const double xxl = 48.0;
 
-  // Border Radius
-  static const double radiusSm = 8.0;
-  static const double radiusMd = 12.0;
-  static const double radiusLg = 16.0;
+  // Border Radius (프리미엄 미니멀 — 살짝 더 둥글게)
+  static const double radiusSm = 10.0;
+  static const double radiusMd = 14.0;
+  static const double radiusLg = 18.0;
   static const double radiusXl = 24.0;
+  static const double radiusXxl = 28.0;
   static const double radiusFull = 999.0;
 
   // Icon Sizes
@@ -25,4 +26,7 @@ abstract class GeckoDimensions {
 
   // Card
   static const double cardElevation = 2.0;
+
+  // Page padding
+  static const double pagePadding = 20.0;
 }

@@ -10,6 +10,7 @@ import 'features/capture/capture_guide_screen.dart';
 import 'features/demo/demo_detail_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/live/live_processing_screen.dart';
+import 'features/onboarding/onboarding_screen.dart';
 import 'features/processing/processing_provider.dart';
 import 'features/processing/processing_screen.dart';
 import 'features/projects/project_compare_screen.dart';
@@ -32,6 +33,10 @@ class GeckoApp extends StatelessWidget {
       GoRoute(
         path: '/splash',
         builder: (context, state) => const SplashScreen(),
+      ),
+      GoRoute(
+        path: '/onboarding',
+        builder: (context, state) => const OnboardingScreen(),
       ),
       GoRoute(
         path: '/home',

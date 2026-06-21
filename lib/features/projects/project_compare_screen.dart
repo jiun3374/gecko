@@ -3,8 +3,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../core/widgets/gecko_app_bar.dart';
+import '../../core/widgets/glass_card.dart';
+import '../../core/widgets/soft_card.dart';
 import '../../models/record_phase.dart';
 import '../../models/record_type.dart';
 import '../../models/site_record.dart';
@@ -58,26 +61,28 @@ class _ProjectCompareScreenState extends State<ProjectCompareScreen> {
 
     return Scaffold(
       appBar: const GeckoAppBar(title: '비교'),
-      body: photos.length < 2
-          ? const _NeedMorePhotos()
-          : Column(
-              children: [
-                Expanded(
-                  child: (_left != null && _right != null)
-                      ? _BeforeAfterSlider(
-                          before: File(_left!.filePath!),
-                          after: File(_right!.filePath!),
-                        )
-                      : const Center(child: Text('사진 두 장을 선택하세요')),
-                ),
-                _SelectorBar(
-                  photos: photos,
-                  left: _left,
-                  right: _right,
-                  onPick: (side) => _pick(photos, side),
-                ),
-              ],
-            ),
+      body: GeckoBackdrop(
+        child: photos.length < 2
+            ? const _NeedMorePhotos()
+            : Column(
+                children: [
+                  Expanded(
+                    child: (_left != null && _right != null)
+                        ? _BeforeAfterSlider(
+                            before: File(_left!.filePath!),
+                            after: File(_right!.filePath!),
+                          )
+                        : const Center(child: Text('사진 두 장을 선택하세요')),
+                  ),
+                  _SelectorBar(
+                    photos: photos,
+                    left: _left,
+                    right: _right,
+                    onPick: (side) => _pick(photos, side),
+                  ),
+                ],
+              ),
+      ),
     );
   }
 
@@ -155,23 +160,45 @@ class _BeforeAfterSliderState extends State<_BeforeAfterSlider> {
                   left: _pos * w - 1,
                   top: 0,
                   bottom: 0,
-                  child: Container(width: 2, color: Colors.white),
+                  child: Container(
+                    width: 2,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.9),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.35),
+                          blurRadius: 6,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
                 Positioned(
-                  left: _pos * w - 18,
+                  left: _pos * w - 20,
                   top: 0,
                   bottom: 0,
                   child: Center(
                     child: Container(
-                      width: 36,
-                      height: 36,
-                      decoration: const BoxDecoration(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
                         color: Colors.white,
                         shape: BoxShape.circle,
+                        border: Border.all(
+                          color: GeckoColors.roseGold.withValues(alpha: 0.55),
+                          width: 1.5,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.30),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
                       ),
-                      child: const Icon(Icons.unfold_more,
+                      child: Icon(Icons.unfold_more,
                           size: 20,
-                          color: Colors.black87), // 좌우 드래그 핸들
+                          color: GeckoColors.roseGoldDark), // 좌우 드래그 핸들
                     ),
                   ),
                 ),
@@ -282,48 +309,46 @@ class _SelectorTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return InkWell(
+    return SoftCard(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
-      child: Container(
-        padding: const EdgeInsets.all(GeckoDimensions.sm),
-        decoration: BoxDecoration(
-          border: Border.all(color: cs.outlineVariant),
-          borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
-        ),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(GeckoDimensions.radiusSm),
-              child: record != null && record!.filePath != null
-                  ? Image.file(File(record!.filePath!),
-                      width: 40, height: 40, fit: BoxFit.cover)
-                  : Container(
-                      width: 40,
-                      height: 40,
-                      color: cs.surfaceContainerHighest,
-                      child: const Icon(Icons.image_outlined, size: 20),
-                    ),
-            ),
-            const SizedBox(width: GeckoDimensions.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('$label 사진',
-                      style: Theme.of(context).textTheme.labelMedium),
-                  Text(
-                    record?.phase.label ?? '선택',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: cs.onSurface.withValues(alpha: 0.6),
-                        ),
+      radius: GeckoDimensions.radiusMd,
+      padding: const EdgeInsets.all(GeckoDimensions.sm),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(GeckoDimensions.radiusSm),
+            child: record != null && record!.filePath != null
+                ? Image.file(File(record!.filePath!),
+                    width: 40, height: 40, fit: BoxFit.cover)
+                : Container(
+                    width: 40,
+                    height: 40,
+                    color: cs.surfaceContainerHighest,
+                    child: const Icon(Icons.image_outlined, size: 20),
                   ),
-                ],
-              ),
+          ),
+          const SizedBox(width: GeckoDimensions.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('$label 사진',
+                    style: Theme.of(context)
+                        .textTheme
+                        .labelMedium
+                        ?.copyWith(fontWeight: FontWeight.w700)),
+                Text(
+                  record?.phase.label ?? '선택',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: cs.onSurface.withValues(alpha: 0.6),
+                      ),
+                ),
+              ],
             ),
-            const Icon(Icons.expand_more, size: 20),
-          ],
-        ),
+          ),
+          Icon(Icons.expand_more,
+              size: 20, color: cs.onSurface.withValues(alpha: 0.5)),
+        ],
       ),
     );
   }
@@ -342,34 +367,56 @@ class _PhotoPickerSheet extends StatelessWidget {
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(GeckoDimensions.md),
-        child: GridView.builder(
-          shrinkWrap: true,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3,
-            crossAxisSpacing: GeckoDimensions.xs,
-            mainAxisSpacing: GeckoDimensions.xs,
-          ),
-          itemCount: photos.length,
-          itemBuilder: (context, i) {
-            final r = photos[i];
-            return GestureDetector(
-              onTap: () => Navigator.pop(context, r),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(GeckoDimensions.radiusSm),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Image.file(File(r.filePath!), fit: BoxFit.cover),
-                    Positioned(
-                      left: 4,
-                      top: 4,
-                      child: _Tag(text: r.phase.label),
-                    ),
-                  ],
-                ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(
+                left: GeckoDimensions.xs,
+                bottom: GeckoDimensions.sm,
               ),
-            );
-          },
+              child: Text(
+                '사진 선택',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+            Flexible(
+              child: GridView.builder(
+                shrinkWrap: true,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  crossAxisSpacing: GeckoDimensions.xs,
+                  mainAxisSpacing: GeckoDimensions.xs,
+                ),
+                itemCount: photos.length,
+                itemBuilder: (context, i) {
+                  final r = photos[i];
+                  return GestureDetector(
+                    onTap: () => Navigator.pop(context, r),
+                    child: ClipRRect(
+                      borderRadius:
+                          BorderRadius.circular(GeckoDimensions.radiusMd),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Image.file(File(r.filePath!), fit: BoxFit.cover),
+                          Positioned(
+                            left: 4,
+                            top: 4,
+                            child: _Tag(text: r.phase.label),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -388,17 +435,37 @@ class _NeedMorePhotos extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.compare_outlined,
-                size: 56, color: cs.primary.withValues(alpha: 0.5)),
-            const SizedBox(height: GeckoDimensions.md),
-            const Text('비교하려면 사진이 2장 이상 필요합니다',
-                textAlign: TextAlign.center),
-            const SizedBox(height: GeckoDimensions.xs),
+            Container(
+              width: 116,
+              height: 116,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    GeckoColors.roseGold.withValues(alpha: 0.16),
+                    GeckoColors.roseGold.withValues(alpha: 0.0),
+                  ],
+                ),
+              ),
+              child: Icon(Icons.compare_outlined,
+                  size: 52, color: GeckoColors.roseGold.withValues(alpha: 0.8)),
+            ),
+            const SizedBox(height: GeckoDimensions.lg),
             Text(
-              '현장 상세에서 시공 전·후 사진을 먼저 기록하세요.',
+              '비교하려면 사진이 2장 이상 필요합니다',
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: cs.onSurface.withValues(alpha: 0.6),
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: GeckoDimensions.sm),
+            Text(
+              '현장 상세에서 시공 전·중·후 사진을 먼저 기록하세요.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: cs.onSurface.withValues(alpha: 0.55),
+                    height: 1.5,
                   ),
             ),
           ],

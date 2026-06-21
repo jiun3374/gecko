@@ -8,7 +8,11 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
+import '../../core/widgets/fade_slide_in.dart';
 import '../../core/widgets/gecko_app_bar.dart';
+import '../../core/widgets/gecko_dialog.dart';
+import '../../core/widgets/glass_card.dart';
+import '../../core/widgets/soft_card.dart';
 import '../../models/capture_mode.dart';
 import '../../models/project.dart';
 import '../../models/project_status.dart';
@@ -65,42 +69,53 @@ class ProjectDetailScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(
-          GeckoDimensions.md,
-          GeckoDimensions.md,
-          GeckoDimensions.md,
-          GeckoDimensions.xxl + GeckoDimensions.lg,
-        ),
-        children: [
-          _Header(project: project),
-          const SizedBox(height: GeckoDimensions.lg),
-          Row(
-            children: [
-              Text('공정', style: Theme.of(context).textTheme.titleMedium),
-              const Spacer(),
-              Text(
-                '${project.stages.length}개',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
+      body: GeckoBackdrop(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            GeckoDimensions.md,
+            GeckoDimensions.md,
+            GeckoDimensions.md,
+            GeckoDimensions.xxl + GeckoDimensions.lg,
           ),
-          const SizedBox(height: GeckoDimensions.sm),
-          if (project.stages.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: GeckoDimensions.xl),
-              child: Center(
-                child: Text('아직 공정이 없습니다.\n공정을 추가해 기록을 시작하세요.',
-                    textAlign: TextAlign.center),
-              ),
-            )
-          else
-            for (final stage in project.stages)
-              _StageSection(
-                projectId: projectId,
-                stage: stage,
-              ),
-        ],
+          children: [
+            _Header(project: project),
+            const SizedBox(height: GeckoDimensions.lg),
+            Row(
+              children: [
+                Text(
+                  '공정',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const Spacer(),
+                Text(
+                  '${project.stages.length}개',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+            const SizedBox(height: GeckoDimensions.sm),
+            if (project.stages.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: GeckoDimensions.xl),
+                child: Center(
+                  child: Text('아직 공정이 없습니다.\n공정을 추가해 기록을 시작하세요.',
+                      textAlign: TextAlign.center),
+                ),
+              )
+            else
+              for (final (i, stage) in project.stages.indexed)
+                FadeSlideIn(
+                  index: i,
+                  child: _StageSection(
+                    projectId: projectId,
+                    stage: stage,
+                  ),
+                ),
+          ],
+        ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showAddStageDialog(context),
@@ -112,10 +127,12 @@ class ProjectDetailScreen extends StatelessWidget {
 
   void _showAddStageDialog(BuildContext context) {
     final controller = TextEditingController();
-    showDialog(
+    showGeckoDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('공정 추가'),
+      builder: (ctx) => GeckoDialog(
+        title: '공정 추가',
+        icon: Icons.layers_outlined,
+        iconColor: GeckoColors.roseGold,
         content: TextField(
           controller: controller,
           autofocus: true,
@@ -160,39 +177,67 @@ class _Header extends StatelessWidget {
       if (project.address?.isNotEmpty ?? false) project.address!,
     ].join('  ·  ');
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(GeckoDimensions.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                _StatusChip(status: project.status),
-                const Spacer(),
-                Text(
-                  '${(project.progress * 100).round()}% 완료',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: cs.onSurface.withValues(alpha: 0.6),
-                      ),
+    return SoftCard(
+      padding: const EdgeInsets.all(GeckoDimensions.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  project.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
-              ],
-            ),
-            if (info.isNotEmpty) ...[
-              const SizedBox(height: GeckoDimensions.sm),
-              Text(info, style: Theme.of(context).textTheme.bodyMedium),
-            ],
-            const SizedBox(height: GeckoDimensions.sm),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(GeckoDimensions.radiusFull),
-              child: LinearProgressIndicator(
-                value: project.progress,
-                minHeight: 6,
-                backgroundColor: cs.surfaceContainerHighest,
               ),
+              const SizedBox(width: GeckoDimensions.sm),
+              _StatusChip(status: project.status),
+            ],
+          ),
+          if (info.isNotEmpty) ...[
+            const SizedBox(height: GeckoDimensions.sm),
+            Text(
+              info,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: cs.onSurface.withValues(alpha: 0.7),
+                  ),
             ),
           ],
-        ),
+          const SizedBox(height: GeckoDimensions.md),
+          Row(
+            children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius:
+                      BorderRadius.circular(GeckoDimensions.radiusFull),
+                  child: LinearProgressIndicator(
+                    value: project.progress,
+                    minHeight: 7,
+                    backgroundColor: cs.surfaceContainerHighest,
+                    valueColor: AlwaysStoppedAnimation(
+                      project.status == ProjectStatus.completed
+                          ? GeckoColors.success
+                          : cs.primary,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: GeckoDimensions.sm),
+              Text(
+                '${(project.progress * 100).round()}% 완료',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurface.withValues(alpha: 0.7),
+                    ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -213,14 +258,12 @@ class _StageSection extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return Container(
       margin: const EdgeInsets.only(bottom: GeckoDimensions.md),
-      decoration: BoxDecoration(
-        color: cs.surface,
-        borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
-        border: Border.all(color: cs.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+      child: SoftCard(
+        padding: EdgeInsets.zero,
+        radius: GeckoDimensions.radiusLg,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
           // 공정 헤더
           Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -284,7 +327,8 @@ class _StageSection extends StatelessWidget {
               ),
             ),
           ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -297,16 +341,32 @@ class _StageSection extends StatelessWidget {
       case 'rename':
         _renameStage(context);
       case 'delete':
-        provider.deleteStage(projectId, stage.id);
+        _confirmDeleteStage(context);
+    }
+  }
+
+  Future<void> _confirmDeleteStage(BuildContext context) async {
+    final provider = context.read<ProjectProvider>();
+    final ok = await showGeckoConfirm(
+      context: context,
+      title: '공정 삭제',
+      message: '"${stage.name}" 공정과 모든 기록을 삭제하시겠습니까?',
+      confirmText: '삭제',
+      destructive: true,
+    );
+    if (ok) {
+      provider.deleteStage(projectId, stage.id);
     }
   }
 
   void _renameStage(BuildContext context) {
     final controller = TextEditingController(text: stage.name);
-    showDialog(
+    showGeckoDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('공정 이름 변경'),
+      builder: (ctx) => GeckoDialog(
+        title: '공정 이름 변경',
+        icon: Icons.edit_outlined,
+        iconColor: GeckoColors.roseGold,
         content: TextField(controller: controller, autofocus: true),
         actions: [
           TextButton(
@@ -335,28 +395,31 @@ class _StageSection extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('사진'),
-              subtitle: const Text('갤러리에서 선택'),
-              onTap: () {
-                Navigator.pop(ctx);
-                _pickPhotos(context);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.view_in_ar_outlined),
-              title: const Text('3D 스캔'),
-              subtitle: const Text('영상 → 서버에서 3D 모델 생성'),
-              onTap: () {
-                Navigator.pop(ctx);
-                _start3dScan(context);
-              },
-            ),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: GeckoDimensions.sm),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const _SheetLeading(icon: Icons.photo_library_outlined),
+                title: const Text('사진'),
+                subtitle: const Text('갤러리에서 선택'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickPhotos(context);
+                },
+              ),
+              ListTile(
+                leading: const _SheetLeading(icon: Icons.view_in_ar_outlined),
+                title: const Text('3D 스캔'),
+                subtitle: const Text('영상 → 서버에서 3D 모델 생성'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _start3dScan(context);
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -431,20 +494,23 @@ class _StageSection extends StatelessWidget {
     final source = await showModalBottomSheet<String>(
       context: context,
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.videocam_outlined),
-              title: const Text('영상 촬영'),
-              onTap: () => Navigator.pop(ctx, 'camera'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.video_library_outlined),
-              title: const Text('갤러리 영상'),
-              onTap: () => Navigator.pop(ctx, 'gallery'),
-            ),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: GeckoDimensions.sm),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const _SheetLeading(icon: Icons.videocam_outlined),
+                title: const Text('영상 촬영'),
+                onTap: () => Navigator.pop(ctx, 'camera'),
+              ),
+              ListTile(
+                leading: const _SheetLeading(icon: Icons.video_library_outlined),
+                title: const Text('갤러리 영상'),
+                onTap: () => Navigator.pop(ctx, 'gallery'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -513,20 +579,27 @@ class _StageSection extends StatelessWidget {
   }
 
   Future<RecordPhase?> _choosePhase(BuildContext context) {
-    return showDialog<RecordPhase>(
+    return showGeckoDialog<RecordPhase>(
       context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('시공 시점'),
-        children: [
-          for (final p in RecordPhase.values)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(ctx, p),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text(p.label),
+      builder: (ctx) => GeckoDialog(
+        title: '시공 시점',
+        icon: Icons.schedule_outlined,
+        iconColor: GeckoColors.roseGold,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final p in RecordPhase.values)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                shape: RoundedRectangleBorder(
+                  borderRadius:
+                      BorderRadius.circular(GeckoDimensions.radiusMd),
+                ),
+                title: Text(p.label),
+                onTap: () => Navigator.pop(ctx, p),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -634,6 +707,27 @@ class _RecordTile extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 바텀시트 ListTile 의 leading — 부드러운 원형 틴트 배경의 아이콘.
+class _SheetLeading extends StatelessWidget {
+  final IconData icon;
+  const _SheetLeading({required this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      width: 40,
+      height: 40,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: GeckoColors.roseGold.withValues(alpha: 0.12),
+        shape: BoxShape.circle,
+      ),
+      child: Icon(icon, size: 20, color: cs.primary),
     );
   }
 }

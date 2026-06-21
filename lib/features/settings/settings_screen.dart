@@ -5,7 +5,11 @@ import '../../core/constants/api_constants.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../core/theme/theme_provider.dart';
+import '../../core/widgets/fade_slide_in.dart';
 import '../../core/widgets/gecko_app_bar.dart';
+import '../../core/widgets/gecko_dialog.dart';
+import '../../core/widgets/glass_card.dart';
+import '../../core/widgets/soft_card.dart';
 import '../../services/api_service.dart';
 import '../../services/local_storage_service.dart';
 
@@ -56,26 +60,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _showServerUrlDialog() {
     final controller = TextEditingController(text: _serverUrl);
 
-    showDialog(
+    showGeckoDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('서버 주소 변경'),
+      builder: (ctx) => GeckoDialog(
+        title: '서버 주소 변경',
+        icon: Icons.dns_outlined,
+        iconColor: GeckoColors.roseGold,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               '서버팀에게 받은 IP 주소와 포트를 입력하세요.',
-              style: TextStyle(fontSize: 13, color: GeckoColors.textSecondary),
+              style: TextStyle(
+                fontSize: 13,
+                color:
+                    Theme.of(ctx).colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: GeckoDimensions.sm),
             TextField(
               controller: controller,
               autofocus: true,
               keyboardType: TextInputType.url,
               decoration: const InputDecoration(
                 hintText: 'https://xxx.trycloudflare.com',
-                border: OutlineInputBorder(),
                 prefixIcon: Icon(Icons.dns_outlined),
               ),
               onSubmitted: (_) => _saveUrl(ctx, controller),
@@ -126,10 +135,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _showThemeDialog() {
     final provider = context.read<ThemeProvider>();
-    showDialog(
+    showGeckoDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('테마'),
+      builder: (ctx) => GeckoDialog(
+        title: '테마',
+        icon: Icons.brightness_6_outlined,
+        iconColor: GeckoColors.roseGold,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -137,7 +148,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ListTile(
                 title: Text(_themeModeLabel(mode)),
                 trailing: provider.mode == mode
-                    ? const Icon(Icons.check, color: GeckoColors.secondary)
+                    ? Icon(Icons.check, color: Theme.of(ctx).colorScheme.primary)
                     : null,
                 onTap: () {
                   provider.setMode(mode);
@@ -160,70 +171,86 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: const GeckoAppBar(title: '설정'),
-      body: ListView(
-        padding: const EdgeInsets.all(GeckoDimensions.md),
-        children: [
-          _buildSection('서버', [
-            _buildSettingTile(
-              icon: Icons.dns_outlined,
-              title: '서버 주소',
-              subtitle: _serverUrl,
-              onTap: _showServerUrlDialog,
+      body: GeckoBackdrop(
+        child: ListView(
+          padding: const EdgeInsets.all(GeckoDimensions.pagePadding),
+          children: [
+            FadeSlideIn(
+              index: 0,
+              child: _buildSection('서버', [
+                _buildSettingTile(
+                  icon: Icons.dns_outlined,
+                  title: '서버 주소',
+                  subtitle: _serverUrl,
+                  onTap: _showServerUrlDialog,
+                ),
+              ]),
             ),
-          ]),
-          const SizedBox(height: GeckoDimensions.md),
-          _buildSection('화면', [
-            _buildSettingTile(
-              icon: Icons.brightness_6_outlined,
-              title: '테마',
-              subtitle: _themeModeLabel(
-                  context.watch<ThemeProvider>().mode),
-              onTap: _showThemeDialog,
+            const SizedBox(height: GeckoDimensions.md),
+            FadeSlideIn(
+              index: 1,
+              child: _buildSection('화면', [
+                _buildSettingTile(
+                  icon: Icons.brightness_6_outlined,
+                  title: '테마',
+                  subtitle: _themeModeLabel(context.watch<ThemeProvider>().mode),
+                  onTap: _showThemeDialog,
+                ),
+              ]),
             ),
-          ]),
-          const SizedBox(height: GeckoDimensions.md),
-          _buildSection('저장소', [
-            _buildSettingTile(
-              icon: Icons.folder_outlined,
-              title: '캐시 삭제',
-              subtitle: '다운로드된 3D 모델 삭제',
-              onTap: () {
-                // TODO: 캐시 삭제
-              },
+            const SizedBox(height: GeckoDimensions.md),
+            FadeSlideIn(
+              index: 2,
+              child: _buildSection('저장소', [
+                _buildSettingTile(
+                  icon: Icons.folder_outlined,
+                  title: '캐시 삭제',
+                  subtitle: '다운로드된 3D 모델 삭제',
+                  onTap: () {
+                    // TODO: 캐시 삭제
+                  },
+                ),
+              ]),
             ),
-          ]),
-          const SizedBox(height: GeckoDimensions.md),
-          _buildSection('정보', [
-            _buildSettingTile(
-              icon: Icons.info_outline,
-              title: '앱 버전',
-              subtitle: '1.0.0',
+            const SizedBox(height: GeckoDimensions.md),
+            FadeSlideIn(
+              index: 3,
+              child: _buildSection('정보', [
+                _buildSettingTile(
+                  icon: Icons.info_outline,
+                  title: '앱 버전',
+                  subtitle: '1.0.0',
+                ),
+              ]),
             ),
-          ]),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildSection(String title, List<Widget> children) {
+    final cs = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: const EdgeInsets.only(
-            left: GeckoDimensions.xs,
+            left: GeckoDimensions.md,
             bottom: GeckoDimensions.sm,
           ),
           child: Text(
             title,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: GeckoColors.primary,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.5,
+              color: cs.onSurface.withValues(alpha: 0.5),
             ),
           ),
         ),
-        Card(
+        SoftCard(
+          padding: EdgeInsets.zero,
           child: Column(children: children),
         ),
       ],
@@ -236,12 +263,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required String subtitle,
     VoidCallback? onTap,
   }) {
+    final cs = Theme.of(context).colorScheme;
     return ListTile(
-      leading: Icon(icon, color: GeckoColors.textSecondary),
+      leading: Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: cs.primary.withValues(alpha: 0.12),
+        ),
+        child: Icon(icon, size: 20, color: cs.primary),
+      ),
       title: Text(title, style: const TextStyle(fontSize: 15)),
       subtitle: Text(subtitle, style: const TextStyle(fontSize: 13)),
       trailing: onTap != null
-          ? const Icon(Icons.chevron_right, color: GeckoColors.textSecondary)
+          ? Icon(Icons.chevron_right,
+              color: cs.onSurface.withValues(alpha: 0.4))
           : null,
       onTap: onTap,
     );

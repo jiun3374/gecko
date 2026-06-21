@@ -9,6 +9,10 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
+import '../../core/widgets/fade_slide_in.dart';
+import '../../core/widgets/gecko_dialog.dart';
+import '../../core/widgets/glass_card.dart';
+import '../../core/widgets/soft_card.dart';
 import '../../models/capture_mode.dart';
 import '../../models/project.dart';
 import '../../models/project_status.dart';
@@ -48,26 +52,31 @@ class ProjectsHomeScreen extends StatelessWidget {
           const SizedBox(width: 4),
         ],
       ),
-      body: provider.isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : projects.isEmpty
-              ? const _EmptyState()
-              : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(
-                    GeckoDimensions.md,
-                    GeckoDimensions.md,
-                    GeckoDimensions.md,
-                    GeckoDimensions.xxl + GeckoDimensions.lg,
+      body: GeckoBackdrop(
+        child: provider.isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : projects.isEmpty
+                ? const _EmptyState()
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(
+                      GeckoDimensions.md,
+                      GeckoDimensions.sm,
+                      GeckoDimensions.md,
+                      GeckoDimensions.xxl + GeckoDimensions.xl,
+                    ),
+                    itemCount: projects.length,
+                    separatorBuilder: (_, __) =>
+                        const SizedBox(height: GeckoDimensions.md),
+                    itemBuilder: (context, i) => FadeSlideIn(
+                      index: i,
+                      child: _ProjectCard(
+                        project: projects[i],
+                        onTap: () => context.push('/project/${projects[i].id}'),
+                        onDelete: () => _confirmDelete(context, projects[i]),
+                      ),
+                    ),
                   ),
-                  itemCount: projects.length,
-                  separatorBuilder: (_, __) =>
-                      const SizedBox(height: GeckoDimensions.sm),
-                  itemBuilder: (context, i) => _ProjectCard(
-                    project: projects[i],
-                    onTap: () => context.push('/project/${projects[i].id}'),
-                    onDelete: () => _confirmDelete(context, projects[i]),
-                  ),
-                ),
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showNewProjectDialog(context),
         icon: const Icon(Icons.add),
@@ -83,10 +92,12 @@ class ProjectsHomeScreen extends StatelessWidget {
     final nameController = TextEditingController();
     final clientController = TextEditingController();
 
-    showDialog(
+    showGeckoDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('새 현장'),
+      builder: (ctx) => GeckoDialog(
+        title: '새 현장',
+        icon: Icons.add_home_work_outlined,
+        iconColor: GeckoColors.roseGold,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -132,28 +143,17 @@ class ProjectsHomeScreen extends StatelessWidget {
     );
   }
 
-  void _confirmDelete(BuildContext context, Project project) {
-    showDialog(
+  Future<void> _confirmDelete(BuildContext context, Project project) async {
+    final ok = await showGeckoConfirm(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('현장 삭제'),
-        content: Text('"${project.name}" 현장과 모든 공정·기록을 삭제하시겠습니까?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('취소'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: GeckoColors.error),
-            onPressed: () {
-              context.read<ProjectProvider>().deleteProject(project.id);
-              Navigator.pop(ctx);
-            },
-            child: const Text('삭제'),
-          ),
-        ],
-      ),
+      title: '현장 삭제',
+      message: '"${project.name}" 현장과 모든 공정·기록을 삭제하시겠습니까?',
+      confirmText: '삭제',
+      destructive: true,
     );
+    if (ok && context.mounted) {
+      context.read<ProjectProvider>().deleteProject(project.id);
+    }
   }
 
   /// [디버그 전용] assets/sample 의 PLY+cameras.json 을 ScanSession으로 등록 후
@@ -212,19 +212,36 @@ class _EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.home_work_outlined,
-                size: 64, color: cs.primary.withValues(alpha: 0.5)),
-            const SizedBox(height: GeckoDimensions.md),
+            Container(
+              width: 116,
+              height: 116,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    GeckoColors.roseGold.withValues(alpha: 0.16),
+                    GeckoColors.roseGold.withValues(alpha: 0.0),
+                  ],
+                ),
+              ),
+              child: Icon(Icons.home_work_outlined,
+                  size: 52, color: GeckoColors.roseGold.withValues(alpha: 0.8)),
+            ),
+            const SizedBox(height: GeckoDimensions.lg),
             Text(
               '아직 등록된 현장이 없습니다',
-              style: Theme.of(context).textTheme.titleMedium,
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
-            const SizedBox(height: GeckoDimensions.xs),
+            const SizedBox(height: GeckoDimensions.sm),
             Text(
-              '새 현장을 만들어 시공 전·중·후 기록을 시작하세요.',
+              '아래 + 버튼으로 첫 현장을 만들어\n시공 전·중·후 기록을 시작하세요.',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: cs.onSurface.withValues(alpha: 0.6),
+                    color: cs.onSurface.withValues(alpha: 0.55),
+                    height: 1.5,
                   ),
             ),
           ],
@@ -259,88 +276,96 @@ class _ProjectCard extends StatelessWidget {
         project.address!,
     ].join(' · ');
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(GeckoDimensions.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return SoftCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(GeckoDimensions.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  _Thumbnail(path: project.thumbnailPath, color: cs.primary),
-                  const SizedBox(width: GeckoDimensions.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          project.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        if (subtitle.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(
-                                  color:
-                                      cs.onSurface.withValues(alpha: 0.6),
-                                ),
-                          ),
-                        ],
-                      ],
+              _Thumbnail(path: project.thumbnailPath, color: cs.primary),
+              const SizedBox(width: GeckoDimensions.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      project.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
-                  ),
-                  _StatusChip(status: project.status),
-                  PopupMenuButton<String>(
-                    icon: const Icon(Icons.more_vert),
-                    onSelected: (v) {
-                      if (v == 'delete') onDelete();
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'delete', child: Text('삭제')),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: GeckoDimensions.sm),
-              Row(
-                children: [
-                  Expanded(
-                    child: ClipRRect(
-                      borderRadius:
-                          BorderRadius.circular(GeckoDimensions.radiusFull),
-                      child: LinearProgressIndicator(
-                        value: project.progress,
-                        minHeight: 6,
-                        backgroundColor: cs.surfaceContainerHighest,
+                    if (subtitle.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: cs.onSurface.withValues(alpha: 0.6),
+                            ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: GeckoDimensions.sm),
-                  Text(
-                    '공정 ${project.stages.length} · 기록 ${project.recordCount}',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: cs.onSurface.withValues(alpha: 0.6),
-                        ),
-                  ),
+                    ],
+                  ],
+                ),
+              ),
+              _StatusChip(status: project.status),
+              PopupMenuButton<String>(
+                icon: Icon(Icons.more_vert,
+                    color: cs.onSurface.withValues(alpha: 0.5)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
+                ),
+                onSelected: (v) {
+                  if (v == 'delete') onDelete();
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'delete', child: Text('삭제')),
                 ],
               ),
             ],
           ),
-        ),
+          const SizedBox(height: GeckoDimensions.md),
+          Row(
+            children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius:
+                      BorderRadius.circular(GeckoDimensions.radiusFull),
+                  child: LinearProgressIndicator(
+                    value: project.progress,
+                    minHeight: 7,
+                    backgroundColor: cs.surfaceContainerHighest,
+                    valueColor: AlwaysStoppedAnimation(
+                      project.status == ProjectStatus.completed
+                          ? GeckoColors.success
+                          : cs.primary,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: GeckoDimensions.sm),
+              Text(
+                '${(project.progress * 100).round()}%',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurface.withValues(alpha: 0.7),
+                    ),
+              ),
+            ],
+          ),
+          const SizedBox(height: GeckoDimensions.xs),
+          Text(
+            '공정 ${project.stages.length} · 기록 ${project.recordCount}',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: cs.onSurface.withValues(alpha: 0.55),
+                ),
+          ),
+        ],
       ),
     );
   }
@@ -366,7 +391,14 @@ class _Thumbnail extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        gradient: LinearGradient(
+          colors: [
+            color.withValues(alpha: 0.18),
+            color.withValues(alpha: 0.08),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
         borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
       ),
       child: Icon(Icons.home_work_outlined, color: color),

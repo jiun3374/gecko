@@ -116,14 +116,22 @@ class _UploadScreenState extends State<UploadScreen> {
 
           // Bottom section
           Container(
-            padding: const EdgeInsets.all(GeckoDimensions.md),
+            padding: const EdgeInsets.fromLTRB(
+              GeckoDimensions.md,
+              GeckoDimensions.lg,
+              GeckoDimensions.md,
+              GeckoDimensions.md,
+            ),
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.surface,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(GeckoDimensions.radiusXl),
+              ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
-                  blurRadius: 10,
-                  offset: const Offset(0, -2),
+                  color: GeckoColors.shadowTint.withValues(alpha: 0.10),
+                  blurRadius: 24,
+                  offset: const Offset(0, -6),
                 ),
               ],
             ),
@@ -170,13 +178,14 @@ class _UploadScreenState extends State<UploadScreen> {
                 if (provider.isUploading) ...[
                   const SizedBox(height: 12),
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius:
+                        BorderRadius.circular(GeckoDimensions.radiusFull),
                     child: LinearProgressIndicator(
                       value: provider.uploadProgress,
                       backgroundColor:
                           GeckoColors.primary.withValues(alpha: 0.15),
                       color: GeckoColors.primary,
-                      minHeight: 6,
+                      minHeight: 7,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -225,14 +234,28 @@ class _UploadScreenState extends State<UploadScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 80,
-            height: 80,
+            width: 116,
+            height: 116,
+            alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: GeckoColors.primary.withValues(alpha: 0.1),
               shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [
+                  GeckoColors.primary.withValues(alpha: 0.16),
+                  GeckoColors.primary.withValues(alpha: 0.0),
+                ],
+              ),
             ),
-            child: const Icon(Icons.videocam,
-                size: 40, color: GeckoColors.primary),
+            child: Container(
+              width: 80,
+              height: 80,
+              decoration: BoxDecoration(
+                color: GeckoColors.primary.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.videocam,
+                  size: 38, color: GeckoColors.primary),
+            ),
           ),
           const SizedBox(height: 16),
           Text(
@@ -250,17 +273,34 @@ class _UploadScreenState extends State<UploadScreen> {
   }
 
   Widget _buildEmptyState() {
-    return const Center(
+    return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.photo_library_outlined,
-              size: 64, color: GeckoColors.textSecondary),
-          SizedBox(height: 16),
+          Container(
+            width: 116,
+            height: 116,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [
+                  GeckoColors.roseGold.withValues(alpha: 0.14),
+                  GeckoColors.roseGold.withValues(alpha: 0.0),
+                ],
+              ),
+            ),
+            child: Icon(Icons.photo_library_outlined,
+                size: 52, color: GeckoColors.roseGold.withValues(alpha: 0.8)),
+          ),
+          const SizedBox(height: GeckoDimensions.md),
           Text(
             '아직 촬영한 사진이 없습니다',
-            style:
-                TextStyle(fontSize: 16, color: GeckoColors.textSecondary),
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: GeckoColors.textPrimary.withValues(alpha: 0.7),
+            ),
           ),
         ],
       ),
