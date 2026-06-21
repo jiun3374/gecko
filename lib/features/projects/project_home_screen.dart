@@ -9,7 +9,9 @@ import '../../core/utils/relative_time.dart';
 import '../../core/widgets/fade_slide_in.dart';
 import '../../core/widgets/glass_card.dart';
 import '../../core/widgets/soft_card.dart';
+import '../../models/user_role.dart';
 import '../auth/auth_provider.dart';
+import 'invite_dialogs.dart';
 import 'project_provider.dart';
 import 'widgets/new_project_dialog.dart';
 import 'widgets/project_card.dart';
@@ -31,6 +33,11 @@ class ProjectHomeScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('홈'),
         actions: [
+          if (role == UserRole.client)
+            IconButton(
+                icon: const Icon(Icons.group_add_outlined),
+                tooltip: '초대코드로 참여',
+                onPressed: () => showJoinByCodeDialog(context)),
           IconButton(
               icon: const Icon(Icons.settings_outlined),
               onPressed: () => context.push('/settings')),

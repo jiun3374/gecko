@@ -9,6 +9,7 @@ import '../../core/widgets/soft_card.dart';
 import '../../core/widgets/status_badge.dart';
 import '../../models/project.dart';
 import '../auth/auth_provider.dart';
+import 'invite_dialogs.dart';
 import 'project_provider.dart';
 
 /// ⑥ 프로젝트 상세(개요) — 기본정보/진행·일정/산출물/관련 파일/참여자 + 액션.
@@ -30,7 +31,18 @@ class ProjectDetailScreen extends StatelessWidget {
         context.watch<AuthProvider>().currentUser?.role.canEditProject ?? false;
 
     return Scaffold(
-      appBar: AppBar(title: Text(project.name)),
+      appBar: AppBar(
+        title: Text(project.name),
+        actions: [
+          if (canEdit)
+            IconButton(
+              icon: const Icon(Icons.person_add_alt_1_outlined),
+              tooltip: '고객 초대',
+              onPressed: () => showInviteCodeDialog(context, projectId),
+            ),
+          const SizedBox(width: 4),
+        ],
+      ),
       body: GeckoBackdrop(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(GeckoDimensions.md,
