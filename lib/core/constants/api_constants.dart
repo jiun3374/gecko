@@ -17,5 +17,5 @@ abstract class ApiConstants {
   // Timeout (milliseconds)
   static const int connectTimeout = 10000;
   static const int receiveTimeout = 30000;
-  static const int uploadTimeout = 300000; // 5분 (영상 업로드)
+  static const int uploadTimeout = 600000; // 10분 (긴 영상 업로드 + 서버 응답 대기)
 }

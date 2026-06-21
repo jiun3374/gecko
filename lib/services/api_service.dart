@@ -83,7 +83,11 @@ class ApiService {
         ApiConstants.jobs,
         data: formData,
         options: Options(
+          // 전송(sendTimeout)뿐 아니라, 전송 후 서버 응답 대기(receiveTimeout)도
+          // 길게 줘야 함. 전역 receiveTimeout(30s)을 쓰면 긴 영상에서 서버가
+          // job_id를 돌려주기 전에 타임아웃 → "서버 응답 null"이 떴음.
           sendTimeout: Duration(milliseconds: ApiConstants.uploadTimeout),
+          receiveTimeout: Duration(milliseconds: ApiConstants.uploadTimeout),
         ),
         onSendProgress: (sent, total) {
           if (total > 0 && onProgress != null) {
@@ -99,6 +103,14 @@ class ApiService {
       }
       throw Exception('서버 응답에 job_id가 없습니다: $data');
     } on DioException catch (e) {
+      // 타임아웃(응답 null)인 경우: 원인을 사람이 알 수 있게.
+      if (e.type == DioExceptionType.sendTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.connectionTimeout) {
+        throw Exception(
+            '업로드/서버 응답 시간 초과입니다. 영상이 너무 길거나 네트워크가 느릴 수 있어요. '
+            '더 짧은 영상으로, Wi-Fi에서 다시 시도해주세요.');
+      }
       // 서버 거부 시 정확한 spec 진단을 위해 응답 본문을 메시지에 포함
       final status = e.response?.statusCode;
       final body = e.response?.data;
