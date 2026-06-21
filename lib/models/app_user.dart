@@ -41,4 +41,20 @@ class AppUser {
         company: json['company'] as String?,
         role: userRoleFromName(json['role'] as String?),
       );
+
+  // ── Firestore (users/{uid}) ──
+  Map<String, dynamic> toMap() => {
+        'name': name,
+        'email': email,
+        'company': company,
+        'role': role.name,
+      };
+
+  factory AppUser.fromMap(String uid, Map<String, dynamic> m) => AppUser(
+        id: uid,
+        name: m['name'] as String? ?? '',
+        email: m['email'] as String? ?? '',
+        company: m['company'] as String?,
+        role: userRoleFromName(m['role'] as String?),
+      );
 }

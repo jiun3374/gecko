@@ -38,8 +38,8 @@ void main() async {
   }
   final themeMode = ThemeProvider.parse(await storage.loadThemeMode());
 
-  // 저장된 세션이 있으면 사용자 복원 (로그아웃 상태면 null 유지)
-  final auth = AuthProvider(storage: storage);
+  // Firebase 세션이 있으면 사용자 프로필 복원
+  final auth = AuthProvider();
   await auth.loadFromStorage();
 
   runApp(

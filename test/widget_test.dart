@@ -1,3 +1,5 @@
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,7 +15,9 @@ void main() {
     await tester.pumpWidget(
       MultiProvider(
         providers: [
-          ChangeNotifierProvider(create: (_) => AuthProvider(storage: storage)),
+          ChangeNotifierProvider(
+              create: (_) => AuthProvider(
+                  auth: MockFirebaseAuth(), db: FakeFirebaseFirestore())),
           ChangeNotifierProvider(create: (_) => ThemeProvider(storage: storage)),
         ],
         child: GeckoApp(),

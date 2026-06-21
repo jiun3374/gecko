@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuthException;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -21,6 +22,7 @@ class _SignupScreenState extends State<SignupScreen> {
   final _name = TextEditingController();
   final _company = TextEditingController();
   UserRole _role = UserRole.contractor;
+  String? _error;
 
   @override
   void dispose() {
@@ -33,16 +35,31 @@ class _SignupScreenState extends State<SignupScreen> {
 
   Future<void> _submit() async {
     if (_name.text.trim().isEmpty || _email.text.trim().isEmpty) return;
-    await context.read<AuthProvider>().signUp(
-          name: _name.text.trim(),
-          email: _email.text.trim(),
-          company:
-              _role == UserRole.contractor && _company.text.trim().isNotEmpty
-                  ? _company.text.trim()
-                  : null,
-          role: _role,
-        );
-    if (mounted) context.go('/shell');
+    if (_pw.text.length < 6) {
+      setState(() => _error = '비밀번호는 6자 이상이어야 합니다.');
+      return;
+    }
+    try {
+      await context.read<AuthProvider>().signUp(
+            name: _name.text.trim(),
+            email: _email.text.trim(),
+            password: _pw.text,
+            company:
+                _role == UserRole.contractor && _company.text.trim().isNotEmpty
+                    ? _company.text.trim()
+                    : null,
+            role: _role,
+          );
+      if (mounted) context.go('/shell');
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      setState(() => _error = switch (e.code) {
+            'email-already-in-use' => '이미 가입된 이메일입니다.',
+            'invalid-email' => '이메일 형식이 올바르지 않습니다.',
+            'weak-password' => '비밀번호가 너무 약합니다.',
+            _ => '회원가입에 실패했습니다 (${e.code}).',
+          });
+    }
   }
 
   @override
@@ -85,6 +102,11 @@ class _SignupScreenState extends State<SignupScreen> {
               selected: {_role},
               onSelectionChanged: (s) => setState(() => _role = s.first),
             ),
+            if (_error != null) ...[
+              const SizedBox(height: GeckoDimensions.sm),
+              Text(_error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ],
             const SizedBox(height: GeckoDimensions.lg),
             GeckoPrimaryButton(text: '회원가입', onPressed: _submit),
           ],

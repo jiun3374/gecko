@@ -1,68 +1,90 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../models/app_user.dart';
 import '../../models/user_role.dart';
-import '../../services/local_storage_service.dart';
 
-/// 로컬/목업 인증. 비밀번호는 검증하지 않는다(2차에 실인증으로 교체).
+/// Firebase 인증 + Firestore 프로필(users/{uid}).
+/// 테스트는 MockFirebaseAuth / FakeFirebaseFirestore 주입.
 class AuthProvider extends ChangeNotifier {
-  final LocalStorageService _storage;
+  final FirebaseAuth _auth;
+  final FirebaseFirestore _db;
   AppUser? _user;
 
-  AuthProvider({LocalStorageService? storage})
-      : _storage = storage ?? LocalStorageService();
+  AuthProvider({FirebaseAuth? auth, FirebaseFirestore? db})
+      : _auth = auth ?? FirebaseAuth.instance,
+        _db = db ?? FirebaseFirestore.instance;
 
   AppUser? get currentUser => _user;
   bool get isAuthenticated => _user != null;
+  String? get uid => _user?.id;
 
-  /// 세션 플래그가 켜져 있을 때만 저장된 사용자를 복원(로그아웃 유지).
+  /// 앱 부팅 시 기존 세션 복원.
   Future<void> loadFromStorage() async {
-    _user = await _storage.isLoggedIn()
-        ? await _storage.loadCurrentUser()
-        : null;
+    final u = _auth.currentUser;
+    if (u != null) await _loadProfile(u.uid, u.email ?? '');
     notifyListeners();
+  }
+
+  Future<void> _loadProfile(String uid, String email) async {
+    final doc = await _db.collection('users').doc(uid).get();
+    _user = doc.exists
+        ? AppUser.fromMap(uid, doc.data()!)
+        : AppUser(
+            id: uid,
+            name: email.split('@').first,
+            email: email,
+            role: UserRole.contractor);
   }
 
   Future<void> signUp({
     required String name,
     required String email,
+    required String password,
     String? company,
     required UserRole role,
   }) async {
+    final cred = await _auth.createUserWithEmailAndPassword(
+        email: email, password: password);
+    final uid = cred.user!.uid;
     _user = AppUser(
-      id: const Uuid().v4(),
-      name: name,
-      email: email,
-      company: company,
-      role: role,
-    );
-    await _storage.saveCurrentUser(_user!);
-    await _storage.setLoggedIn(true);
+        id: uid, name: name, email: email, company: company, role: role);
+    await _db.collection('users').doc(uid).set(_user!.toMap());
     notifyListeners();
   }
 
-  /// 저장된 사용자(계정)가 있으면 세션을 켠다(비번 무시). 없으면 false.
-  Future<bool> logIn(String email, String password) async {
-    final stored = await _storage.loadCurrentUser();
-    if (stored == null) return false;
-    _user = stored;
-    await _storage.setLoggedIn(true);
-    notifyListeners();
-    return true;
+  /// 성공 시 null, 실패 시 사용자에게 보여줄 에러 메시지.
+  Future<String?> logIn(String email, String password) async {
+    try {
+      final cred = await _auth.signInWithEmailAndPassword(
+          email: email, password: password);
+      await _loadProfile(cred.user!.uid, email);
+      notifyListeners();
+      return null;
+    } on FirebaseAuthException catch (e) {
+      return switch (e.code) {
+        'user-not-found' ||
+        'invalid-credential' =>
+          '계정 또는 비밀번호가 올바르지 않습니다.',
+        'wrong-password' => '비밀번호가 올바르지 않습니다.',
+        'invalid-email' => '이메일 형식이 올바르지 않습니다.',
+        _ => '로그인에 실패했습니다 (${e.code}).',
+      };
+    }
   }
 
+  /// 역할 전환(개발/테스트용). 같은 계정의 프로필 역할만 변경.
   Future<void> switchRole(UserRole role) async {
     if (_user == null) return;
     _user = _user!.copyWith(role: role);
-    await _storage.saveCurrentUser(_user!);
+    await _db.collection('users').doc(_user!.id).update({'role': role.name});
     notifyListeners();
   }
 
-  /// 세션만 종료(계정은 저장소에 남겨 다시 로그인 가능).
   Future<void> signOut() async {
+    await _auth.signOut();
     _user = null;
-    await _storage.setLoggedIn(false);
     notifyListeners();
   }
 }

@@ -1,3 +1,5 @@
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -7,14 +9,18 @@ import 'package:gecko/features/chat/chat_provider.dart';
 import 'package:gecko/features/projects/project_provider.dart';
 import 'package:gecko/features/shell/main_shell.dart';
 import 'package:gecko/models/user_role.dart';
-import 'package:gecko/services/local_storage_service.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets('contractor sees 관리 tab, client sees 알림·보고서', (tester) async {
-    final auth = AuthProvider(storage: LocalStorageService());
-    await auth.signUp(name: 'x', email: 'a@b.com', role: UserRole.contractor);
+    final auth =
+        AuthProvider(auth: MockFirebaseAuth(), db: FakeFirebaseFirestore());
+    await auth.signUp(
+        name: 'x',
+        email: 'a@b.com',
+        password: 'pw123456',
+        role: UserRole.contractor);
 
     Widget app() => MultiProvider(
           providers: [

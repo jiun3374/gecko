@@ -27,13 +27,13 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submit() async {
-    final ok =
+    final err =
         await context.read<AuthProvider>().logIn(_email.text.trim(), _pw.text);
     if (!mounted) return;
-    if (ok) {
+    if (err == null) {
       context.go('/shell');
     } else {
-      setState(() => _error = '가입된 계정이 없습니다. 회원가입을 먼저 진행하세요.');
+      setState(() => _error = err);
     }
   }
 
