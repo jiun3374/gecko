@@ -1,7 +1,9 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'app.dart';
+import 'firebase_options.dart';
 import 'core/theme/theme_provider.dart';
 import 'features/annotations/annotation_provider.dart';
 import 'features/auth/auth_provider.dart';
@@ -26,6 +28,9 @@ String? _migrateUrl(String? url) {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
   final storage = LocalStorageService();
   final savedUrl = _migrateUrl(await storage.loadServerUrl());
   if (savedUrl != null) {
