@@ -9,6 +9,7 @@ import 'package:gecko/features/chat/chat_provider.dart';
 import 'package:gecko/features/projects/project_provider.dart';
 import 'package:gecko/features/shell/main_shell.dart';
 import 'package:gecko/models/user_role.dart';
+import 'package:gecko/repositories/project_repository.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -26,7 +27,9 @@ void main() {
           providers: [
             ChangeNotifierProvider.value(value: auth),
             ChangeNotifierProvider(
-                create: (_) => ProjectProvider()..loadProjects()),
+                create: (_) => ProjectProvider(
+                    repo: ProjectRepository(db: FakeFirebaseFirestore()))
+                  ..bindUser('uidA')),
             ChangeNotifierProvider(create: (_) => ChatProvider()..loadAll()),
           ],
           child: const MaterialApp(home: MainShell()),

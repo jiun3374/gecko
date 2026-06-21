@@ -4,12 +4,18 @@ import 'package:gecko/features/projects/project_provider.dart';
 import 'package:gecko/models/budget_category.dart';
 import 'package:gecko/models/schedule_item.dart';
 import 'package:gecko/models/schedule_status.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:gecko/repositories/project_repository.dart';
+
+ProjectProvider _provider() =>
+    ProjectProvider(repo: ProjectRepository(db: FakeFirebaseFirestore()))
+      ..bindUser('u');
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test('budget add/replace/remove', () async {
-    final p = ProjectProvider();
+    final p = _provider();
     final id = await p.createProject('A');
     await p.setBudgetCategory(id, BudgetCategory(name: '전기', spent: 1, total: 2));
     expect(p.getProject(id)!.budgetCategories.length, 1);
@@ -21,7 +27,7 @@ void main() {
   });
 
   test('schedule upsert by id', () async {
-    final p = ProjectProvider();
+    final p = _provider();
     final id = await p.createProject('A');
     await p.setScheduleItem(id, ScheduleItem(id: 's1', name: '기초'));
     await p.setScheduleItem(
@@ -32,7 +38,7 @@ void main() {
   });
 
   test('seedSampleManagement fills when empty', () async {
-    final p = ProjectProvider();
+    final p = _provider();
     final id = await p.createProject('A');
     await p.seedSampleManagement(id);
     expect(p.getProject(id)!.budgetCategories, isNotEmpty);

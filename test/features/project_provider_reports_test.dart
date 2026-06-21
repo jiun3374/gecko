@@ -4,12 +4,18 @@ import 'package:gecko/features/projects/project_provider.dart';
 import 'package:gecko/models/alert_target.dart';
 import 'package:gecko/models/project_alert.dart';
 import 'package:gecko/models/report.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:gecko/repositories/project_repository.dart';
+
+ProjectProvider _provider() =>
+    ProjectProvider(repo: ProjectRepository(db: FakeFirebaseFirestore()))
+      ..bindUser('u');
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test('report add/find/remove + alert + history', () async {
-    final p = ProjectProvider();
+    final p = _provider();
     final id = await p.createProject('A');
     await p.addReport(
         id,

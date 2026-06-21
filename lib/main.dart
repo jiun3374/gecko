@@ -48,8 +48,11 @@ void main() async {
         Provider(create: (_) => ApiService(baseUrl: savedUrl)),
         ChangeNotifierProvider.value(value: auth),
         ChangeNotifierProvider(create: (_) => HomeProvider()..loadSessions()),
-        ChangeNotifierProvider(
-            create: (_) => ProjectProvider()..loadProjects()),
+        ChangeNotifierProxyProvider<AuthProvider, ProjectProvider>(
+          create: (_) => ProjectProvider(),
+          update: (_, auth, project) =>
+              (project ?? ProjectProvider())..bindUser(auth.uid),
+        ),
         ChangeNotifierProvider(
             create: (_) => AnnotationProvider()..loadAll()),
         ChangeNotifierProvider(create: (_) => ChatProvider()..loadAll()),

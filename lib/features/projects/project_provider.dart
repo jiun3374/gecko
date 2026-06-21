@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show ChangeNotifier, debugPrint;
 import 'package:uuid/uuid.dart';
 
+import '../../repositories/project_repository.dart';
 import '../../models/alert_target.dart';
 import '../../models/budget_category.dart';
 import '../../models/participant.dart';
@@ -23,26 +26,52 @@ import '../../services/local_storage_service.dart';
 /// 기록으로 끌어온다.
 class ProjectProvider extends ChangeNotifier {
   final LocalStorageService _storage = LocalStorageService();
+  final ProjectRepository _repo;
   final Uuid _uuid = const Uuid();
 
+  String? _uid;
+  StreamSubscription<List<Project>>? _sub;
   List<Project> _projects = [];
   bool _isLoading = false;
+
+  ProjectProvider({ProjectRepository? repo})
+      : _repo = repo ?? ProjectRepository();
 
   List<Project> get projects => _projects;
   bool get isLoading => _isLoading;
 
-  Future<void> loadProjects() async {
+  /// 현재 로그인 사용자에 바인딩 → 내가 멤버인 프로젝트를 실시간 구독.
+  /// (AuthProvider 변화에 따라 main.dart에서 호출)
+  void bindUser(String? uid) {
+    if (uid == _uid) return;
+    _uid = uid;
+    _sub?.cancel();
+    if (uid == null) {
+      _projects = [];
+      _isLoading = false;
+      notifyListeners();
+      return;
+    }
     _isLoading = true;
     notifyListeners();
-    try {
-      _projects = await _storage.loadProjects();
-      _projects.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    } catch (e) {
-      debugPrint('현장 로드 실패: $e');
-      _projects = [];
-    }
-    _isLoading = false;
-    notifyListeners();
+    _sub = _repo.streamForMember(uid).listen((list) {
+      _projects = list;
+      _isLoading = false;
+      notifyListeners();
+    }, onError: (e) {
+      debugPrint('프로젝트 스트림 오류: $e');
+      _isLoading = false;
+      notifyListeners();
+    });
+  }
+
+  /// (호환) 기존 호출부 보존 — 실제 로드는 bindUser가 담당.
+  Future<void> loadProjects() async {}
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
   }
 
   Project? getProject(String projectId) {
@@ -50,9 +79,11 @@ class ProjectProvider extends ChangeNotifier {
     return idx == -1 ? null : _projects[idx];
   }
 
-  Future<void> _persist() async {
-    await _storage.saveProjects(_projects);
-    notifyListeners();
+  /// 변경된 프로젝트 문서 1개를 Firestore에 저장.
+  Future<void> _persist(String projectId) async {
+    if (_uid == null) return;
+    final p = getProject(projectId);
+    if (p != null) await _repo.upsert(p, selfUid: _uid!);
   }
 
   // ── 현장(Project) ──
@@ -73,8 +104,10 @@ class ProjectProvider extends ChangeNotifier {
       companyName: companyName,
       createdAt: DateTime.now(),
     );
-    _projects.insert(0, project);
-    await _persist();
+    // 낙관적 추가(스트림이 곧 재동기화) + Firestore 문서 생성(members:[나]).
+    _projects = [project, ..._projects];
+    notifyListeners();
+    if (_uid != null) await _repo.upsert(project, selfUid: _uid!);
     return project.id;
   }
 
@@ -83,7 +116,7 @@ class ProjectProvider extends ChangeNotifier {
     final project = getProject(projectId);
     if (project == null) return;
     project.status = status;
-    await _persist();
+    await _persist(projectId);
   }
 
   /// 대표 썸네일이 비어 있을 때만 설정 (첫 사진 기록 등).
@@ -95,12 +128,13 @@ class ProjectProvider extends ChangeNotifier {
       return;
     }
     project.thumbnailPath = path;
-    await _persist();
+    await _persist(projectId);
   }
 
   Future<void> deleteProject(String projectId) async {
     _projects.removeWhere((p) => p.id == projectId);
-    await _persist();
+    notifyListeners();
+    await _repo.delete(projectId);
     await _storage.deleteProjectFiles(projectId);
   }
 
@@ -116,7 +150,7 @@ class ProjectProvider extends ChangeNotifier {
       createdAt: DateTime.now(),
     );
     project.stages.add(stage);
-    await _persist();
+    await _persist(projectId);
     return stage.id;
   }
 
@@ -125,7 +159,7 @@ class ProjectProvider extends ChangeNotifier {
     final stage = _findStage(projectId, stageId);
     if (stage == null) return;
     stage.name = name;
-    await _persist();
+    await _persist(projectId);
   }
 
   Future<void> setStageCompleted(
@@ -133,14 +167,14 @@ class ProjectProvider extends ChangeNotifier {
     final stage = _findStage(projectId, stageId);
     if (stage == null) return;
     stage.completedAt = completed ? DateTime.now() : null;
-    await _persist();
+    await _persist(projectId);
   }
 
   Future<void> deleteStage(String projectId, String stageId) async {
     final project = getProject(projectId);
     if (project == null) return;
     project.stages.removeWhere((s) => s.id == stageId);
-    await _persist();
+    await _persist(projectId);
   }
 
   // ── 기록(SiteRecord) ──
@@ -150,7 +184,7 @@ class ProjectProvider extends ChangeNotifier {
     final stage = _findStage(projectId, stageId);
     if (stage == null) return;
     stage.records.add(record);
-    await _persist();
+    await _persist(projectId);
   }
 
   /// 기존 파이프라인의 완료/진행 스캔을 3D 기록으로 끌어와 추가.
@@ -165,7 +199,7 @@ class ProjectProvider extends ChangeNotifier {
     var record = SiteRecord.fromScanSession(session);
     record = phaseSetter?.call(record) ?? record;
     stage.records.add(record);
-    await _persist();
+    await _persist(projectId);
   }
 
   /// 현장 태그가 달린 스캔 1건을 그 공정의 3D 기록으로 등록.
@@ -188,7 +222,7 @@ class ProjectProvider extends ChangeNotifier {
     stage.records.add(
       SiteRecord.fromScanSession(session, phase: phase),
     );
-    await _persist();
+    await _persist(session.projectId!);
     return true;
   }
 
@@ -200,7 +234,7 @@ class ProjectProvider extends ChangeNotifier {
       final idx = stage.records.indexWhere((r) => r.id == updated.id);
       if (idx != -1) {
         stage.records[idx] = updated;
-        await _persist();
+        await _persist(projectId);
         return;
       }
     }
@@ -213,7 +247,7 @@ class ProjectProvider extends ChangeNotifier {
       final before = stage.records.length;
       stage.records.removeWhere((r) => r.id == recordId);
       if (stage.records.length != before) {
-        await _persist();
+        await _persist(projectId);
         return;
       }
     }
@@ -263,7 +297,7 @@ class ProjectProvider extends ChangeNotifier {
     if (dueDate != null) p.dueDate = dueDate;
     if (participants != null) p.participants = participants;
     if (deliverables != null) p.deliverables = deliverables;
-    await _persist();
+    await _persist(projectId);
   }
 
   // ── 예산/일정 (관리) ──
@@ -277,7 +311,7 @@ class ProjectProvider extends ChangeNotifier {
     } else if (index >= 0 && index < p.budgetCategories.length) {
       p.budgetCategories[index] = c;
     }
-    await _persist();
+    await _persist(projectId);
   }
 
   Future<void> removeBudgetCategory(String projectId, int index) async {
@@ -285,7 +319,7 @@ class ProjectProvider extends ChangeNotifier {
     if (p == null) return;
     if (index >= 0 && index < p.budgetCategories.length) {
       p.budgetCategories.removeAt(index);
-      await _persist();
+      await _persist(projectId);
     }
   }
 
@@ -298,14 +332,14 @@ class ProjectProvider extends ChangeNotifier {
     } else {
       p.scheduleItems[i] = item;
     }
-    await _persist();
+    await _persist(projectId);
   }
 
   Future<void> removeScheduleItem(String projectId, String itemId) async {
     final p = getProject(projectId);
     if (p == null) return;
     p.scheduleItems.removeWhere((s) => s.id == itemId);
-    await _persist();
+    await _persist(projectId);
   }
 
   /// 데모용 기본 예산/일정 채우기. 이미 있으면 그대로 둔다.
@@ -351,7 +385,7 @@ class ProjectProvider extends ChangeNotifier {
       ]);
       changed = true;
     }
-    if (changed) await _persist();
+    if (changed) await _persist(projectId);
   }
 
   // ── 보고서/알림 ──
@@ -360,14 +394,14 @@ class ProjectProvider extends ChangeNotifier {
     final p = getProject(projectId);
     if (p == null) return;
     p.reports.add(r);
-    await _persist();
+    await _persist(projectId);
   }
 
   Future<void> removeReport(String projectId, String reportId) async {
     final p = getProject(projectId);
     if (p == null) return;
     p.reports.removeWhere((r) => r.id == reportId);
-    await _persist();
+    await _persist(projectId);
   }
 
   Report? findReport(String projectId, String reportId) {
@@ -381,7 +415,7 @@ class ProjectProvider extends ChangeNotifier {
     final p = getProject(projectId);
     if (p == null) return;
     p.alerts.add(a);
-    await _persist();
+    await _persist(projectId);
   }
 
   /// 알림 전송 + 보고서 생성 이력을 최신순으로 합친 피드.
