@@ -31,6 +31,11 @@ class SiteRecord {
   String? serverId;
   String? modelPath;
   String? camerasPath;
+  // ── 클라우드 공유용 (Firebase Storage 다운로드 URL) ──
+  // modelPath/camerasPath는 스캔한 기기의 로컬 경로라 상대는 못 본다.
+  // 이 URL이 있으면 상대 기기가 다운로드해서 볼 수 있다.
+  String? modelUrl;
+  String? camerasUrl;
   double uploadProgress;
   double processingProgress;
   String? processingStage;
@@ -48,6 +53,8 @@ class SiteRecord {
     this.serverId,
     this.modelPath,
     this.camerasPath,
+    this.modelUrl,
+    this.camerasUrl,
     this.uploadProgress = 0.0,
     this.processingProgress = 0.0,
     this.processingStage,
@@ -56,6 +63,9 @@ class SiteRecord {
 
   bool get isScan => type == RecordType.scan3d;
   bool get hasModel => modelPath != null;
+
+  /// 로컬 파일이든 클라우드 URL이든, 볼 수 있는 모델이 있는지.
+  bool get hasViewableModel => modelPath != null || modelUrl != null;
 
   /// 기존 3D 파이프라인의 [ScanSession]을 3D 스캔 기록으로 변환.
   /// 파이프라인을 건드리지 않고, 완료된(또는 진행 중) 스캔을 현장 기록으로
@@ -96,6 +106,8 @@ class SiteRecord {
         'serverId': serverId,
         'modelPath': modelPath,
         'camerasPath': camerasPath,
+        'modelUrl': modelUrl,
+        'camerasUrl': camerasUrl,
         'uploadProgress': uploadProgress,
         'processingProgress': processingProgress,
         'processingStage': processingStage,
@@ -125,6 +137,8 @@ class SiteRecord {
         serverId: json['serverId'] as String?,
         modelPath: json['modelPath'] as String?,
         camerasPath: json['camerasPath'] as String?,
+        modelUrl: json['modelUrl'] as String?,
+        camerasUrl: json['camerasUrl'] as String?,
         uploadProgress: (json['uploadProgress'] as num?)?.toDouble() ?? 0.0,
         processingProgress:
             (json['processingProgress'] as num?)?.toDouble() ?? 0.0,

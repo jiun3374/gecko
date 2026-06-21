@@ -254,6 +254,22 @@ class ProjectProvider extends ChangeNotifier {
     }
   }
 
+  /// 기록의 클라우드 모델 URL 설정(스캔 결과 Storage 업로드 후).
+  Future<void> setRecordModelUrls(String projectId, String recordId,
+      {String? modelUrl, String? camerasUrl}) async {
+    final project = getProject(projectId);
+    if (project == null) return;
+    for (final stage in project.stages) {
+      final i = stage.records.indexWhere((r) => r.id == recordId);
+      if (i != -1) {
+        if (modelUrl != null) stage.records[i].modelUrl = modelUrl;
+        if (camerasUrl != null) stage.records[i].camerasUrl = camerasUrl;
+        await _persist(projectId);
+        return;
+      }
+    }
+  }
+
   Future<void> deleteRecord(String projectId, String recordId) async {
     final project = getProject(projectId);
     if (project == null) return;

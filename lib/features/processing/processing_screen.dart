@@ -10,7 +10,9 @@ import '../../core/widgets/fade_slide_in.dart';
 import '../../core/widgets/gecko_button.dart';
 import '../../core/widgets/glass_card.dart';
 import '../../core/widgets/soft_card.dart';
+import '../../models/scan_session.dart';
 import '../../models/scan_status.dart';
+import '../../repositories/storage_repository.dart';
 import '../home/home_provider.dart';
 import '../projects/project_provider.dart';
 import 'processing_provider.dart';
@@ -80,21 +82,46 @@ class _ProcessingScreenState extends State<ProcessingScreen>
       // 현장에서 시작된 스캔이면: 그 공정의 3D 기록으로 자동 등록 + 현장 복귀.
       // (modelPath/camerasPath는 위에서 같은 세션 객체에 이미 반영됨)
       if (session.isProjectScan) {
-        context.read<ProjectProvider>().importScan(session);
-        // 홈(셸)을 스택 루트로 두고 그 위에 현장 상세를 push → 뒤로가기가
-        // 정상 동작(현장→홈). go만 쓰면 스택이 비어 뒤로가기 시 앱이 종료됨.
-        if (mounted) {
-          context.go('/shell');
-          context.push('/project/${session.projectId}');
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('3D 스캔이 현장에 추가되었습니다')),
-          );
-        }
+        _finishProjectScan(session);
       }
     } else if (provider.isFailed &&
         session.status != ScanStatus.failed) {
       homeProvider.updateSessionStatus(
           widget.scanId, ScanStatus.failed);
+    }
+  }
+
+  /// 현장 스캔 완료 처리: 기록 등록 → 홈/현장 복귀 → 모델을 Storage에 업로드
+  /// (업로드 완료 시 기록에 URL이 저장돼 고객도 다운로드해서 볼 수 있음).
+  Future<void> _finishProjectScan(ScanSession session) async {
+    final projectProvider = context.read<ProjectProvider>();
+    await projectProvider.importScan(session);
+    if (mounted) {
+      // 홈(셸)을 스택 루트로 두고 그 위에 현장 상세를 push → 뒤로가기 정상.
+      context.go('/shell');
+      context.push('/project/${session.projectId}');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('3D 스캔이 현장에 추가되었습니다. 모델 업로드 중…')),
+      );
+    }
+    // 모델/카메라를 클라우드에 업로드(백그라운드) → 고객 공유.
+    final projectId = session.projectId;
+    final modelPath = session.modelPath;
+    if (projectId == null || modelPath == null) return;
+    try {
+      final storage = StorageRepository();
+      final modelUrl =
+          await storage.uploadModel(projectId, session.id, File(modelPath));
+      String? camerasUrl;
+      final cp = session.camerasPath;
+      if (cp != null && File(cp).existsSync()) {
+        camerasUrl =
+            await storage.uploadCameras(projectId, session.id, File(cp));
+      }
+      await projectProvider.setRecordModelUrls(projectId, session.id,
+          modelUrl: modelUrl, camerasUrl: camerasUrl);
+    } catch (e) {
+      debugPrint('모델 클라우드 업로드 실패: $e');
     }
   }
 

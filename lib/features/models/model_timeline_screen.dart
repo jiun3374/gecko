@@ -56,8 +56,9 @@ class ModelTimelineScreen extends StatelessWidget {
                   child: _TimelineTile(
                       record: scans[i],
                       isLast: i == scans.length - 1,
-                      onTap: scans[i].hasModel
-                          ? () => context.push('/viewer/${scans[i].id}')
+                      onTap: scans[i].hasViewableModel
+                          ? () => context.push(
+                              '/record-view/$projectId/${scans[i].id}')
                           : null),
                 ),
               ),
@@ -92,7 +93,7 @@ class _TimelineTile extends StatelessWidget {
               margin: const EdgeInsets.only(top: 6),
               decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: record.hasModel
+                  color: record.hasViewableModel
                       ? cs.primary
                       : cs.onSurface.withValues(alpha: 0.25),
                   border: Border.all(color: cs.surface, width: 2))),
@@ -124,7 +125,7 @@ class _TimelineTile extends StatelessWidget {
                               fontSize: 12,
                               color: cs.onSurface.withValues(alpha: 0.6))),
                     ])),
-                if (record.hasModel)
+                if (record.hasViewableModel)
                   Icon(Icons.chevron_right,
                       color: cs.onSurface.withValues(alpha: 0.4))
                 else

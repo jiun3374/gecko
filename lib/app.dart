@@ -36,6 +36,7 @@ import 'features/settings/settings_screen.dart';
 import 'features/splash/splash_screen.dart';
 import 'features/upload/upload_provider.dart';
 import 'features/upload/upload_screen.dart';
+import 'features/viewer/record_viewer_loader_screen.dart';
 import 'features/viewer/viewer_screen.dart';
 import 'repositories/scan_repository.dart';
 import 'services/api_service.dart';
@@ -210,6 +211,13 @@ class GeckoApp extends StatelessWidget {
         path: '/viewer/:id',
         builder: (context, state) => ViewerScreen(
           scanId: state.pathParameters['id']!,
+        ),
+      ),
+      GoRoute(
+        path: '/record-view/:pid/:rid',
+        builder: (context, state) => RecordViewerLoaderScreen(
+          projectId: state.pathParameters['pid']!,
+          recordId: state.pathParameters['rid']!,
         ),
       ),
       GoRoute(

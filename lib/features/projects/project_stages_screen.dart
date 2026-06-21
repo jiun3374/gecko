@@ -312,8 +312,33 @@ class _StageSection extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(GeckoDimensions.md, 0,
                   GeckoDimensions.md, GeckoDimensions.sm),
-              child: _RecordGrid(records: stage.records),
+              child: _RecordGrid(records: stage.records, projectId: projectId),
             ),
+          // 이 공정의 3D 모델 바로 보기 (스캔 결과가 있으면)
+          Builder(builder: (context) {
+            final models = stage.records
+                .where((r) =>
+                    r.type == RecordType.scan3d && r.hasViewableModel)
+                .toList()
+              ..sort((a, b) => b.capturedAt.compareTo(a.capturedAt));
+            if (models.isEmpty) return const SizedBox.shrink();
+            final latest = models.first;
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(GeckoDimensions.md, 0,
+                  GeckoDimensions.md, GeckoDimensions.xs),
+              child: SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () => context
+                      .push('/record-view/$projectId/${latest.id}'),
+                  icon: const Icon(Icons.view_in_ar_outlined, size: 18),
+                  label: Text(models.length > 1
+                      ? '3D 모델 보기 (최신 · 총 ${models.length})'
+                      : '3D 모델 보기'),
+                ),
+              ),
+            );
+          }),
           // 기록 추가
           Padding(
             padding: const EdgeInsets.fromLTRB(GeckoDimensions.sm, 0,
@@ -611,7 +636,8 @@ class _StageSection extends StatelessWidget {
 
 class _RecordGrid extends StatelessWidget {
   final List<SiteRecord> records;
-  const _RecordGrid({required this.records});
+  final String projectId;
+  const _RecordGrid({required this.records, required this.projectId});
 
   @override
   Widget build(BuildContext context) {
@@ -624,14 +650,16 @@ class _RecordGrid extends StatelessWidget {
         mainAxisSpacing: GeckoDimensions.xs,
       ),
       itemCount: records.length,
-      itemBuilder: (context, i) => _RecordTile(record: records[i]),
+      itemBuilder: (context, i) =>
+          _RecordTile(record: records[i], projectId: projectId),
     );
   }
 }
 
 class _RecordTile extends StatelessWidget {
   final SiteRecord record;
-  const _RecordTile({required this.record});
+  final String projectId;
+  const _RecordTile({required this.record, required this.projectId});
 
   @override
   Widget build(BuildContext context) {
@@ -644,8 +672,8 @@ class _RecordTile extends StatelessWidget {
     return GestureDetector(
       onTap: hasImage
           ? () => _showPhoto(context)
-          : (isScan && record.hasModel)
-              ? () => context.push('/viewer/${record.id}')
+          : (isScan && record.hasViewableModel)
+              ? () => context.push('/record-view/$projectId/${record.id}')
               : null,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(GeckoDimensions.radiusSm),
