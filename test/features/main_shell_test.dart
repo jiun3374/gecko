@@ -1,0 +1,37 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:gecko/features/auth/auth_provider.dart';
+import 'package:gecko/features/projects/project_provider.dart';
+import 'package:gecko/features/shell/main_shell.dart';
+import 'package:gecko/models/user_role.dart';
+import 'package:gecko/services/local_storage_service.dart';
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('contractor sees 관리 tab, client sees 알림·보고서', (tester) async {
+    final auth = AuthProvider(storage: LocalStorageService());
+    await auth.signUp(name: 'x', email: 'a@b.com', role: UserRole.contractor);
+
+    Widget app() => MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: auth),
+            ChangeNotifierProvider(
+                create: (_) => ProjectProvider()..loadProjects()),
+          ],
+          child: const MaterialApp(home: MainShell()),
+        );
+
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    expect(find.text('관리'), findsOneWidget);
+    expect(find.text('알림·보고서'), findsNothing);
+
+    await auth.switchRole(UserRole.client);
+    await tester.pumpAndSettle();
+    expect(find.text('알림·보고서'), findsOneWidget);
+    expect(find.text('관리'), findsNothing);
+  });
+}

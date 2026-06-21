@@ -4,6 +4,10 @@ import 'package:provider/provider.dart';
 
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
+import 'features/auth/auth_landing_screen.dart';
+import 'features/auth/auth_provider.dart';
+import 'features/auth/login_screen.dart';
+import 'features/auth/signup_screen.dart';
 import 'features/capture/capture_provider.dart';
 import 'features/capture/capture_screen.dart';
 import 'features/capture/capture_guide_screen.dart';
@@ -11,6 +15,7 @@ import 'features/demo/demo_detail_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/live/live_processing_screen.dart';
 import 'features/onboarding/onboarding_screen.dart';
+import 'features/shell/main_shell.dart';
 import 'features/processing/processing_provider.dart';
 import 'features/processing/processing_screen.dart';
 import 'features/projects/project_compare_screen.dart';
@@ -29,6 +34,17 @@ class GeckoApp extends StatelessWidget {
 
   final GoRouter _router = GoRouter(
     initialLocation: '/splash',
+    // 인증 게이트: 스플래시가 최초 분기를 담당하고, 그 외 화면은
+    // 미로그인 시 /auth 로, 로그인 상태에서 인증영역 접근 시 /shell 로 보낸다.
+    redirect: (context, state) {
+      final loc = state.matchedLocation;
+      if (loc == '/splash') return null;
+      final authed = context.read<AuthProvider>().isAuthenticated;
+      final inAuthArea = loc == '/onboarding' || loc.startsWith('/auth');
+      if (!authed && !inAuthArea) return '/auth';
+      if (authed && inAuthArea) return '/shell';
+      return null;
+    },
     routes: [
       GoRoute(
         path: '/splash',
@@ -37,6 +53,24 @@ class GeckoApp extends StatelessWidget {
       GoRoute(
         path: '/onboarding',
         builder: (context, state) => const OnboardingScreen(),
+      ),
+      GoRoute(
+        path: '/auth',
+        builder: (context, state) => const AuthLandingScreen(),
+        routes: [
+          GoRoute(
+            path: 'login',
+            builder: (context, state) => const LoginScreen(),
+          ),
+          GoRoute(
+            path: 'signup',
+            builder: (context, state) => const SignupScreen(),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/shell',
+        builder: (context, state) => const MainShell(),
       ),
       GoRoute(
         path: '/home',

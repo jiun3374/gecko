@@ -45,7 +45,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Future<void> _finish() async {
     await LocalStorageService().setOnboardingSeen();
-    if (mounted) context.go('/home');
+    if (mounted) context.go('/auth');
   }
 
   void _next() {

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../services/local_storage_service.dart';
+import '../auth/auth_provider.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -42,7 +44,12 @@ class _SplashScreenState extends State<SplashScreen>
     final seen = await LocalStorageService().isOnboardingSeen();
     await Future.delayed(const Duration(milliseconds: 2100));
     if (!mounted) return;
-    context.go(seen ? '/home' : '/onboarding');
+    if (!seen) {
+      context.go('/onboarding');
+      return;
+    }
+    final authed = context.read<AuthProvider>().isAuthenticated;
+    context.go(authed ? '/shell' : '/auth');
   }
 
   @override

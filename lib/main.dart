@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import 'app.dart';
 import 'core/theme/theme_provider.dart';
+import 'features/auth/auth_provider.dart';
 import 'features/home/home_provider.dart';
 import 'features/projects/project_provider.dart';
 import 'services/api_service.dart';
@@ -29,10 +30,16 @@ void main() async {
     await storage.saveServerUrl(savedUrl);
   }
   final themeMode = ThemeProvider.parse(await storage.loadThemeMode());
+
+  // 저장된 세션이 있으면 사용자 복원 (로그아웃 상태면 null 유지)
+  final auth = AuthProvider(storage: storage);
+  await auth.loadFromStorage();
+
   runApp(
     MultiProvider(
       providers: [
         Provider(create: (_) => ApiService(baseUrl: savedUrl)),
+        ChangeNotifierProvider.value(value: auth),
         ChangeNotifierProvider(create: (_) => HomeProvider()..loadSessions()),
         ChangeNotifierProvider(
             create: (_) => ProjectProvider()..loadProjects()),
