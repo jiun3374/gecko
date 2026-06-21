@@ -80,7 +80,10 @@ class ProjectProvider extends ChangeNotifier {
   }
 
   /// 변경된 프로젝트 문서 1개를 Firestore에 저장.
+  /// 호출부에서 이미 객체를 수정한 뒤라, 먼저 화면을 즉시 갱신(낙관적)하고
+  /// Firestore에 반영한다. (스트림 echo 전에 UI가 바로 새로고침됨)
   Future<void> _persist(String projectId) async {
+    notifyListeners();
     if (_uid == null) return;
     final p = getProject(projectId);
     if (p != null) await _repo.upsert(p, selfUid: _uid!);
