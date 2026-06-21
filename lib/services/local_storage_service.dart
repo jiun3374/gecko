@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/annotation.dart';
 import '../models/app_user.dart';
 import '../models/photo.dart';
 import '../models/project.dart';
@@ -18,6 +19,7 @@ class LocalStorageService {
   static const _onboardingSeenKey = 'onboarding_seen';
   static const _currentUserKey = 'current_user';
   static const _loggedInKey = 'logged_in';
+  static const _annotationsKey = 'annotations';
   static String _photosKey(String scanId) => 'photos_$scanId';
   static String _videoKey(String scanId) => 'video_$scanId';
 
@@ -90,6 +92,27 @@ class LocalStorageService {
   Future<void> setOnboardingSeen() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_onboardingSeenKey, true);
+  }
+
+  // ── Annotations ──
+
+  Future<List<Annotation>> loadAnnotations() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_annotationsKey);
+    if (raw == null) return [];
+    try {
+      return (jsonDecode(raw) as List)
+          .map((e) => Annotation.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveAnnotations(List<Annotation> items) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+        _annotationsKey, jsonEncode(items.map((e) => e.toJson()).toList()));
   }
 
   // ── Theme ──
