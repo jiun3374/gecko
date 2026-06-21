@@ -1,11 +1,14 @@
 import 'package:flutter/foundation.dart' show ChangeNotifier, debugPrint;
 import 'package:uuid/uuid.dart';
 
+import '../../models/alert_target.dart';
 import '../../models/budget_category.dart';
 import '../../models/participant.dart';
 import '../../models/project.dart';
+import '../../models/project_alert.dart';
 import '../../models/project_status.dart';
 import '../../models/record_phase.dart';
+import '../../models/report.dart';
 import '../../models/schedule_item.dart';
 import '../../models/schedule_status.dart';
 import '../../models/scan_session.dart';
@@ -350,6 +353,64 @@ class ProjectProvider extends ChangeNotifier {
     }
     if (changed) await _persist();
   }
+
+  // ── 보고서/알림 ──
+
+  Future<void> addReport(String projectId, Report r) async {
+    final p = getProject(projectId);
+    if (p == null) return;
+    p.reports.add(r);
+    await _persist();
+  }
+
+  Future<void> removeReport(String projectId, String reportId) async {
+    final p = getProject(projectId);
+    if (p == null) return;
+    p.reports.removeWhere((r) => r.id == reportId);
+    await _persist();
+  }
+
+  Report? findReport(String projectId, String reportId) {
+    final p = getProject(projectId);
+    if (p == null) return null;
+    final i = p.reports.indexWhere((r) => r.id == reportId);
+    return i == -1 ? null : p.reports[i];
+  }
+
+  Future<void> sendAlert(String projectId, ProjectAlert a) async {
+    final p = getProject(projectId);
+    if (p == null) return;
+    p.alerts.add(a);
+    await _persist();
+  }
+
+  /// 알림 전송 + 보고서 생성 이력을 최신순으로 합친 피드.
+  List<CommItem> commsHistory(String projectId) {
+    final p = getProject(projectId);
+    if (p == null) return [];
+    final items = <CommItem>[
+      for (final a in p.alerts)
+        CommItem(
+            title: '${a.stageName} 알림',
+            subtitle: '${a.target.label} · 전송 완료',
+            at: a.sentAt),
+      for (final r in p.reports)
+        CommItem(
+            title: '${r.title} 생성',
+            subtitle: '${r.format} · 저장 완료',
+            at: r.createdAt),
+    ]..sort((x, y) => y.at.compareTo(x.at));
+    return items;
+  }
+}
+
+/// 알림/보고서 합산 이력 항목.
+class CommItem {
+  final String title;
+  final String subtitle;
+  final DateTime at;
+  const CommItem(
+      {required this.title, required this.subtitle, required this.at});
 }
 
 /// 최근 활동 피드 항목.

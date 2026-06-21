@@ -1,6 +1,8 @@
 import 'budget_category.dart';
 import 'participant.dart';
+import 'project_alert.dart';
 import 'project_status.dart';
+import 'report.dart';
 import 'schedule_item.dart';
 import 'schedule_status.dart';
 import 'site_record.dart';
@@ -34,6 +36,8 @@ class Project {
   List<String> deliverables; // 산출물 (구조 도면 등)
   List<BudgetCategory> budgetCategories;
   List<ScheduleItem> scheduleItems;
+  List<Report> reports;
+  List<ProjectAlert> alerts;
 
   /// 공정 단계 목록 (order 순)
   List<Stage> stages;
@@ -58,11 +62,15 @@ class Project {
     List<String>? deliverables,
     List<BudgetCategory>? budgetCategories,
     List<ScheduleItem>? scheduleItems,
+    List<Report>? reports,
+    List<ProjectAlert>? alerts,
     List<Stage>? stages,
   })  : participants = participants ?? [],
         deliverables = deliverables ?? [],
         budgetCategories = budgetCategories ?? [],
         scheduleItems = scheduleItems ?? [],
+        reports = reports ?? [],
+        alerts = alerts ?? [],
         stages = stages ?? [];
 
   /// 모든 공정의 기록을 합친 것
@@ -125,6 +133,8 @@ class Project {
         'deliverables': deliverables,
         'budgetCategories': budgetCategories.map((e) => e.toJson()).toList(),
         'scheduleItems': scheduleItems.map((e) => e.toJson()).toList(),
+        'reports': reports.map((e) => e.toJson()).toList(),
+        'alerts': alerts.map((e) => e.toJson()).toList(),
         'stages': stages.map((s) => s.toJson()).toList(),
       };
 
@@ -166,6 +176,14 @@ class Project {
             [],
         scheduleItems: (json['scheduleItems'] as List?)
                 ?.map((e) => ScheduleItem.fromJson(e as Map<String, dynamic>))
+                .toList() ??
+            [],
+        reports: (json['reports'] as List?)
+                ?.map((e) => Report.fromJson(e as Map<String, dynamic>))
+                .toList() ??
+            [],
+        alerts: (json['alerts'] as List?)
+                ?.map((e) => ProjectAlert.fromJson(e as Map<String, dynamic>))
                 .toList() ??
             [],
         stages: (json['stages'] as List?)
