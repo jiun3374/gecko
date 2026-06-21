@@ -5,6 +5,20 @@ import '../models/video.dart';
 import '../services/api_service.dart';
 import '../services/local_storage_service.dart';
 
+/// resolveOnce 결과.
+class ScanResolveResult {
+  final bool completed;
+  final bool failed;
+  final String? modelPath;
+  final String? camerasPath;
+  const ScanResolveResult({
+    this.completed = false,
+    this.failed = false,
+    this.modelPath,
+    this.camerasPath,
+  });
+}
+
 class ScanRepository {
   final ApiService _api;
   final LocalStorageService _storage;
@@ -48,6 +62,27 @@ class ScanRepository {
   /// 처리 상태 조회
   Future<ProcessingStatusResponse> checkStatus(String serverId) async {
     return _api.getProcessingStatus(serverId: serverId);
+  }
+
+  /// 일회성 확인 — 완료됐으면 모델(+카메라)을 받아 경로를 돌려준다.
+  /// (처리 화면을 나가서 폴링이 끊긴 스캔을 나중에 이어붙일 때 사용)
+  Future<ScanResolveResult> resolveOnce(String serverId, String scanId) async {
+    final status = await checkStatus(serverId);
+    if (status.isFailed) return const ScanResolveResult(failed: true);
+    if (!status.isCompleted) return const ScanResolveResult();
+    if (status.modelUrl != null) {
+      final modelPath = await downloadModel(status.modelUrl!, scanId);
+      String? camerasPath;
+      if (status.camerasUrl != null) {
+        try {
+          camerasPath = await downloadCameras(status.camerasUrl!, scanId);
+        } catch (_) {}
+      }
+      return ScanResolveResult(
+          completed: true, modelPath: modelPath, camerasPath: camerasPath);
+    }
+    // 모델 URL이 없으면(번들/없음) 완료만 표시.
+    return const ScanResolveResult(completed: true);
   }
 
   /// (legacy) 단일 모델 다운로드 → 로컬 경로 반환

@@ -22,7 +22,10 @@ import '../../models/scan_status.dart';
 import '../../models/site_record.dart';
 import '../../models/stage.dart';
 import '../../models/video.dart';
+import '../../repositories/scan_repository.dart';
+import '../../services/api_service.dart';
 import '../../services/local_storage_service.dart';
+import '../../services/scan_resume_service.dart';
 import '../home/home_provider.dart';
 import 'project_provider.dart';
 
@@ -78,6 +81,8 @@ class ProjectStagesScreen extends StatelessWidget {
             GeckoDimensions.xxl + GeckoDimensions.lg,
           ),
           children: [
+            // 처리 중 화면을 나간 스캔이 서버에서 완료됐으면 자동으로 이어붙임.
+            _ResumeOnEnter(projectId: projectId),
             _Header(project: project),
             const SizedBox(height: GeckoDimensions.lg),
             Row(
@@ -819,4 +824,43 @@ class _StatusChip extends StatelessWidget {
       ),
     );
   }
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// 현장 진입 시 처리 중이던 스캔 자동 이어붙이기 (렌더 없음)
+// ══════════════════════════════════════════════════════════════════════
+
+class _ResumeOnEnter extends StatefulWidget {
+  final String projectId;
+  const _ResumeOnEnter({required this.projectId});
+
+  @override
+  State<_ResumeOnEnter> createState() => _ResumeOnEnterState();
+}
+
+class _ResumeOnEnterState extends State<_ResumeOnEnter> {
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_resume);
+  }
+
+  Future<void> _resume() async {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final n = await resumePendingProjectScans(
+      projectId: widget.projectId,
+      home: context.read<HomeProvider>(),
+      projects: context.read<ProjectProvider>(),
+      scanRepo: ScanRepository(api: context.read<ApiService>()),
+    );
+    if (n > 0 && mounted) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('처리 완료된 3D 스캔 $n건을 불러왔습니다')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }
