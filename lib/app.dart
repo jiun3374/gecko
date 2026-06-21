@@ -9,6 +9,8 @@ import 'features/auth/auth_provider.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/signup_screen.dart';
 import 'features/capture/capture_provider.dart';
+import 'features/chat/chat_room_screen.dart';
+import 'features/chat/file_vault_screen.dart';
 import 'features/capture/capture_screen.dart';
 import 'features/capture/capture_guide_screen.dart';
 import 'features/demo/demo_detail_screen.dart';
@@ -144,7 +146,17 @@ class GeckoApp extends StatelessWidget {
               reportId: state.pathParameters['rid']!,
             ),
           ),
+          GoRoute(
+            path: 'chat',
+            builder: (context, state) => ChatRoomScreen(
+              projectId: state.pathParameters['id']!,
+            ),
+          ),
         ],
+      ),
+      GoRoute(
+        path: '/files',
+        builder: (context, state) => const FileVaultScreen(),
       ),
       GoRoute(
         path: '/compare/:id',
