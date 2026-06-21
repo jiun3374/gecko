@@ -62,7 +62,7 @@ class _UploadScreenState extends State<UploadScreen> {
       if (!mounted) return;
       await homeProvider.updateSessionStatus(
           widget.scanId, ScanStatus.processing);
-      if (mounted) context.go('/processing/${widget.scanId}');
+      if (mounted) context.push('/processing/${widget.scanId}');
     } else {
       // 실패: 상태를 failed로 변경 (에러 메시지는 provider가 보유)
       await homeProvider.updateSessionStatus(

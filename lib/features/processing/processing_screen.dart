@@ -81,7 +81,15 @@ class _ProcessingScreenState extends State<ProcessingScreen>
       // (modelPath/camerasPath는 위에서 같은 세션 객체에 이미 반영됨)
       if (session.isProjectScan) {
         context.read<ProjectProvider>().importScan(session);
-        if (mounted) context.go('/project/${session.projectId}');
+        // 홈(셸)을 스택 루트로 두고 그 위에 현장 상세를 push → 뒤로가기가
+        // 정상 동작(현장→홈). go만 쓰면 스택이 비어 뒤로가기 시 앱이 종료됨.
+        if (mounted) {
+          context.go('/shell');
+          context.push('/project/${session.projectId}');
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('3D 스캔이 현장에 추가되었습니다')),
+          );
+        }
       }
     } else if (provider.isFailed &&
         session.status != ScanStatus.failed) {
@@ -111,7 +119,7 @@ class _ProcessingScreenState extends State<ProcessingScreen>
           title: const Text('처리 중'),
           leading: IconButton(
             icon: const Icon(Icons.close),
-            onPressed: () => context.go('/home'),
+            onPressed: () => context.go('/shell'),
           ),
         ),
         body: GeckoBackdrop(
@@ -170,7 +178,7 @@ class _ProcessingScreenState extends State<ProcessingScreen>
         title: const Text('처리 중'),
         leading: IconButton(
           icon: const Icon(Icons.close),
-          onPressed: () => context.go('/home'),
+          onPressed: () => context.go('/shell'),
         ),
       ),
       body: GeckoBackdrop(

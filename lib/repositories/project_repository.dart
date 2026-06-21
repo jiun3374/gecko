@@ -20,19 +20,20 @@ class ProjectRepository {
       .map((s) => s.docs.map((d) => Project.fromJson(d.data())).toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt)));
 
-  /// 프로젝트 문서 upsert. members/ownerUid는 기존 값 보존(없으면 selfUid).
-  Future<void> upsert(Project p, {required String selfUid}) async {
-    final ref = _col.doc(p.id);
-    final snap = await ref.get();
-    final existing = snap.data();
-    final members = existing != null && existing['members'] != null
-        ? (existing['members'] as List).cast<String>()
-        : <String>[selfUid];
-    final ownerUid =
-        existing != null ? (existing['ownerUid'] as String? ?? selfUid) : selfUid;
+  /// 새 프로젝트 생성. members=[ownerUid] 로 전체 문서 작성(읽기 불필요).
+  Future<void> create(Project p, String ownerUid) async {
     final data = p.toJson()
-      ..addAll({'members': members, 'ownerUid': ownerUid});
-    await ref.set(data);
+      ..addAll({
+        'members': [ownerUid],
+        'ownerUid': ownerUid,
+      });
+    await _col.doc(p.id).set(data);
+  }
+
+  /// 기존 프로젝트 수정. merge로 써서 members/ownerUid(=toJson에 없는 필드)는
+  /// 그대로 보존된다. (사전 get 없음 → 새 문서 읽기 거부 문제 회피)
+  Future<void> update(Project p) async {
+    await _col.doc(p.id).set(p.toJson(), SetOptions(merge: true));
   }
 
   Future<Project?> get(String id) async {

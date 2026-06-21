@@ -86,7 +86,12 @@ class ProjectProvider extends ChangeNotifier {
     notifyListeners();
     if (_uid == null) return;
     final p = getProject(projectId);
-    if (p != null) await _repo.upsert(p, selfUid: _uid!);
+    if (p == null) return;
+    try {
+      await _repo.update(p);
+    } catch (e) {
+      debugPrint('프로젝트 저장 실패: $e');
+    }
   }
 
   // ── 현장(Project) ──
@@ -110,7 +115,13 @@ class ProjectProvider extends ChangeNotifier {
     // 낙관적 추가(스트림이 곧 재동기화) + Firestore 문서 생성(members:[나]).
     _projects = [project, ..._projects];
     notifyListeners();
-    if (_uid != null) await _repo.upsert(project, selfUid: _uid!);
+    if (_uid != null) {
+      try {
+        await _repo.create(project, _uid!);
+      } catch (e) {
+        debugPrint('프로젝트 생성 실패: $e');
+      }
+    }
     return project.id;
   }
 
