@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/annotation.dart';
 import '../models/app_user.dart';
+import '../models/chat_message.dart';
 import '../models/photo.dart';
 import '../models/project.dart';
 import '../models/scan_session.dart';
@@ -20,6 +21,7 @@ class LocalStorageService {
   static const _currentUserKey = 'current_user';
   static const _loggedInKey = 'logged_in';
   static const _annotationsKey = 'annotations';
+  static const _chatKey = 'chat_messages';
   static String _photosKey(String scanId) => 'photos_$scanId';
   static String _videoKey(String scanId) => 'video_$scanId';
 
@@ -113,6 +115,27 @@ class LocalStorageService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
         _annotationsKey, jsonEncode(items.map((e) => e.toJson()).toList()));
+  }
+
+  // ── Chat ──
+
+  Future<List<ChatMessage>> loadChatMessages() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_chatKey);
+    if (raw == null) return [];
+    try {
+      return (jsonDecode(raw) as List)
+          .map((e) => ChatMessage.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveChatMessages(List<ChatMessage> items) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+        _chatKey, jsonEncode(items.map((e) => e.toJson()).toList()));
   }
 
   // ── Theme ──

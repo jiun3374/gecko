@@ -5,6 +5,7 @@ import 'app.dart';
 import 'core/theme/theme_provider.dart';
 import 'features/annotations/annotation_provider.dart';
 import 'features/auth/auth_provider.dart';
+import 'features/chat/chat_provider.dart';
 import 'features/home/home_provider.dart';
 import 'features/projects/project_provider.dart';
 import 'services/api_service.dart';
@@ -46,6 +47,7 @@ void main() async {
             create: (_) => ProjectProvider()..loadProjects()),
         ChangeNotifierProvider(
             create: (_) => AnnotationProvider()..loadAll()),
+        ChangeNotifierProvider(create: (_) => ChatProvider()..loadAll()),
         ChangeNotifierProvider(
           create: (_) =>
               ThemeProvider(storage: storage, initial: themeMode),
