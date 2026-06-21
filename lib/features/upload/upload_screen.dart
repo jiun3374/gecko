@@ -190,7 +190,7 @@ class _UploadScreenState extends State<UploadScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '업로드 중... ${(provider.uploadProgress * 100).toInt()}%',
+                    '${provider.phaseLabel}... ${(provider.uploadProgress * 100).toInt()}%',
                     style: const TextStyle(
                       fontSize: 13,
                       color: GeckoColors.textSecondary,
@@ -215,7 +215,9 @@ class _UploadScreenState extends State<UploadScreen> {
 
                 // 업로드 버튼
                 GeckoPrimaryButton(
-                  text: provider.isUploading ? '업로드 중...' : '서버에 업로드',
+                  text: provider.isUploading
+                      ? '${provider.phaseLabel}...'
+                      : '서버에 업로드',
                   icon: Icons.cloud_upload,
                   isLoading: provider.isUploading,
                   onPressed: canUpload ? _startUpload : null,
