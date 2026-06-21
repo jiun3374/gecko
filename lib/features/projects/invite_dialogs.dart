@@ -93,12 +93,18 @@ Future<void> showJoinByCodeDialog(BuildContext context) async {
             final code = ctl.text.trim().toUpperCase();
             final uid = auth.uid;
             if (code.isEmpty || uid == null) return;
-            final pid = await ProjectRepository().redeemInvite(code, uid);
-            if (ctx.mounted) Navigator.pop(ctx);
-            messenger.showSnackBar(SnackBar(
-                content: Text(pid != null
-                    ? '현장에 참여했습니다. 목록에서 확인하세요.'
-                    : '유효하지 않은 초대코드입니다.')));
+            try {
+              final pid = await ProjectRepository().redeemInvite(code, uid);
+              if (ctx.mounted) Navigator.pop(ctx);
+              messenger.showSnackBar(SnackBar(
+                  content: Text(pid != null
+                      ? '현장에 참여했습니다. 목록에서 확인하세요.'
+                      : '유효하지 않은 초대코드입니다.')));
+            } catch (e) {
+              if (ctx.mounted) Navigator.pop(ctx);
+              messenger.showSnackBar(
+                  SnackBar(content: Text('참여 실패: $e')));
+            }
           },
           child: const Text('참여'),
         ),
