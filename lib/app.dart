@@ -20,6 +20,8 @@ import 'features/processing/processing_provider.dart';
 import 'features/processing/processing_screen.dart';
 import 'features/projects/project_compare_screen.dart';
 import 'features/projects/project_detail_screen.dart';
+import 'features/projects/project_list_screen.dart';
+import 'features/projects/project_stages_screen.dart';
 import 'features/projects/projects_home_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/splash/splash_screen.dart';
@@ -77,10 +79,22 @@ class GeckoApp extends StatelessWidget {
         builder: (context, state) => const ProjectsHomeScreen(),
       ),
       GoRoute(
+        path: '/projects',
+        builder: (context, state) => const ProjectListScreen(),
+      ),
+      GoRoute(
         path: '/project/:id',
         builder: (context, state) => ProjectDetailScreen(
           projectId: state.pathParameters['id']!,
         ),
+        routes: [
+          GoRoute(
+            path: 'stages',
+            builder: (context, state) => ProjectStagesScreen(
+              projectId: state.pathParameters['id']!,
+            ),
+          ),
+        ],
       ),
       GoRoute(
         path: '/compare/:id',
