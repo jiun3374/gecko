@@ -41,7 +41,9 @@ class _SoftCardState extends State<SoftCard> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surface = widget.color ?? Theme.of(context).colorScheme.surface;
-    final shadows = isDark
+
+    // 라이트: 화이트 + 얇은 보더(플랫, 그림자 없음). 다크: 글래스.
+    final List<BoxShadow> shadows = isDark
         ? <BoxShadow>[
             BoxShadow(
               color: Colors.black.withValues(alpha: _pressed ? 0.18 : 0.28),
@@ -49,24 +51,25 @@ class _SoftCardState extends State<SoftCard> {
               offset: Offset(0, _pressed ? 4 : 10),
             ),
           ]
-        : (widget.strong
-            ? GeckoColors.softShadowStrong
-            : GeckoColors.softShadow);
+        : const <BoxShadow>[];
 
     final border = isDark
         ? Border.all(color: GeckoColors.glassBorder)
-        : Border.all(color: Colors.white.withValues(alpha: 0.6), width: 1);
+        : Border.all(color: GeckoColors.border, width: 1);
+
+    final pressedOverlay =
+        !isDark && _pressed ? GeckoColors.surfaceVariant : surface;
 
     return AnimatedScale(
-      scale: _pressed ? 0.98 : 1.0,
+      scale: _pressed ? 0.985 : 1.0,
       duration: GeckoMotion.fast,
       curve: GeckoMotion.standard,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: surface,
+          color: pressedOverlay,
           borderRadius: BorderRadius.circular(widget.radius),
           border: border,
-          boxShadow: _pressed && !isDark ? GeckoColors.softShadow : shadows,
+          boxShadow: shadows,
         ),
         child: Material(
           type: MaterialType.transparency,

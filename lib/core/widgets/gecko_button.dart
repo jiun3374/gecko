@@ -30,15 +30,8 @@ class _GeckoPrimaryButtonState extends State<GeckoPrimaryButton> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final enabled = widget.onPressed != null && !widget.isLoading;
 
-    // 라이트=로즈골드→골드, 다크=브랜드 블루 그라데이션.
-    final gradient = isDark
-        ? GeckoColors.primaryGradient
-        : const LinearGradient(
-            colors: [GeckoColors.roseGold, GeckoColors.gold],
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-          );
-    final glow = isDark ? GeckoColors.secondary : GeckoColors.roseGold;
+    // 솔리드 버튼 — 라이트=다크 차콜, 다크=브랜드 블루. 그라데이션/글로우 없음(플랫).
+    final fill = isDark ? GeckoColors.secondary : GeckoColors.primary;
 
     return GestureDetector(
       onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
@@ -46,7 +39,7 @@ class _GeckoPrimaryButtonState extends State<GeckoPrimaryButton> {
       onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
       onTap: enabled ? widget.onPressed : null,
       child: AnimatedScale(
-        scale: _pressed ? 0.97 : 1.0,
+        scale: _pressed ? 0.98 : 1.0,
         duration: GeckoMotion.fast,
         curve: GeckoMotion.standard,
         child: AnimatedContainer(
@@ -55,18 +48,10 @@ class _GeckoPrimaryButtonState extends State<GeckoPrimaryButton> {
           height: 52,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            gradient: enabled ? gradient : null,
-            color: enabled ? null : Theme.of(context).disabledColor.withValues(alpha: 0.15),
+            color: enabled
+                ? (_pressed ? GeckoColors.primaryDark : fill)
+                : Theme.of(context).disabledColor.withValues(alpha: 0.15),
             borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
-            boxShadow: enabled && !_pressed
-                ? [
-                    BoxShadow(
-                      color: glow.withValues(alpha: 0.35),
-                      blurRadius: 18,
-                      offset: const Offset(0, 8),
-                    ),
-                  ]
-                : null,
           ),
           child: widget.isLoading
               ? const SizedBox(

@@ -8,12 +8,12 @@ abstract class GeckoDimensions {
   static const double xl = 32.0;
   static const double xxl = 48.0;
 
-  // Border Radius (프리미엄 미니멀 — 살짝 더 둥글게)
-  static const double radiusSm = 10.0;
-  static const double radiusMd = 14.0;
-  static const double radiusLg = 18.0;
-  static const double radiusXl = 24.0;
-  static const double radiusXxl = 28.0;
+  // Border Radius (와이어프레임 채용 — 크리스프하게)
+  static const double radiusSm = 6.0;
+  static const double radiusMd = 8.0;
+  static const double radiusLg = 10.0;
+  static const double radiusXl = 14.0;
+  static const double radiusXxl = 18.0;
   static const double radiusFull = 999.0;
 
   // Icon Sizes
