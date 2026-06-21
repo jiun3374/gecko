@@ -29,16 +29,21 @@ class ModelsTabScreen extends StatelessWidget {
     final router = GoRouter.of(context);
     FilePickerResult? res;
     try {
-      res = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['ply'],
-      );
+      // .ply 확장자 필터는 안드로이드에서 파일을 못 보여주는 경우가 많아
+      // 모든 파일에서 고르게 한 뒤 확장자를 확인한다.
+      res = await FilePicker.platform.pickFiles(type: FileType.any);
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('파일 선택 실패: $e')));
       return;
     }
     final src = res?.files.first.path;
     if (src == null) return;
+    if (!src.toLowerCase().endsWith('.ply')) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('.ply 파일을 선택해주세요')),
+      );
+      return;
+    }
     try {
       final id = const Uuid().v4();
       final dir = await LocalStorageService().getScanDirectory(id);
