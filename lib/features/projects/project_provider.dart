@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show ChangeNotifier, debugPrint;
 import 'package:uuid/uuid.dart';
 
+import '../../models/participant.dart';
 import '../../models/project.dart';
 import '../../models/project_status.dart';
 import '../../models/record_phase.dart';
@@ -218,4 +219,51 @@ class ProjectProvider extends ChangeNotifier {
     final idx = project.stages.indexWhere((s) => s.id == stageId);
     return idx == -1 ? null : project.stages[idx];
   }
+
+  // ── 홈/상세 조회·편집 헬퍼 ──
+
+  /// 진행 중인 현장만.
+  List<Project> get inProgressProjects =>
+      _projects.where((p) => p.status == ProjectStatus.inProgress).toList();
+
+  /// 최근 활동 피드(현재는 현장 생성 시각 기반 — 백엔드 활동로그는 2차).
+  List<ActivityItem> recentActivity({int limit = 5}) {
+    final items = _projects
+        .map((p) => ActivityItem(title: '${p.name} 현장 등록됨', at: p.createdAt))
+        .toList()
+      ..sort((a, b) => b.at.compareTo(a.at));
+    return items.take(limit).toList();
+  }
+
+  /// 상세(⑥) 정보 편집. null 인자는 건너뛴다.
+  Future<void> updateProjectInfo(
+    String projectId, {
+    String? ownerName,
+    String? contractNo,
+    String? contractAmount,
+    String? nextMilestone,
+    DateTime? startDate,
+    DateTime? dueDate,
+    List<Participant>? participants,
+    List<String>? deliverables,
+  }) async {
+    final p = getProject(projectId);
+    if (p == null) return;
+    if (ownerName != null) p.ownerName = ownerName;
+    if (contractNo != null) p.contractNo = contractNo;
+    if (contractAmount != null) p.contractAmount = contractAmount;
+    if (nextMilestone != null) p.nextMilestone = nextMilestone;
+    if (startDate != null) p.startDate = startDate;
+    if (dueDate != null) p.dueDate = dueDate;
+    if (participants != null) p.participants = participants;
+    if (deliverables != null) p.deliverables = deliverables;
+    await _persist();
+  }
+}
+
+/// 최근 활동 피드 항목.
+class ActivityItem {
+  final String title;
+  final DateTime at;
+  const ActivityItem({required this.title, required this.at});
 }

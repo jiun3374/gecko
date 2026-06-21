@@ -1,3 +1,4 @@
+import 'participant.dart';
 import 'project_status.dart';
 import 'site_record.dart';
 import 'stage.dart';
@@ -19,6 +20,16 @@ class Project {
   /// 대표 썸네일 경로
   String? thumbnailPath;
 
+  // ── 와이어프레임 상세(⑥) 필드 — 전부 옵셔널(시공사가 채움) ──
+  String? ownerName; // 발주처
+  String? contractNo; // 계약번호
+  String? contractAmount; // 계약 금액 (표시용 문자열)
+  String? nextMilestone; // 다음 마일스톤
+  DateTime? startDate; // 착공일
+  DateTime? dueDate; // 준공 예정일
+  List<Participant> participants;
+  List<String> deliverables; // 산출물 (구조 도면 등)
+
   /// 공정 단계 목록 (order 순)
   List<Stage> stages;
 
@@ -32,8 +43,18 @@ class Project {
     required this.createdAt,
     this.status = ProjectStatus.inProgress,
     this.thumbnailPath,
+    this.ownerName,
+    this.contractNo,
+    this.contractAmount,
+    this.nextMilestone,
+    this.startDate,
+    this.dueDate,
+    List<Participant>? participants,
+    List<String>? deliverables,
     List<Stage>? stages,
-  }) : stages = stages ?? [];
+  })  : participants = participants ?? [],
+        deliverables = deliverables ?? [],
+        stages = stages ?? [];
 
   /// 모든 공정의 기록을 합친 것
   List<SiteRecord> get allRecords =>
@@ -48,6 +69,21 @@ class Project {
     return done / stages.length;
   }
 
+  /// 준공 예정일까지 남은 일수(없으면 null). 음수면 초과.
+  int? get dDay {
+    if (dueDate == null) return null;
+    final now = DateTime.now();
+    return dueDate!.difference(DateTime(now.year, now.month, now.day)).inDays;
+  }
+
+  /// 현재 공정 = 첫 미완료 공정명(없으면 null).
+  String? get currentStageLabel {
+    for (final s in stages) {
+      if (!s.isCompleted) return s.name;
+    }
+    return null;
+  }
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
@@ -58,6 +94,14 @@ class Project {
         'createdAt': createdAt.toIso8601String(),
         'status': status.name,
         'thumbnailPath': thumbnailPath,
+        'ownerName': ownerName,
+        'contractNo': contractNo,
+        'contractAmount': contractAmount,
+        'nextMilestone': nextMilestone,
+        'startDate': startDate?.toIso8601String(),
+        'dueDate': dueDate?.toIso8601String(),
+        'participants': participants.map((e) => e.toJson()).toList(),
+        'deliverables': deliverables,
         'stages': stages.map((s) => s.toJson()).toList(),
       };
 
@@ -74,6 +118,24 @@ class Project {
           orElse: () => ProjectStatus.inProgress,
         ),
         thumbnailPath: json['thumbnailPath'] as String?,
+        ownerName: json['ownerName'] as String?,
+        contractNo: json['contractNo'] as String?,
+        contractAmount: json['contractAmount'] as String?,
+        nextMilestone: json['nextMilestone'] as String?,
+        startDate: json['startDate'] == null
+            ? null
+            : DateTime.parse(json['startDate'] as String),
+        dueDate: json['dueDate'] == null
+            ? null
+            : DateTime.parse(json['dueDate'] as String),
+        participants: (json['participants'] as List?)
+                ?.map((e) => Participant.fromJson(e as Map<String, dynamic>))
+                .toList() ??
+            [],
+        deliverables: (json['deliverables'] as List?)
+                ?.map((e) => e as String)
+                .toList() ??
+            [],
         stages: (json['stages'] as List?)
                 ?.map((e) => Stage.fromJson(e as Map<String, dynamic>))
                 .toList() ??
