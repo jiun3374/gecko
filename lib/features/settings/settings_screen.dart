@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/api_constants.dart';
@@ -10,8 +11,10 @@ import '../../core/widgets/gecko_app_bar.dart';
 import '../../core/widgets/gecko_dialog.dart';
 import '../../core/widgets/glass_card.dart';
 import '../../core/widgets/soft_card.dart';
+import '../../models/user_role.dart';
 import '../../services/api_service.dart';
 import '../../services/local_storage_service.dart';
+import '../auth/auth_provider.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -177,6 +180,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             FadeSlideIn(
               index: 0,
+              child: _buildAccountSection(),
+            ),
+            const SizedBox(height: GeckoDimensions.md),
+            FadeSlideIn(
+              index: 1,
               child: _buildSection('서버', [
                 _buildSettingTile(
                   icon: Icons.dns_outlined,
@@ -188,7 +196,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: GeckoDimensions.md),
             FadeSlideIn(
-              index: 1,
+              index: 2,
               child: _buildSection('화면', [
                 _buildSettingTile(
                   icon: Icons.brightness_6_outlined,
@@ -200,7 +208,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: GeckoDimensions.md),
             FadeSlideIn(
-              index: 2,
+              index: 3,
               child: _buildSection('저장소', [
                 _buildSettingTile(
                   icon: Icons.folder_outlined,
@@ -214,7 +222,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: GeckoDimensions.md),
             FadeSlideIn(
-              index: 3,
+              index: 4,
               child: _buildSection('정보', [
                 _buildSettingTile(
                   icon: Icons.info_outline,
@@ -227,6 +235,70 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     );
+  }
+
+  Widget _buildAccountSection() {
+    final user = context.watch<AuthProvider>().currentUser;
+    return _buildSection('계정', [
+      _buildSettingTile(
+        icon: Icons.person_outline,
+        title: user?.name ?? '게스트',
+        subtitle:
+            '${user?.role.label ?? ''}${user?.email != null ? ' · ${user!.email}' : ''}',
+      ),
+      _buildSettingTile(
+        icon: Icons.swap_horiz,
+        title: '역할 전환 (개발용)',
+        subtitle: user?.role.label ?? '',
+        onTap: _showRoleDialog,
+      ),
+      _buildSettingTile(
+        icon: Icons.logout,
+        title: '로그아웃',
+        subtitle: '계정에서 나갑니다',
+        onTap: _logout,
+      ),
+    ]);
+  }
+
+  void _showRoleDialog() {
+    final auth = context.read<AuthProvider>();
+    showGeckoDialog(
+      context: context,
+      builder: (ctx) => GeckoDialog(
+        title: '역할 전환',
+        icon: Icons.swap_horiz,
+        iconColor: GeckoColors.roseGold,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final r in UserRole.values)
+              ListTile(
+                title: Text(r.label),
+                trailing: auth.currentUser?.role == r
+                    ? Icon(Icons.check,
+                        color: Theme.of(ctx).colorScheme.primary)
+                    : null,
+                onTap: () {
+                  auth.switchRole(r);
+                  Navigator.pop(ctx);
+                },
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('닫기'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _logout() async {
+    await context.read<AuthProvider>().signOut();
+    if (mounted) context.go('/auth');
   }
 
   Widget _buildSection(String title, List<Widget> children) {
