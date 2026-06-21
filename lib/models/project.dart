@@ -1,5 +1,8 @@
+import 'budget_category.dart';
 import 'participant.dart';
 import 'project_status.dart';
+import 'schedule_item.dart';
+import 'schedule_status.dart';
 import 'site_record.dart';
 import 'stage.dart';
 
@@ -29,6 +32,8 @@ class Project {
   DateTime? dueDate; // 준공 예정일
   List<Participant> participants;
   List<String> deliverables; // 산출물 (구조 도면 등)
+  List<BudgetCategory> budgetCategories;
+  List<ScheduleItem> scheduleItems;
 
   /// 공정 단계 목록 (order 순)
   List<Stage> stages;
@@ -51,9 +56,13 @@ class Project {
     this.dueDate,
     List<Participant>? participants,
     List<String>? deliverables,
+    List<BudgetCategory>? budgetCategories,
+    List<ScheduleItem>? scheduleItems,
     List<Stage>? stages,
   })  : participants = participants ?? [],
         deliverables = deliverables ?? [],
+        budgetCategories = budgetCategories ?? [],
+        scheduleItems = scheduleItems ?? [],
         stages = stages ?? [];
 
   /// 모든 공정의 기록을 합친 것
@@ -84,6 +93,18 @@ class Project {
     return null;
   }
 
+  int get budgetTotal => budgetCategories.fold(0, (s, c) => s + c.total);
+  int get budgetSpent => budgetCategories.fold(0, (s, c) => s + c.spent);
+  int get budgetRemaining => budgetTotal - budgetSpent;
+
+  /// 일정 진행률 = 완료 단계 비율.
+  double get scheduleProgress {
+    if (scheduleItems.isEmpty) return 0.0;
+    final done =
+        scheduleItems.where((s) => s.status == ScheduleStatus.completed).length;
+    return done / scheduleItems.length;
+  }
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
@@ -102,6 +123,8 @@ class Project {
         'dueDate': dueDate?.toIso8601String(),
         'participants': participants.map((e) => e.toJson()).toList(),
         'deliverables': deliverables,
+        'budgetCategories': budgetCategories.map((e) => e.toJson()).toList(),
+        'scheduleItems': scheduleItems.map((e) => e.toJson()).toList(),
         'stages': stages.map((s) => s.toJson()).toList(),
       };
 
@@ -134,6 +157,15 @@ class Project {
             [],
         deliverables: (json['deliverables'] as List?)
                 ?.map((e) => e as String)
+                .toList() ??
+            [],
+        budgetCategories: (json['budgetCategories'] as List?)
+                ?.map((e) =>
+                    BudgetCategory.fromJson(e as Map<String, dynamic>))
+                .toList() ??
+            [],
+        scheduleItems: (json['scheduleItems'] as List?)
+                ?.map((e) => ScheduleItem.fromJson(e as Map<String, dynamic>))
                 .toList() ??
             [],
         stages: (json['stages'] as List?)

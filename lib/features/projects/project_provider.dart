@@ -1,10 +1,13 @@
 import 'package:flutter/foundation.dart' show ChangeNotifier, debugPrint;
 import 'package:uuid/uuid.dart';
 
+import '../../models/budget_category.dart';
 import '../../models/participant.dart';
 import '../../models/project.dart';
 import '../../models/project_status.dart';
 import '../../models/record_phase.dart';
+import '../../models/schedule_item.dart';
+import '../../models/schedule_status.dart';
 import '../../models/scan_session.dart';
 import '../../models/site_record.dart';
 import '../../models/stage.dart';
@@ -258,6 +261,94 @@ class ProjectProvider extends ChangeNotifier {
     if (participants != null) p.participants = participants;
     if (deliverables != null) p.deliverables = deliverables;
     await _persist();
+  }
+
+  // ── 예산/일정 (관리) ──
+
+  Future<void> setBudgetCategory(String projectId, BudgetCategory c,
+      {int? index}) async {
+    final p = getProject(projectId);
+    if (p == null) return;
+    if (index == null) {
+      p.budgetCategories.add(c);
+    } else if (index >= 0 && index < p.budgetCategories.length) {
+      p.budgetCategories[index] = c;
+    }
+    await _persist();
+  }
+
+  Future<void> removeBudgetCategory(String projectId, int index) async {
+    final p = getProject(projectId);
+    if (p == null) return;
+    if (index >= 0 && index < p.budgetCategories.length) {
+      p.budgetCategories.removeAt(index);
+      await _persist();
+    }
+  }
+
+  Future<void> setScheduleItem(String projectId, ScheduleItem item) async {
+    final p = getProject(projectId);
+    if (p == null) return;
+    final i = p.scheduleItems.indexWhere((s) => s.id == item.id);
+    if (i == -1) {
+      p.scheduleItems.add(item);
+    } else {
+      p.scheduleItems[i] = item;
+    }
+    await _persist();
+  }
+
+  Future<void> removeScheduleItem(String projectId, String itemId) async {
+    final p = getProject(projectId);
+    if (p == null) return;
+    p.scheduleItems.removeWhere((s) => s.id == itemId);
+    await _persist();
+  }
+
+  /// 데모용 기본 예산/일정 채우기. 이미 있으면 그대로 둔다.
+  Future<void> seedSampleManagement(String projectId) async {
+    final p = getProject(projectId);
+    if (p == null) return;
+    var changed = false;
+    if (p.budgetCategories.isEmpty) {
+      p.budgetCategories.addAll([
+        BudgetCategory(name: '철골·구조', spent: 12400000, total: 14000000),
+        BudgetCategory(name: '전기·설비', spent: 8100000, total: 8000000),
+        BudgetCategory(name: '내장·마감', spent: 6200000, total: 9000000),
+        BudgetCategory(name: '외장·방수', spent: 4500000, total: 5500000),
+      ]);
+      changed = true;
+    }
+    if (p.scheduleItems.isEmpty) {
+      p.scheduleItems.addAll([
+        ScheduleItem(
+            id: _uuid.v4(),
+            name: '기초 공사',
+            status: ScheduleStatus.completed,
+            startDate: DateTime(2025, 3, 1),
+            endDate: DateTime(2025, 3, 21)),
+        ScheduleItem(
+            id: _uuid.v4(),
+            name: '골조 공사',
+            status: ScheduleStatus.inProgress,
+            startDate: DateTime(2025, 3, 22),
+            endDate: DateTime(2025, 4, 18)),
+        ScheduleItem(
+            id: _uuid.v4(),
+            name: '전기·배관 공사',
+            status: ScheduleStatus.planned,
+            startDate: DateTime(2025, 4, 19),
+            endDate: DateTime(2025, 5, 9)),
+        ScheduleItem(
+            id: _uuid.v4(),
+            name: '내장 마감',
+            status: ScheduleStatus.planned,
+            startDate: DateTime(2025, 5, 10),
+            endDate: DateTime(2025, 6, 6)),
+      ]);
+      changed = true;
+    }
+    if (changed) await _persist();
   }
 }
 
