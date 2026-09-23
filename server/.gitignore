@@ -1,0 +1,19 @@
+# 실행 결과물 / 샘플 데이터 (용량이 크고 코드 흐름 파악에 불필요)
+sample/
+jobs/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# 대용량 미디어 / 3D 산출물
+*.mp4
+*.mov
+*.zip
+*.ply
+*.splat
+*.ksplat
+*.db
+*.bin
+*.npy
