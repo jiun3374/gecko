@@ -147,10 +147,18 @@ void main() {
     shoot(t, ev(0));
     // 1m x 1m 사각형을 0.1m씩, 0.25초 간격(0.4m/s)으로 한 바퀴
     final path = <List<double>>[];
-    for (var i = 1; i <= 10; i++) path.add([i * 0.1, 0, 0]);
-    for (var i = 1; i <= 10; i++) path.add([1, 0, i * 0.1]);
-    for (var i = 9; i >= 0; i--) path.add([i * 0.1, 0, 1]);
-    for (var i = 9; i >= 0; i--) path.add([0, 0, i * 0.1]);
+    for (var i = 1; i <= 10; i++) {
+      path.add([i * 0.1, 0, 0]);
+    }
+    for (var i = 1; i <= 10; i++) {
+      path.add([1, 0, i * 0.1]);
+    }
+    for (var i = 9; i >= 0; i--) {
+      path.add([i * 0.1, 0, 1]);
+    }
+    for (var i = 9; i >= 0; i--) {
+      path.add([0, 0, i * 0.1]);
+    }
     var completed = 0;
     for (var i = 0; i < path.length; i++) {
       final e = ev(0.25 * (i + 1), pos: path[i]);

@@ -530,6 +530,12 @@ class _StageSection extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
+                leading: const _SheetLeading(icon: Icons.camera_alt_outlined),
+                title: const Text('사진 촬영 (권장)'),
+                subtitle: const Text('걸어 다니면 자동으로 찍어요'),
+                onTap: () => Navigator.pop(ctx, 'photo'),
+              ),
+              ListTile(
                 leading: const _SheetLeading(icon: Icons.videocam_outlined),
                 title: const Text('영상 촬영'),
                 onTap: () => Navigator.pop(ctx, 'camera'),
@@ -548,6 +554,18 @@ class _StageSection extends StatelessWidget {
 
     final home = context.read<HomeProvider>();
     final scanName = '${stage.name} 3D 스캔';
+
+    if (source == 'photo') {
+      final scanId = await home.createSession(
+        scanName,
+        CaptureMode.photo,
+        projectId: projectId,
+        stageId: stage.id,
+        recordPhase: phase.name,
+      );
+      if (context.mounted) context.push('/capture/$scanId');
+      return;
+    }
 
     if (source == 'camera') {
       final scanId = await home.createSession(

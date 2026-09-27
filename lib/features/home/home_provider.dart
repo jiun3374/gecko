@@ -155,6 +155,15 @@ class HomeProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> updateSessionUploadScanId(
+      String scanId, String uploadScanId) async {
+    final idx = _sessions.indexWhere((s) => s.id == scanId);
+    if (idx == -1) return;
+    _sessions[idx].uploadScanId = uploadScanId;
+    await _storage.saveSessions(_sessions);
+    notifyListeners();
+  }
+
   Future<void> updateSessionModelPath(
       String scanId, String modelPath) async {
     final idx = _sessions.indexWhere((s) => s.id == scanId);

@@ -6,6 +6,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../core/widgets/gecko_app_bar.dart';
 import '../../core/widgets/gecko_button.dart';
+import '../../models/capture_mode.dart';
 import '../../models/scan_status.dart';
 import '../home/home_provider.dart';
 import 'upload_provider.dart';
@@ -21,7 +22,7 @@ class UploadScreen extends StatefulWidget {
 }
 
 class _UploadScreenState extends State<UploadScreen> {
-  static const int minPhotosRequired = 20;
+  static const int minPhotosRequired = 30;
 
   @override
   void initState() {
@@ -52,8 +53,12 @@ class _UploadScreenState extends State<UploadScreen> {
     if (!mounted) return;
 
     // 실제 업로드 실행
-    final serverId =
-        await uploadProvider.uploadToServer(widget.scanId, session);
+    final serverId = await uploadProvider.uploadToServer(
+      widget.scanId,
+      session,
+      onUploadScanCreated: (id) =>
+          homeProvider.updateSessionUploadScanId(widget.scanId, id),
+    );
     if (!mounted) return;
 
     if (serverId != null) {
@@ -76,9 +81,26 @@ class _UploadScreenState extends State<UploadScreen> {
     final hasEnoughPhotos = provider.photoCount >= minPhotosRequired;
     final canUpload =
         (hasEnoughPhotos || provider.hasVideo) && !provider.isUploading;
+    final session = context.watch<HomeProvider>().getSession(widget.scanId);
+    final interrupted = session?.uploadScanId != null &&
+        !provider.isUploading &&
+        session!.status != ScanStatus.processing &&
+        session.status != ScanStatus.completed;
+    final isPhotoSession = session?.captureMode == CaptureMode.photo;
 
     return Scaffold(
-      appBar: const GeckoAppBar(title: '미디어 검토'),
+      appBar: GeckoAppBar(
+        title: '미디어 검토',
+        actions: [
+          if (isPhotoSession && !provider.isUploading)
+            TextButton.icon(
+              onPressed: () =>
+                  context.pushReplacement('/capture/${widget.scanId}'),
+              icon: const Icon(Icons.add_a_photo_outlined),
+              label: const Text('더 찍기'),
+            ),
+        ],
+      ),
       body: Column(
         children: [
           // Photo grid
@@ -190,13 +212,36 @@ class _UploadScreenState extends State<UploadScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '${provider.phaseLabel}... ${(provider.uploadProgress * 100).toInt()}%',
+                    provider.progressLabel,
                     style: const TextStyle(
                       fontSize: 13,
                       color: GeckoColors.textSecondary,
                     ),
                   ),
                 ],
+
+                if (interrupted)
+                  Container(
+                    margin: const EdgeInsets.only(top: 8),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: GeckoColors.warning.withValues(alpha: 0.12),
+                      borderRadius:
+                          BorderRadius.circular(GeckoDimensions.radiusMd),
+                    ),
+                    child: const Row(children: [
+                      Icon(Icons.cloud_off_outlined,
+                          color: GeckoColors.warning, size: 18),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '업로드가 중단됐어요. 이어서 올릴 수 있어요.',
+                          style: TextStyle(
+                              fontSize: 13, color: GeckoColors.warning),
+                        ),
+                      ),
+                    ]),
+                  ),
 
                 // 업로드 에러
                 if (provider.uploadError != null && !provider.isUploading)
@@ -217,7 +262,9 @@ class _UploadScreenState extends State<UploadScreen> {
                 GeckoPrimaryButton(
                   text: provider.isUploading
                       ? '${provider.phaseLabel}...'
-                      : '서버에 업로드',
+                      : interrupted
+                          ? '이어서 올리기'
+                          : '서버에 업로드',
                   icon: Icons.cloud_upload,
                   isLoading: provider.isUploading,
                   onPressed: canUpload ? _startUpload : null,

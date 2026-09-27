@@ -26,6 +26,9 @@ class ScanSession {
   /// 기록 시점 태그 (RecordPhase.name: before/during/after)
   String? recordPhase;
 
+  /// 새 서버 계약에서 받은 scan_id. 업로드가 끊겼을 때 이어 올리기에 쓴다.
+  String? uploadScanId;
+
   ScanSession({
     required this.id,
     required this.name,
@@ -45,6 +48,7 @@ class ScanSession {
     this.projectId,
     this.stageId,
     this.recordPhase,
+    this.uploadScanId,
   });
 
   /// 현장에서 시작된 스캔인지
@@ -72,6 +76,7 @@ class ScanSession {
         'projectId': projectId,
         'stageId': stageId,
         'recordPhase': recordPhase,
+        'uploadScanId': uploadScanId,
       };
 
   factory ScanSession.fromJson(Map<String, dynamic> json) => ScanSession(
@@ -100,5 +105,6 @@ class ScanSession {
         projectId: json['projectId'] as String?,
         stageId: json['stageId'] as String?,
         recordPhase: json['recordPhase'] as String?,
+        uploadScanId: json['uploadScanId'] as String?,
       );
 }

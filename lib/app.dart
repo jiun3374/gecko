@@ -8,12 +8,15 @@ import 'features/auth/auth_landing_screen.dart';
 import 'features/auth/auth_provider.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/signup_screen.dart';
+import 'features/capture/ar_capture_provider.dart';
+import 'features/capture/ar_capture_screen.dart';
 import 'features/capture/capture_provider.dart';
 import 'features/chat/chat_room_screen.dart';
 import 'features/chat/file_vault_screen.dart';
 import 'features/capture/capture_screen.dart';
 import 'features/capture/capture_guide_screen.dart';
 import 'features/demo/demo_detail_screen.dart';
+import 'features/home/home_provider.dart';
 import 'features/home/home_screen.dart';
 import 'features/annotations/annotation_screen.dart';
 import 'features/live/live_processing_screen.dart';
@@ -38,6 +41,7 @@ import 'features/upload/upload_provider.dart';
 import 'features/upload/upload_screen.dart';
 import 'features/viewer/record_viewer_loader_screen.dart';
 import 'features/viewer/viewer_screen.dart';
+import 'models/capture_mode.dart';
 import 'repositories/scan_repository.dart';
 import 'services/api_service.dart';
 
@@ -172,12 +176,22 @@ class GeckoApp extends StatelessWidget {
       ),
       GoRoute(
         path: '/capture/:scanId',
-        builder: (context, state) => ChangeNotifierProvider(
-          create: (_) => CaptureProvider(),
-          child: CaptureScreen(
-            scanId: state.pathParameters['scanId']!,
-          ),
-        ),
+        builder: (context, state) {
+          final scanId = state.pathParameters['scanId']!;
+          final mode =
+              context.read<HomeProvider>().getSession(scanId)?.captureMode ??
+                  CaptureMode.photo;
+          if (mode == CaptureMode.photo) {
+            return ChangeNotifierProvider(
+              create: (_) => ArCaptureProvider(),
+              child: ArCaptureScreen(scanId: scanId),
+            );
+          }
+          return ChangeNotifierProvider(
+            create: (_) => CaptureProvider(),
+            child: CaptureScreen(scanId: scanId),
+          );
+        },
         routes: [
           GoRoute(
             path: 'guide',
