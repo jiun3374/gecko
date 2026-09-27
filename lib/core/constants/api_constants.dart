@@ -14,6 +14,17 @@ abstract class ApiConstants {
   static String jobStatusEndpoint(String jobId) => '/jobs/$jobId';
   static String jobLogEndpoint(String jobId) => '/jobs/$jobId/log';
 
+  // 학습 iterations 기본값 (서버팀 요청 15000)
+  static const int defaultIterations = 15000;
+
+  // ── 새 서버 계약 (FeatureFlags.scanApiV2) ──
+  static const String scans = '/scans';
+  static String scanEndpoint(String id) => '/scans/$id';
+  static String scanPhotosEndpoint(String id) => '/scans/$id/photos';
+  static String scanPosesEndpoint(String id) => '/scans/$id/poses';
+  static String scanProcessEndpoint(String id) => '/scans/$id/process';
+  static String scanStatusEndpoint(String id) => '/scans/$id/status';
+
   // Timeout (milliseconds)
   static const int connectTimeout = 10000;
   static const int receiveTimeout = 30000;

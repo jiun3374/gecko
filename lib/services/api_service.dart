@@ -2,9 +2,12 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../core/constants/api_constants.dart';
+import '../core/constants/feature_flags.dart';
+import '../core/utils/file_name.dart';
 import '../models/processing_status.dart';
+import 'batch_uploader.dart';
 
-class ApiService {
+class ApiService implements ScanUploadApi {
   late final Dio _dio;
 
   ApiService({String? baseUrl}) {
@@ -34,11 +37,12 @@ class ApiService {
   }
 
   /// 사진 N장 업로드하고 처리 작업 생성 (gs_docker POST /jobs).
-  /// 'files' 필드(복수)로 multipart에 N개 첨부.
+  /// 'files' 필드(복수)로 multipart에 N개 첨부. [posesPath]가 있으면 'poses' 필드로 첨부.
   Future<String> createJobFromPhotos({
     required List<String> photoPaths,
+    String? posesPath,
     String trainer = 'gsplat',
-    int iterations = 15000,
+    int iterations = ApiConstants.defaultIterations,
     void Function(double)? onProgress,
   }) async {
     if (photoPaths.isEmpty) {
@@ -47,7 +51,12 @@ class ApiService {
 
     final formData = FormData();
     for (final p in photoPaths) {
-      formData.files.add(MapEntry('files', await MultipartFile.fromFile(p)));
+      formData.files.add(MapEntry(
+          'files', await MultipartFile.fromFile(p, filename: fileNameOf(p))));
+    }
+    if (posesPath != null) {
+      formData.files.add(MapEntry('poses',
+          await MultipartFile.fromFile(posesPath, filename: 'poses.json')));
     }
     formData.fields.addAll([
       MapEntry('trainer', trainer),
@@ -63,7 +72,7 @@ class ApiService {
     required String videoPath,
     String trainer = 'gsplat',
     int fps = 5,
-    int iterations = 15000,
+    int iterations = ApiConstants.defaultIterations,
     void Function(double)? onProgress,
   }) async {
     final formData = FormData.fromMap({
@@ -123,7 +132,9 @@ class ApiService {
     required String serverId,
   }) async {
     final response = await _dio.get(
-      ApiConstants.jobStatusEndpoint(serverId),
+      FeatureFlags.scanApiV2
+          ? ApiConstants.scanStatusEndpoint(serverId)
+          : ApiConstants.jobStatusEndpoint(serverId),
     );
     return ProcessingStatusResponse.fromJson(
       response.data as Map<String, dynamic>,
@@ -150,5 +161,55 @@ class ApiService {
         }
       },
     );
+  }
+
+  // ── 새 서버 계약 (FeatureFlags.scanApiV2) ─────────────────────
+
+  Options get _longOptions => Options(
+        sendTimeout: Duration(milliseconds: ApiConstants.uploadTimeout),
+        receiveTimeout: Duration(milliseconds: ApiConstants.uploadTimeout),
+      );
+
+  @override
+  Future<String> createScan() async {
+    final res = await _dio.post(ApiConstants.scans);
+    final data = res.data;
+    final id = data is Map ? (data['scan_id'] ?? data['id']) : null;
+    if (id == null) throw Exception('서버 응답에 scan_id가 없습니다: $data');
+    return id.toString();
+  }
+
+  @override
+  Future<void> uploadPhotoBatch(String scanId, List<String> photoPaths) async {
+    final form = FormData();
+    for (final p in photoPaths) {
+      form.files.add(MapEntry(
+          'files', await MultipartFile.fromFile(p, filename: fileNameOf(p))));
+    }
+    await _dio.post(ApiConstants.scanPhotosEndpoint(scanId),
+        data: form, options: _longOptions);
+  }
+
+  @override
+  Future<Set<String>> getReceivedFiles(String scanId) async {
+    final res = await _dio.get(ApiConstants.scanEndpoint(scanId));
+    final data = res.data;
+    final list = data is Map ? data['received'] : null;
+    return list is List ? list.map((e) => e.toString()).toSet() : <String>{};
+  }
+
+  @override
+  Future<void> uploadPoses(String scanId, String posesPath) async {
+    final form = FormData.fromMap({
+      'file': await MultipartFile.fromFile(posesPath, filename: 'poses.json'),
+    });
+    await _dio.post(ApiConstants.scanPosesEndpoint(scanId),
+        data: form, options: _longOptions);
+  }
+
+  @override
+  Future<void> startProcessing(String scanId, {required int iterations}) async {
+    await _dio.post(ApiConstants.scanProcessEndpoint(scanId),
+        data: {'iterations': iterations});
   }
 }
