@@ -51,6 +51,8 @@ class ArCaptureScreen extends StatefulWidget {
 class _ArCaptureScreenState extends State<ArCaptureScreen>
     with WidgetsBindingObserver {
   final _storage = LocalStorageService();
+  bool _permanentlyDenied = false;
+  bool _initializing = false;
 
   @override
   void initState() {
@@ -78,18 +80,33 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
   }
 
   Future<void> _init() async {
-    final provider = context.read<ArCaptureProvider>();
-    final perm = await (widget.requestCameraPermission ?? _defaultPermission)();
-    if (!mounted) return;
-    if (perm != CameraPermissionResult.granted) {
-      provider.markPermissionDenied();
-      return;
-    }
-    await provider.start(widget.scanId);
-    if (!mounted || provider.phase != ArCapturePhase.initializing) return;
-    if (!await _storage.isArIntroSeen() && mounted) {
-      final dontShow = await showArCaptureIntro(context);
-      if (dontShow) await _storage.setArIntroSeen();
+    if (_initializing) return;
+    _initializing = true;
+    try {
+      final provider = context.read<ArCaptureProvider>();
+      final perm =
+          await (widget.requestCameraPermission ?? _defaultPermission)();
+      if (!mounted) return;
+      if (perm != CameraPermissionResult.granted) {
+        setState(() => _permanentlyDenied =
+            perm == CameraPermissionResult.permanentlyDenied);
+        provider.markPermissionDenied();
+        return;
+      }
+      // 안내 시트를 볼 사람은 세션 시작 전에 자동 셔터를 멈춰 둔다
+      // (시트 뒤에서 바닥·발을 찍는 것 방지).
+      final showIntro = !await _storage.isArIntroSeen();
+      if (!mounted) return;
+      if (showIntro) provider.setSuspended(true);
+      await provider.start(widget.scanId);
+      if (!mounted) return;
+      if (showIntro && provider.phase == ArCapturePhase.initializing) {
+        final dontShow = await showArCaptureIntro(context);
+        if (dontShow) await _storage.setArIntroSeen();
+      }
+      provider.setSuspended(false);
+    } finally {
+      _initializing = false;
     }
   }
 
@@ -100,6 +117,10 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
     // Play 스토어에서 ARCore 설치 후 돌아온 경우 재확인
     if (provider.phase == ArCapturePhase.needsInstall) {
       provider.start(widget.scanId);
+    }
+    // 설정 앱에서 카메라 권한을 주고 돌아온 경우 처음부터 다시
+    if (provider.phase == ArCapturePhase.permissionDenied) {
+      _init();
     }
   }
 
@@ -118,6 +139,7 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
       navigator.pop();
       return;
     }
+    provider.setSuspended(true);
     final leave = await showGeckoDialog<bool>(
       context: context,
       builder: (ctx) => GeckoDialog(
@@ -137,7 +159,11 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
         ],
       ),
     );
-    if (leave != true || !mounted) return;
+    if (!mounted) return;
+    if (leave != true) {
+      provider.setSuspended(false);
+      return;
+    }
     await _saveProgress();
     if (mounted) navigator.pop();
   }
@@ -190,9 +216,11 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
         return _InfoState(
           icon: Icons.no_photography_outlined,
           title: '카메라 권한이 필요해요',
-          message: '3D 촬영을 위해 카메라 접근을 허용해 주세요.',
-          primaryLabel: '설정 열기',
-          onPrimary: openAppSettings,
+          message: _permanentlyDenied
+              ? '설정 앱에서 카메라 권한을 켠 뒤 돌아와 주세요.'
+              : '3D 촬영을 위해 카메라 접근을 허용해 주세요.',
+          primaryLabel: _permanentlyDenied ? '설정 열기' : '권한 허용하기',
+          onPrimary: _permanentlyDenied ? openAppSettings : _init,
           onBack: () => Navigator.of(context).pop(),
         );
       case ArCapturePhase.error:

@@ -164,6 +164,15 @@ class HomeProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 처리가 시작되면 이어 올리기용 ID는 더 쓰지 않는다(중단 배너·재처리 요청 방지).
+  Future<void> clearSessionUploadScanId(String scanId) async {
+    final idx = _sessions.indexWhere((s) => s.id == scanId);
+    if (idx == -1) return;
+    _sessions[idx].uploadScanId = null;
+    await _storage.saveSessions(_sessions);
+    notifyListeners();
+  }
+
   Future<void> updateSessionModelPath(
       String scanId, String modelPath) async {
     final idx = _sessions.indexWhere((s) => s.id == scanId);

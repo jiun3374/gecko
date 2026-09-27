@@ -38,8 +38,13 @@ class FakeUploadApi implements ScanUploadApi {
     batches.add(photoPaths);
   }
 
+  DioException? receivedError;
+
   @override
-  Future<Set<String>> getReceivedFiles(String scanId) async => received;
+  Future<Set<String>> getReceivedFiles(String scanId) async {
+    if (receivedError != null) throw receivedError!;
+    return received;
+  }
 
   @override
   Future<void> uploadPoses(String scanId, String posesPath) async =>
@@ -99,6 +104,20 @@ void main() {
     expect(api.batches.first.first, '/d/photo_026.jpg');
     expect(progress.first, '25/45');
     expect(progress.last, '45/45');
+  });
+
+  test('서버가 옛 스캔을 잃었으면(404) 새 스캔으로 처음부터 올린다', () async {
+    api.receivedError = http(404);
+    String? created;
+    final id = await uploader.upload(
+      existingScanId: 'scan_gone',
+      photoPaths: paths(3),
+      iterations: 1,
+      onScanCreated: (s) => created = s,
+    );
+    expect(id, 'scan_new');
+    expect(created, 'scan_new');
+    expect(api.batches.expand((b) => b).length, 3);
   });
 
   test('네트워크·5xx는 1s, 2s 백오프로 재시도', () async {

@@ -51,6 +51,7 @@ class ArCaptureProvider extends ChangeNotifier {
   ArCapturePhase _phase = ArCapturePhase.checking;
   CaptureFeedback _feedback = CaptureFeedback.initializing;
   bool _paused = false;
+  bool _suspended = false;
   List<Photo> _photos = [];
   ArPoseEvent? _last;
   bool _busy = false;
@@ -105,6 +106,14 @@ class ArCaptureProvider extends ChangeNotifier {
     final dir = await _storage.getScanDirectory(scanId);
     if (!await dir.exists()) await dir.create(recursive: true);
     _dir = dir;
+    // 목록(JSON)에 없는 파일이 폴더에 남아 있어도 번호가 겹치지 않게 한다.
+    // (삭제 후 같은 이름 재사용 시 이어 올리기가 새 사진을 건너뛰는 문제 방지)
+    await for (final f in dir.list()) {
+      final m = _photoIndex.firstMatch(f.path);
+      if (m != null) {
+        _nextIndex = math.max(_nextIndex, int.parse(m.group(1)!) + 1);
+      }
+    }
     _phase = ArCapturePhase.checking;
     _notify();
 
@@ -135,6 +144,13 @@ class ArCaptureProvider extends ChangeNotifier {
     _notify();
   }
 
+  /// 안내 시트·확인 다이얼로그가 떠 있는 동안 자동 셔터를 멈춘다.
+  /// 사용자 일시정지(togglePause)와 별개이며 start()가 초기화하지 않는다.
+  void setSuspended(bool value) {
+    _suspended = value;
+    _notify();
+  }
+
   void togglePause() {
     _paused = !_paused;
     _feedback = _paused ? CaptureFeedback.paused : CaptureFeedback.ok;
@@ -142,7 +158,9 @@ class ArCaptureProvider extends ChangeNotifier {
   }
 
   Future<void> manualCapture() async {
-    if (_phase != ArCapturePhase.capturing || hasReachedMax) return;
+    if (_phase != ArCapturePhase.capturing || hasReachedMax || _suspended) {
+      return;
+    }
     if (!_trigger.manualAllowed) return;
     await _shoot();
   }
@@ -191,6 +209,8 @@ class ArCaptureProvider extends ChangeNotifier {
       _feedback = CaptureFeedback.maxReached;
     } else if (_paused) {
       _feedback = CaptureFeedback.paused;
+    } else if (_suspended) {
+      _feedback = d.feedback;
     } else {
       _feedback = d.feedback;
       if (d.shoot && !_busy) unawaited(_shoot());
@@ -211,7 +231,7 @@ class ArCaptureProvider extends ChangeNotifier {
       if (r.sharpness < minSharpness) {
         final f = File(r.path);
         if (await f.exists()) await f.delete();
-        _trigger.recordRejected();
+        _trigger.recordRejected(r.timestampNs);
         return;
       }
       _photos.add(Photo(

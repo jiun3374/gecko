@@ -32,9 +32,12 @@ class FakeArApi implements ArCaptureApi {
   Stream<ArPoseEvent> get poseEvents => poses.stream;
   @override
   Stream<String> get sessionErrors => const Stream.empty();
+  int captureCalls = 0;
   @override
-  Future<ArCaptureResult> capture(String path) =>
-      Completer<ArCaptureResult>().future; // 테스트에서는 촬영 완료 안 함
+  Future<ArCaptureResult> capture(String path) {
+    captureCalls++;
+    return Completer<ArCaptureResult>().future; // 테스트에서는 촬영 완료 안 함
+  }
 }
 
 void main() {
@@ -50,7 +53,10 @@ void main() {
   });
   tearDown(() => root.deleteSync(recursive: true));
 
-  Future<void> pumpScreen(WidgetTester tester) async {
+  Future<void> pumpScreen(
+    WidgetTester tester, {
+    Future<CameraPermissionResult> Function()? permission,
+  }) async {
     await tester.pumpWidget(MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => HomeProvider()),
@@ -60,7 +66,8 @@ void main() {
         home: ArCaptureScreen(
           scanId: 's1',
           previewBuilder: (_) => const SizedBox.expand(),
-          requestCameraPermission: () async => CameraPermissionResult.granted,
+          requestCameraPermission:
+              permission ?? () async => CameraPermissionResult.granted,
         ),
       ),
     ));
@@ -73,6 +80,7 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 10)));
       await tester.pump();
     }
+    await tester.pump();
   }
 
   Future<void> emit(WidgetTester tester, {double? light = 0.5}) async {
@@ -86,6 +94,49 @@ void main() {
     await tester.runAsync(() => pumpEventQueue());
     await tester.pump();
   }
+
+  Future<void> waitPhase(WidgetTester tester, ArCapturePhase from) async {
+    for (var i = 0; i < 200 && provider.phase == from; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
+  }
+
+  testWidgets('사전 안내 시트가 떠 있는 동안에는 촬영하지 않는다', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await pumpScreen(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('촬영 전에 확인해 주세요'), findsOneWidget);
+    await emit(tester);
+    expect(api.captureCalls, 0);
+    await tester.tap(find.text('시작하기'));
+    await tester.pumpAndSettle();
+    await emit(tester);
+    expect(api.captureCalls, 1);
+  });
+
+  testWidgets('영구 거부가 아니면 다시 요청 버튼을 보여준다', (tester) async {
+    await pumpScreen(tester,
+        permission: () async => CameraPermissionResult.denied);
+    expect(find.text('카메라 권한이 필요해요'), findsOneWidget);
+    expect(find.text('권한 허용하기'), findsOneWidget);
+  });
+
+  testWidgets('설정에서 권한을 준 뒤 돌아오면 촬영 준비로 넘어간다', (tester) async {
+    var granted = false;
+    await pumpScreen(tester,
+        permission: () async => granted
+            ? CameraPermissionResult.granted
+            : CameraPermissionResult.permanentlyDenied);
+    expect(find.text('설정 열기'), findsOneWidget);
+    granted = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await waitPhase(tester, ArCapturePhase.permissionDenied);
+    await waitPhase(tester, ArCapturePhase.checking);
+    expect(provider.phase, ArCapturePhase.initializing);
+  });
 
   testWidgets('공간 인식 안내가 먼저 보인다', (tester) async {
     await pumpScreen(tester);

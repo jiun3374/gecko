@@ -134,12 +134,22 @@ void main() {
   test('흐림 탈락 후에는 blurry 피드백, 다음 성공 샷에서 해제', () {
     final t = ShotTrigger();
     shoot(t, ev(0));
-    t.recordRejected();
+    t.recordRejected(0);
     expect(t.evaluate(ev(0.5, pos: [0.01, 0, 0])).feedback,
         CaptureFeedback.blurry);
     shoot(t, ev(1.0, pos: [0.3, 0, 0]));
     expect(t.evaluate(ev(1.5, pos: [0.31, 0, 0])).feedback,
         CaptureFeedback.ok);
+  });
+
+  test('흐림 탈락 직후 재시도도 최소 간격(0.4초)을 지킨다', () {
+    final t = ShotTrigger();
+    // 첫 샷 시도 → 탈락
+    expect(t.evaluate(ev(0)).shoot, isTrue);
+    t.recordRejected(0);
+    expect(t.evaluate(ev(0.1)).shoot, isFalse);
+    expect(t.evaluate(ev(0.2)).shoot, isFalse);
+    expect(t.evaluate(ev(0.5)).shoot, isTrue);
   });
 
   test('3m 이상 돌고 시작점 50cm 안으로 오면 한 바퀴 완료 1회', () {

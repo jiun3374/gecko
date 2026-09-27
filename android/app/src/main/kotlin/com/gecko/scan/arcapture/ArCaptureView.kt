@@ -123,7 +123,9 @@ class ArCaptureView(
             ?.let { s.cameraConfig = it }
         val config = Config(s).apply {
             focusMode = Config.FocusMode.AUTO
-            updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
+            // BLOCKING: update()가 새 카메라 프레임(약 30fps)까지 기다린다.
+            // 120Hz 화면에서 불필요한 갱신·재그리기로 발열이 나는 것을 막는다.
+            updateMode = Config.UpdateMode.BLOCKING
             lightEstimationMode = Config.LightEstimationMode.AMBIENT_INTENSITY
             planeFindingMode = Config.PlaneFindingMode.DISABLED
         }

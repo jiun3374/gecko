@@ -199,6 +199,28 @@ void main() {
     expect(p.photos.last.pose!.segment, 3);
   });
 
+  test('안내창·확인창이 떠 있는 동안(suspended)에는 안 찍는다', () async {
+    final p = make();
+    p.setSuspended(true);
+    await p.start('s1');
+    await api.emit(0);
+    expect(p.phase, ArCapturePhase.capturing);
+    expect(p.photoCount, 0);
+    p.setSuspended(false);
+    await api.emit(0.5);
+    expect(p.photoCount, 1);
+  });
+
+  test('폴더에 남은 파일 번호와도 겹치지 않는다', () async {
+    final dir = Directory('${root.path}/s1')..createSync(recursive: true);
+    File('${dir.path}/photo_009.jpg').writeAsBytesSync([1, 2, 3]);
+    final p = make();
+    await p.start('s1');
+    await api.emit(0);
+    expect(p.photos.last.filePath, endsWith('photo_010.jpg'));
+    expect(File('${dir.path}/photo_009.jpg').lengthSync(), 3);
+  });
+
   test('WRITE_FAILED면 error 단계', () async {
     api.errorCode = 'WRITE_FAILED';
     final p = make();

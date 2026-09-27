@@ -80,6 +80,7 @@ class ShotTrigger {
   bool _loopDone = false;
   bool _loopPending = false;
   bool _lastRejected = false;
+  int? _lastAttemptNs;
   int? _lostSinceNs;
   CaptureFeedback _lastFeedback = CaptureFeedback.initializing;
 
@@ -155,6 +156,11 @@ class ShotTrigger {
       return const TriggerDecision(false, CaptureFeedback.rotatingInPlace);
     }
 
+    // 탈락한 시도도 최소 간격을 지킨다 — 흐림이 계속될 때 초당 10회 재촬영(발열) 방지.
+    final attempt = _lastAttemptNs;
+    if (attempt != null && e.timestampNs - attempt < config.minIntervalNs) {
+      return TriggerDecision(false, _idle);
+    }
     final last = _lastShot;
     // 샷 결정에도 _idle을 쓴다 — 흐림 탈락 직후 재촬영 중에는 흐림 안내를 유지.
     if (last == null) return TriggerDecision(true, _idle);
@@ -178,11 +184,16 @@ class ShotTrigger {
     required int timestampNs,
   }) {
     _lastShot = _Shot(position, rotation, timestampNs);
+    _lastAttemptNs = timestampNs;
     _loopStart ??= position;
     _lastRejected = false;
   }
 
-  void recordRejected() => _lastRejected = true;
+  /// 흐림 등으로 샷이 버려졌을 때. [timestampNs]부터 최소 간격 동안 재시도하지 않는다.
+  void recordRejected(int timestampNs) {
+    _lastRejected = true;
+    _lastAttemptNs = timestampNs;
+  }
 
   /// 한 바퀴 완료를 한 번만 true로 돌려준다.
   bool consumeLoopCompleted() {
@@ -193,6 +204,7 @@ class ShotTrigger {
 
   void _resetWorld() {
     _lastShot = null;
+    _lastAttemptNs = null;
     _moveAnchor = null;
     _rotSinceMove = 0;
     _travel = 0;

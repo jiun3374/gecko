@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
@@ -52,18 +53,25 @@ class _UploadScreenState extends State<UploadScreen> {
     );
     if (!mounted) return;
 
-    // 실제 업로드 실행
-    final serverId = await uploadProvider.uploadToServer(
-      widget.scanId,
-      session,
-      onUploadScanCreated: (id) =>
-          homeProvider.updateSessionUploadScanId(widget.scanId, id),
-    );
+    // 실제 업로드 실행 — 긴 업로드 중 화면이 꺼져 앱이 백그라운드로 가지 않게 한다.
+    await _setWakelock(true);
+    final String? serverId;
+    try {
+      serverId = await uploadProvider.uploadToServer(
+        widget.scanId,
+        session,
+        onUploadScanCreated: (id) =>
+            homeProvider.updateSessionUploadScanId(widget.scanId, id),
+      );
+    } finally {
+      await _setWakelock(false);
+    }
     if (!mounted) return;
 
     if (serverId != null) {
       // 성공: serverId 저장 → processing 화면으로 이동
       await homeProvider.updateSessionServerId(widget.scanId, serverId);
+      await homeProvider.clearSessionUploadScanId(widget.scanId);
       if (!mounted) return;
       await homeProvider.updateSessionStatus(
           widget.scanId, ScanStatus.processing);
@@ -72,6 +80,14 @@ class _UploadScreenState extends State<UploadScreen> {
       // 실패: 상태를 failed로 변경 (에러 메시지는 provider가 보유)
       await homeProvider.updateSessionStatus(
           widget.scanId, ScanStatus.failed);
+    }
+  }
+
+  Future<void> _setWakelock(bool on) async {
+    try {
+      on ? await WakelockPlus.enable() : await WakelockPlus.disable();
+    } catch (_) {
+      // 미지원 환경에서는 무시
     }
   }
 

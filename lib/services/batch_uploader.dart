@@ -39,13 +39,20 @@ class BatchUploader {
     void Function(String scanId)? onScanCreated,
     void Function(int uploaded, int total)? onProgress,
   }) async {
-    final String scanId =
-        existingScanId ?? await _retry<String>(api.createScan);
-    if (existingScanId == null) onScanCreated?.call(scanId);
-
-    final received = existingScanId == null
-        ? <String>{}
-        : await _retry(() => api.getReceivedFiles(scanId));
+    var received = <String>{};
+    String? resumed = existingScanId;
+    if (resumed != null) {
+      final id = resumed;
+      try {
+        received = await _retry(() => api.getReceivedFiles(id));
+      } on DioException catch (e) {
+        // 서버가 스캔을 잃었으면(재시작·정리) 새 스캔으로 처음부터 올린다.
+        if (e.response?.statusCode != 404) rethrow;
+        resumed = null;
+      }
+    }
+    final String scanId = resumed ?? await _retry<String>(api.createScan);
+    if (resumed == null) onScanCreated?.call(scanId);
     final total = photoPaths.length;
     final pending = [
       for (final p in photoPaths)
