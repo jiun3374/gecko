@@ -42,7 +42,8 @@ class FakeArApi implements ArCaptureApi {
   Future<ArCaptureResult> capture(String path) async {
     if (errorCode != null) throw ArCaptureException(errorCode!);
     capturedPaths.add(path);
-    await File(path).create(recursive: true);
+    // 동기 생성 — 촬영 경로가 마이크로태스크만으로 끝나 테스트가 시간에 의존하지 않는다.
+    File(path).createSync(recursive: true);
     final e = current!;
     return ArCaptureResult(
       path: path,
@@ -73,12 +74,7 @@ class FakeArApi implements ArCaptureApi {
     await settle();
   }
 
-  /// 촬영 경로는 실제 파일 입출력을 거치므로 마이크로태스크만 비워서는 부족하다.
-  static Future<void> settle() async {
-    for (var i = 0; i < 10; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 5));
-    }
-  }
+  static Future<void> settle() => pumpEventQueue(times: 50);
 }
 
 void main() {
@@ -145,7 +141,12 @@ void main() {
     await p.start('s1');
     await api.emit(0);
     expect(p.photoCount, 0);
-    expect(File(api.capturedPaths.first).existsSync(), isFalse);
+    // 흐린 사진 삭제는 실제 파일 IO라 잠깐 기다린다.
+    final deleted = File(api.capturedPaths.first);
+    for (var i = 0; i < 100 && deleted.existsSync(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(deleted.existsSync(), isFalse);
     await api.emit(0.2, pos: [0.01, 0, 0]);
     expect(p.feedback, CaptureFeedback.blurry);
   });

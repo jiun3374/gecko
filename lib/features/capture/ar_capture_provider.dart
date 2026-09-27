@@ -61,6 +61,7 @@ class ArCaptureProvider extends ChangeNotifier {
   int _loopHintUntilNs = 0;
   int _shotFlashTick = 0;
   String _scanId = '';
+  Directory? _dir;
   StreamSubscription<ArPoseEvent>? _poseSub;
   StreamSubscription<String>? _errSub;
   bool _disposed = false;
@@ -100,6 +101,10 @@ class ArCaptureProvider extends ChangeNotifier {
     await _errSub?.cancel();
     _photos = await _storage.loadPhotos(scanId);
     _computeResumeState();
+    // 저장 폴더는 시작할 때 한 번만 확인한다(촬영마다 파일 IO를 줄임).
+    final dir = await _storage.getScanDirectory(scanId);
+    if (!await dir.exists()) await dir.create(recursive: true);
+    _dir = dir;
     _phase = ArCapturePhase.checking;
     _notify();
 
@@ -194,11 +199,10 @@ class ArCaptureProvider extends ChangeNotifier {
   }
 
   Future<void> _shoot() async {
-    if (_busy || _scanId.isEmpty) return;
+    final dir = _dir;
+    if (_busy || dir == null) return;
     _busy = true;
     try {
-      final dir = await _storage.getScanDirectory(_scanId);
-      if (!await dir.exists()) await dir.create(recursive: true);
       final path =
           '${dir.path}/photo_${_nextIndex.toString().padLeft(3, '0')}.jpg';
       final r = await _api.capture(path);

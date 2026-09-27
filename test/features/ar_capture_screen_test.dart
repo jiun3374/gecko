@@ -64,8 +64,15 @@ void main() {
         ),
       ),
     ));
-    await tester.runAsync(() => pumpEventQueue());
-    await tester.pump();
+    // start()는 저장 폴더 확인(실제 파일 IO)을 거친다 — 준비 단계를 벗어날 때까지 기다린다.
+    // 실제 IO 완료(runAsync)와 테스트 영역 마이크로태스크 진행(pump)을 번갈아 한다.
+    for (var i = 0;
+        i < 200 && provider.phase == ArCapturePhase.checking;
+        i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
   }
 
   Future<void> emit(WidgetTester tester, {double? light = 0.5}) async {
