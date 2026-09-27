@@ -16,6 +16,9 @@ class ArPoseEvent {
   final int timestampNs;
   final int segment;
 
+  /// ARCore가 지금 추적 중인 특징점 수. 적으면 무늬 없는 면(흰 벽·유리)을 보고 있다는 뜻.
+  final int? featureCount;
+
   const ArPoseEvent({
     required this.tracking,
     this.failureReason = 'none',
@@ -24,6 +27,7 @@ class ArPoseEvent {
     this.lightIntensity,
     required this.timestampNs,
     this.segment = 0,
+    this.featureCount,
   });
 
   bool get isTracking => tracking == ArTracking.tracking;
@@ -36,6 +40,7 @@ class ArPoseEvent {
         lightIntensity: lightIntensity,
         timestampNs: timestampNs,
         segment: value,
+        featureCount: featureCount,
       );
 
   factory ArPoseEvent.fromMap(Map<dynamic, dynamic> m) => ArPoseEvent(
@@ -49,6 +54,7 @@ class ArPoseEvent {
         lightIntensity: (m['lightIntensity'] as num?)?.toDouble(),
         timestampNs: (m['timestampNs'] as num?)?.toInt() ?? 0,
         segment: (m['segment'] as num?)?.toInt() ?? 0,
+        featureCount: (m['featureCount'] as num?)?.toInt(),
       );
 }
 

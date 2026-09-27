@@ -3,7 +3,8 @@ import 'ar_pose_event.dart';
 import 'pose_math.dart';
 
 /// 촬영 화면 피드백. 우선순위: trackingLost(Long) > tooDark > tooFast >
-/// rotatingInPlace > blurry > ok. paused/maxReached/initializing은 Provider가 쓴다.
+/// rotatingInPlace > holdStill > lowTexture > blurry > ok.
+/// paused/maxReached/initializing은 Provider가 쓴다.
 enum CaptureFeedback {
   initializing,
   ok,
@@ -12,6 +13,8 @@ enum CaptureFeedback {
   tooDark,
   tooFast,
   rotatingInPlace,
+  holdStill,
+  lowTexture,
   blurry,
   paused,
   maxReached,
@@ -34,6 +37,15 @@ class ShotTriggerConfig {
   final double jitterAngleDeg;
   final double jitterDistanceM;
 
+  /// 멈춤 판정: 최근 [stableWindowNs] 동안 회전 < [stableAngleDeg], 이동 < [stableDistanceM].
+  /// 0.2초·0.6° = 초당 3° — 노출 1/30초·초점 1450px에서 흐림 약 2.5px.
+  final int stableWindowNs;
+  final double stableAngleDeg;
+  final double stableDistanceM;
+
+  /// 추적 특징점이 이보다 적으면 무늬 없는 면 경고(촬영은 막지 않음).
+  final int minFeatures;
+
   const ShotTriggerConfig({
     this.triggerDistanceM = 0.25,
     this.triggerAngleDeg = 12,
@@ -48,6 +60,10 @@ class ShotTriggerConfig {
     this.trackingLostLongNs = 10000000000,
     this.jitterAngleDeg = 0.3,
     this.jitterDistanceM = 0.005,
+    this.stableWindowNs = 200000000,
+    this.stableAngleDeg = 0.6,
+    this.stableDistanceM = 0.01,
+    this.minFeatures = 40,
   });
 }
 
@@ -82,26 +98,14 @@ class ShotTrigger {
   bool _lastRejected = false;
   int? _lastAttemptNs;
   int? _lostSinceNs;
-  CaptureFeedback _lastFeedback = CaptureFeedback.initializing;
+  bool _manualArmed = false;
+  final List<ArPoseEvent> _history = [];
+  static const int _historyNs = 500000000;
 
-  static const _blocking = {
-    CaptureFeedback.initializing,
-    CaptureFeedback.trackingLost,
-    CaptureFeedback.trackingLostLong,
-    CaptureFeedback.tooDark,
-    CaptureFeedback.tooFast,
-  };
-
-  /// 수동 셔터 허용 여부 — 트리거 조건은 무시하고 게이트만 본다.
-  bool get manualAllowed => !_blocking.contains(_lastFeedback);
+  /// 수동 셔터: 위치 조건을 무시하고, 멈추는 순간 한 장 찍는다.
+  void armManual() => _manualArmed = true;
 
   TriggerDecision evaluate(ArPoseEvent e) {
-    final d = _evaluate(e);
-    _lastFeedback = d.feedback;
-    return d;
-  }
-
-  TriggerDecision _evaluate(ArPoseEvent e) {
     final prev = _prev;
     _prev = e;
     if (prev != null && prev.segment != e.segment) _resetWorld();
@@ -110,6 +114,7 @@ class ShotTrigger {
         : null;
 
     if (!e.isTracking) {
+      _history.clear();
       _lostSinceNs ??= e.timestampNs;
       final long = e.timestampNs - _lostSinceNs! >= config.trackingLostLongNs;
       return TriggerDecision(false,
@@ -156,23 +161,50 @@ class ShotTrigger {
       return const TriggerDecision(false, CaptureFeedback.rotatingInPlace);
     }
 
-    // 탈락한 시도도 최소 간격을 지킨다 — 흐림이 계속될 때 초당 10회 재촬영(발열) 방지.
+    _history.add(e);
+    _history.removeWhere((h) => e.timestampNs - h.timestampNs > _historyNs);
+
+    // 탈락한 시도도 최소 간격을 지킨다 — 흐림이 계속될 때 재촬영 폭주(발열) 방지.
     final attempt = _lastAttemptNs;
     if (attempt != null && e.timestampNs - attempt < config.minIntervalNs) {
-      return TriggerDecision(false, _idle);
+      return TriggerDecision(false, _idleFor(e));
     }
+    if (!_wantsShot(e)) return TriggerDecision(false, _idleFor(e));
+    // 찍을 위치에 왔다 — 멈출 때까지 기다린다(움직이며 찍으면 흐림).
+    if (!_isStable(e)) {
+      return const TriggerDecision(false, CaptureFeedback.holdStill);
+    }
+    return TriggerDecision(true, _idleFor(e));
+  }
+
+  bool _wantsShot(ArPoseEvent e) {
+    if (_manualArmed) return true;
     final last = _lastShot;
-    // 샷 결정에도 _idle을 쓴다 — 흐림 탈락 직후 재촬영 중에는 흐림 안내를 유지.
-    if (last == null) return TriggerDecision(true, _idle);
-    if (e.timestampNs - last.timestampNs < config.minIntervalNs) {
-      return TriggerDecision(false, _idle);
+    if (last == null) return true;
+    return distance3(last.position, e.position) >= config.triggerDistanceM ||
+        quatAngleDeg(last.rotation, e.rotation) >= config.triggerAngleDeg;
+  }
+
+  /// 최근 창(0.2초) 안의 모든 자세가 지금 자세와 거의 같고, 창의 80% 이상을 덮으면 멈춤.
+  bool _isStable(ArPoseEvent e) {
+    final window = config.stableWindowNs;
+    var covered = false;
+    for (final h in _history) {
+      final age = e.timestampNs - h.timestampNs;
+      if (age > window) continue;
+      if (distance3(h.position, e.position) >= config.stableDistanceM ||
+          quatAngleDeg(h.rotation, e.rotation) >= config.stableAngleDeg) {
+        return false;
+      }
+      if (age >= window * 0.8) covered = true;
     }
-    final dist = distance3(last.position, e.position);
-    final angle = quatAngleDeg(last.rotation, e.rotation);
-    if (dist >= config.triggerDistanceM || angle >= config.triggerAngleDeg) {
-      return TriggerDecision(true, _idle);
-    }
-    return TriggerDecision(false, _idle);
+    return covered;
+  }
+
+  CaptureFeedback _idleFor(ArPoseEvent e) {
+    final f = e.featureCount;
+    if (f != null && f < config.minFeatures) return CaptureFeedback.lowTexture;
+    return _idle;
   }
 
   CaptureFeedback get _idle =>
@@ -187,12 +219,14 @@ class ShotTrigger {
     _lastAttemptNs = timestampNs;
     _loopStart ??= position;
     _lastRejected = false;
+    _manualArmed = false;
   }
 
   /// 흐림 등으로 샷이 버려졌을 때. [timestampNs]부터 최소 간격 동안 재시도하지 않는다.
   void recordRejected(int timestampNs) {
     _lastRejected = true;
     _lastAttemptNs = timestampNs;
+    _manualArmed = false;
   }
 
   /// 한 바퀴 완료를 한 번만 true로 돌려준다.
@@ -203,6 +237,7 @@ class ShotTrigger {
   }
 
   void _resetWorld() {
+    _history.clear();
     _lastShot = null;
     _lastAttemptNs = null;
     _moveAnchor = null;

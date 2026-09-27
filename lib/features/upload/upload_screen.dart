@@ -9,6 +9,7 @@ import '../../core/widgets/gecko_app_bar.dart';
 import '../../core/widgets/gecko_button.dart';
 import '../../models/capture_mode.dart';
 import '../../models/scan_status.dart';
+import '../capture/ar_capture_provider.dart';
 import '../home/home_provider.dart';
 import 'upload_provider.dart';
 import 'widgets/photo_grid_tile.dart';
@@ -23,7 +24,7 @@ class UploadScreen extends StatefulWidget {
 }
 
 class _UploadScreenState extends State<UploadScreen> {
-  static const int minPhotosRequired = 30;
+  static const int minPhotosRequired = ArCaptureProvider.minPhotos;
 
   @override
   void initState() {

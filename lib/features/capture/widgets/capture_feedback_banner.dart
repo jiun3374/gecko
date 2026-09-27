@@ -10,7 +10,11 @@ String feedbackMessage(CaptureFeedback f) {
     case CaptureFeedback.initializing:
       return '폰을 좌우로 천천히 움직여 공간을 인식시켜 주세요';
     case CaptureFeedback.ok:
-      return '좋아요, 천천히 계속 걸어 주세요';
+      return '좋아요, 한 걸음 옆으로 옮겨 주세요';
+    case CaptureFeedback.holdStill:
+      return '잠깐 멈춰 주세요 — 멈추면 찍혀요';
+    case CaptureFeedback.lowTexture:
+      return '무늬 없는 면이 많아요. 가구·모서리가 함께 보이게 비춰 주세요';
     case CaptureFeedback.trackingLost:
       return '공간을 다시 찾는 중이에요. 천천히 움직여 주세요';
     case CaptureFeedback.trackingLostLong:
@@ -35,6 +39,7 @@ Color _tone(CaptureFeedback f) {
     case CaptureFeedback.ok:
       return GeckoColors.success;
     case CaptureFeedback.initializing:
+    case CaptureFeedback.holdStill:
     case CaptureFeedback.paused:
     case CaptureFeedback.maxReached:
       return GeckoColors.info;
@@ -44,6 +49,7 @@ Color _tone(CaptureFeedback f) {
     case CaptureFeedback.tooDark:
     case CaptureFeedback.tooFast:
     case CaptureFeedback.rotatingInPlace:
+    case CaptureFeedback.lowTexture:
     case CaptureFeedback.blurry:
       return GeckoColors.warning;
   }

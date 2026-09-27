@@ -36,9 +36,12 @@ class ArCaptureProvider extends ChangeNotifier {
         _storage = storage ?? LocalStorageService(),
         _trigger = trigger ?? ShotTrigger();
 
-  static const int minPhotos = 30;
-  static const int recommendedPhotos = 80;
-  static const int maxPhotos = 200;
+  static const int minPhotos = 60;
+  static const int recommendedPhotos = 120;
+  static const int maxPhotos = 250;
+
+  /// 멈춘 순간 연속 프레임 수 — 네이티브가 가장 선명한 1장만 저장한다.
+  static const int burstFrames = 3;
   static const int _maxConsecutiveFailures = 5;
   static const int _loopHintNs = 5000000000;
   static final _photoIndex = RegExp(r'photo_(\d+)\.jpg$');
@@ -52,6 +55,7 @@ class ArCaptureProvider extends ChangeNotifier {
   CaptureFeedback _feedback = CaptureFeedback.initializing;
   bool _paused = false;
   bool _suspended = false;
+  bool _loopCompleted = false;
   List<Photo> _photos = [];
   ArPoseEvent? _last;
   bool _busy = false;
@@ -74,6 +78,9 @@ class ArCaptureProvider extends ChangeNotifier {
   int get photoCount => _photos.length;
   bool get canFinish => _photos.length >= minPhotos;
   bool get hasReachedMax => _photos.length >= maxPhotos;
+
+  /// 방을 한 바퀴 돌았는지(시작점 복귀). 완료 전 확인에 쓴다.
+  bool get hasCompletedLoop => _loopCompleted;
   String? get errorMessage => _errorMessage;
 
   /// 샷이 저장될 때마다 1씩 증가 — 화면 플래시 트리거.
@@ -161,8 +168,10 @@ class ArCaptureProvider extends ChangeNotifier {
     if (_phase != ArCapturePhase.capturing || hasReachedMax || _suspended) {
       return;
     }
-    if (!_trigger.manualAllowed) return;
-    await _shoot();
+    // 바로 찍지 않고, 사용자가 멈추는 순간 찍는다(흐림 방지).
+    _trigger.armManual();
+    _feedback = CaptureFeedback.holdStill;
+    _notify();
   }
 
   void _beginSession() {
@@ -204,6 +213,7 @@ class ArCaptureProvider extends ChangeNotifier {
     final d = _trigger.evaluate(e);
     if (_trigger.consumeLoopCompleted()) {
       _loopHintUntilNs = e.timestampNs + _loopHintNs;
+      _loopCompleted = true;
     }
     if (hasReachedMax) {
       _feedback = CaptureFeedback.maxReached;
@@ -225,7 +235,7 @@ class ArCaptureProvider extends ChangeNotifier {
     try {
       final path =
           '${dir.path}/photo_${_nextIndex.toString().padLeft(3, '0')}.jpg';
-      final r = await _api.capture(path);
+      final r = await _api.capture(path, burst: burstFrames);
       _failures = 0;
       _errorMessage = null;
       if (r.sharpness < minSharpness) {

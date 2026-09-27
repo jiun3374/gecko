@@ -169,7 +169,33 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
   }
 
   Future<void> _finish() async {
+    final provider = context.read<ArCaptureProvider>();
     final home = context.read<HomeProvider>();
+    if (!provider.hasCompletedLoop) {
+      provider.setSuspended(true);
+      final finish = await showGeckoDialog<bool>(
+        context: context,
+        builder: (ctx) => GeckoDialog(
+          title: '아직 한 바퀴를 다 돌지 않았어요',
+          icon: Icons.replay_outlined,
+          message: '시작한 곳으로 돌아올 때까지 찍어야 방 전체가 3D로 만들어져요. '
+              '그래도 끝낼까요?',
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('계속 찍기'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('끝내기'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      provider.setSuspended(false);
+      if (finish != true) return;
+    }
     await _saveProgress();
     await home.updateSessionStatus(widget.scanId, ScanStatus.readyToUpload);
     if (mounted) context.pushReplacement('/upload/${widget.scanId}');

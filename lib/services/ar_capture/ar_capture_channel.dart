@@ -13,8 +13,9 @@ abstract class ArCaptureApi {
   /// 설치가 끝나 바로 쓸 수 있으면 true. 설치 화면으로 넘어갔으면 false.
   Future<bool> requestInstall();
 
-  /// 다음 프레임을 [path]에 JPEG로 저장. 실패 시 [ArCaptureException].
-  Future<ArCaptureResult> capture(String path);
+  /// 연속 [burst]개 프레임 중 가장 선명한 것을 [path]에 JPEG로 저장.
+  /// 실패 시 [ArCaptureException].
+  Future<ArCaptureResult> capture(String path, {int burst = 3});
 
   Stream<ArPoseEvent> get poseEvents;
 
@@ -56,10 +57,10 @@ class MethodChannelArCaptureApi implements ArCaptureApi {
   }
 
   @override
-  Future<ArCaptureResult> capture(String path) async {
+  Future<ArCaptureResult> capture(String path, {int burst = 3}) async {
     try {
-      final m = await _method
-          .invokeMapMethod<String, dynamic>('capture', {'path': path});
+      final m = await _method.invokeMapMethod<String, dynamic>(
+          'capture', {'path': path, 'burst': burst});
       if (m == null) throw const ArCaptureException('NO_IMAGE');
       return ArCaptureResult.fromMap(m);
     } on PlatformException catch (e) {

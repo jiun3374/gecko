@@ -34,7 +34,7 @@ class FakeArApi implements ArCaptureApi {
   Stream<String> get sessionErrors => const Stream.empty();
   int captureCalls = 0;
   @override
-  Future<ArCaptureResult> capture(String path) {
+  Future<ArCaptureResult> capture(String path, {int burst = 3}) {
     captureCalls++;
     return Completer<ArCaptureResult>().future; // 테스트에서는 촬영 완료 안 함
   }
@@ -83,16 +83,23 @@ void main() {
     await tester.pump();
   }
 
+  var clockNs = 0;
+
+  /// 0.3초 동안 30Hz로 같은 자세를 보낸다(멈춰 있는 사람).
   Future<void> emit(WidgetTester tester, {double? light = 0.5}) async {
-    api.poses.add(ArPoseEvent(
-      tracking: ArTracking.tracking,
-      position: const [0, 0, 0],
-      rotation: const [0, 0, 0, 1],
-      lightIntensity: light,
-      timestampNs: 1,
-    ));
-    await tester.runAsync(() => pumpEventQueue());
-    await tester.pump();
+    for (var i = 0; i <= 9; i++) {
+      clockNs += 33333333;
+      api.poses.add(ArPoseEvent(
+        tracking: ArTracking.tracking,
+        position: const [0, 0, 0],
+        rotation: const [0, 0, 0, 1],
+        lightIntensity: light,
+        timestampNs: clockNs,
+        featureCount: 200,
+      ));
+      await tester.runAsync(() => pumpEventQueue());
+      await tester.pump();
+    }
   }
 
   Future<void> waitPhase(WidgetTester tester, ArCapturePhase from) async {
@@ -138,6 +145,28 @@ void main() {
     expect(provider.phase, ArCapturePhase.initializing);
   });
 
+  testWidgets('한 바퀴를 안 돌고 완료하면 한 번 더 확인한다', (tester) async {
+    await tester.runAsync(() async {
+      Directory('${root.path}/s1').createSync(recursive: true);
+      await TestStorage(root).savePhotos('s1', [
+        for (var i = 1; i <= 60; i++)
+          Photo(
+              id: 'p$i',
+              scanId: 's1',
+              filePath: '${root.path}/s1/photo_${i.toString().padLeft(3, '0')}.jpg',
+              capturedAt: DateTime(2026)),
+      ]);
+    });
+    await pumpScreen(tester);
+    await emit(tester);
+    await tester.tap(find.text('완료'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('아직 한 바퀴'), findsOneWidget);
+    await tester.tap(find.text('계속 찍기'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('아직 한 바퀴'), findsNothing);
+  });
+
   testWidgets('공간 인식 안내가 먼저 보인다', (tester) async {
     await pumpScreen(tester);
     // 배너와 가운데 안내 카드 두 곳에 뜬다
@@ -150,10 +179,10 @@ void main() {
     expect(find.textContaining('너무 어두워요'), findsOneWidget);
   });
 
-  testWidgets('30장 미만이면 최소 장수 안내', (tester) async {
+  testWidgets('60장 미만이면 최소 장수 안내', (tester) async {
     await pumpScreen(tester);
     await emit(tester, light: 0.05);
-    expect(find.textContaining('최소 30장'), findsOneWidget);
+    expect(find.textContaining('최소 60장'), findsOneWidget);
   });
 
   testWidgets('사진이 있으면 뒤로가기 시 확인 다이얼로그', (tester) async {

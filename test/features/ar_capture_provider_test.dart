@@ -27,6 +27,7 @@ class FakeArApi implements ArCaptureApi {
   final poses = StreamController<ArPoseEvent>.broadcast();
   final errors = StreamController<String>.broadcast();
   final capturedPaths = <String>[];
+  final bursts = <int>[];
   ArPoseEvent? current;
 
   @override
@@ -39,9 +40,10 @@ class FakeArApi implements ArCaptureApi {
   Stream<String> get sessionErrors => errors.stream;
 
   @override
-  Future<ArCaptureResult> capture(String path) async {
+  Future<ArCaptureResult> capture(String path, {int burst = 3}) async {
     if (errorCode != null) throw ArCaptureException(errorCode!);
     capturedPaths.add(path);
+    bursts.add(burst);
     // 동기 생성 — 촬영 경로가 마이크로태스크만으로 끝나 테스트가 시간에 의존하지 않는다.
     File(path).createSync(recursive: true);
     final e = current!;
@@ -61,17 +63,21 @@ class FakeArApi implements ArCaptureApi {
     );
   }
 
+  /// [tSec]부터 0.3초 동안 30Hz로 같은 자세를 보낸다(멈춰 있는 사람).
   Future<void> emit(double tSec,
       {List<double> pos = const [0, 0, 0], bool tracking = true}) async {
-    current = ArPoseEvent(
-      tracking: tracking ? ArTracking.tracking : ArTracking.paused,
-      position: pos,
-      rotation: const [0, 0, 0, 1],
-      lightIntensity: 0.5,
-      timestampNs: (tSec * 1e9).round(),
-    );
-    poses.add(current!);
-    await settle();
+    for (var i = 0; i <= 9; i++) {
+      current = ArPoseEvent(
+        tracking: tracking ? ArTracking.tracking : ArTracking.paused,
+        position: pos,
+        rotation: const [0, 0, 0, 1],
+        lightIntensity: 0.5,
+        timestampNs: ((tSec + i / 30) * 1e9).round(),
+        featureCount: 200,
+      );
+      poses.add(current!);
+      await settle();
+    }
   }
 
   static Future<void> settle() => pumpEventQueue(times: 50);
@@ -238,13 +244,50 @@ void main() {
     expect(p.phase, ArCapturePhase.error);
   });
 
-  test('canFinish는 30장부터', () async {
+  test('canFinish는 60장부터', () async {
     final p = make();
     await p.start('s1');
-    for (var i = 0; i < 30; i++) {
+    for (var i = 0; i < 59; i++) {
       await api.emit(i.toDouble(), pos: [i * 0.3, 0, 0]);
     }
-    expect(p.photoCount, 30);
+    expect(p.photoCount, 59);
+    expect(p.canFinish, isFalse);
+    await api.emit(59, pos: [59 * 0.3, 0, 0]);
     expect(p.canFinish, isTrue);
+  });
+
+  test('촬영은 3장 연속으로 요청한다(가장 선명한 1장 선택)', () async {
+    final p = make();
+    await p.start('s1');
+    await api.emit(0);
+    expect(api.bursts, [3]);
+  });
+
+  test('수동 셔터: 제자리여도 누르고 멈추면 한 장 찍힌다', () async {
+    final p = make();
+    await p.start('s1');
+    await api.emit(0);
+    await api.emit(1);
+    expect(p.photoCount, 1);
+    await p.manualCapture();
+    await api.emit(2);
+    expect(p.photoCount, 2);
+  });
+
+  test('방을 한 바퀴 돌면 hasCompletedLoop', () async {
+    final p = make();
+    await p.start('s1');
+    final square = <List<double>>[
+      for (var i = 0; i < 4; i++) [i * 0.25, 0, 0],
+      for (var i = 0; i < 4; i++) [1, 0, i * 0.25],
+      for (var i = 4; i > 0; i--) [i * 0.25, 0, 1],
+      for (var i = 4; i >= 0; i--) [0, 0, i * 0.25],
+    ];
+    expect(p.hasCompletedLoop, isFalse);
+    for (var i = 0; i < square.length; i++) {
+      await api.emit(i.toDouble(), pos: square[i]);
+      if (i == 8) expect(p.hasCompletedLoop, isFalse);
+    }
+    expect(p.hasCompletedLoop, isTrue);
   });
 }

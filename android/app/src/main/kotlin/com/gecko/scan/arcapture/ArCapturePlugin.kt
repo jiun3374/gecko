@@ -62,7 +62,7 @@ class ArCapturePlugin(
                 when {
                     path == null -> result.error("BAD_ARGS", "path가 없습니다", null)
                     view == null -> result.error("NO_VIEW", "촬영 화면이 준비되지 않았습니다", null)
-                    else -> view.requestCapture(path, result)
+                    else -> view.requestCapture(path, call.argument<Int>("burst") ?: 3, result)
                 }
             }
             else -> result.notImplemented()

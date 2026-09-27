@@ -27,7 +27,9 @@ class _IntroSheetState extends State<_IntroSheet> {
   static const _items = [
     (Icons.lightbulb_outline, '조명을 모두 켜 주세요'),
     (Icons.door_front_door_outlined, '문과 커튼을 열어 두세요'),
-    (Icons.directions_walk, '벽에서 1.5~2m 떨어져 천천히 걸어 주세요'),
+    (Icons.directions_walk, '한 걸음 옮기고 잠깐 멈추기를 반복해 주세요. 멈추면 찍혀요'),
+    (Icons.straighten, '벽에서 1.5~2m 떨어져 방을 한 바퀴 돌아 주세요'),
+    (Icons.chair_outlined, '흰 벽만 찍지 말고 가구·모서리가 함께 보이게 해 주세요'),
     (Icons.sync_disabled, '제자리에서 돌기만 하면 3D가 만들어지지 않아요'),
   ];
 
@@ -47,7 +49,7 @@ class _IntroSheetState extends State<_IntroSheet> {
                     .titleLarge
                     ?.copyWith(fontWeight: FontWeight.w800)),
             const SizedBox(height: GeckoDimensions.xs),
-            Text('걸어 다니기만 하면 앱이 알아서 사진을 찍어요.',
+            Text('멈출 때마다 앱이 가장 선명한 사진을 골라 찍어요.',
                 style: Theme.of(context)
                     .textTheme
                     .bodyMedium

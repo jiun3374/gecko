@@ -16,7 +16,6 @@ import com.google.ar.core.LightEstimate
 import com.google.ar.core.Session
 import com.google.ar.core.TrackingFailureReason
 import com.google.ar.core.TrackingState
-import com.google.ar.core.exceptions.NotYetAvailableException
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.platform.PlatformView
@@ -38,7 +37,30 @@ class ArCaptureView(
     private val plugin: ArCapturePlugin,
 ) : PlatformView, GLSurfaceView.Renderer, DefaultLifecycleObserver {
 
-    private data class CaptureRequest(val path: String, val result: MethodChannel.Result)
+    private data class CaptureRequest(
+        val path: String,
+        val result: MethodChannel.Result,
+        val burst: Int,
+    )
+
+    /** 연속 촬영 후보 한 장 — 이미지와 그 순간의 포즈·intrinsics. */
+    private class Candidate(
+        val yuv: YuvFrame,
+        val fx: Double,
+        val fy: Double,
+        val cx: Double,
+        val cy: Double,
+        val position: List<Double>,
+        val rotation: List<Double>,
+        val timestampNs: Long,
+        val segment: Int,
+    )
+
+    /** GL 스레드에서만 다루는 진행 중 연속 촬영. */
+    private class Burst(val request: CaptureRequest) {
+        val candidates = mutableListOf<Candidate>()
+        var misses = 0
+    }
 
     private val surfaceView = GLSurfaceView(activity).apply {
         preserveEGLContextOnPause = true
@@ -62,6 +84,7 @@ class ArCaptureView(
     private var resumedOnce = false
     private var lastEventNs = 0L
     private var disposed = false
+    private var collecting: Burst? = null
 
     init {
         // 이미 RESUMED 상태면 addObserver가 즉시 onResume을 불러 세션을 시작한다.
@@ -80,6 +103,9 @@ class ArCaptureView(
         session = null
         io.shutdown()
         pendingCapture.getAndSet(null)?.result?.error("DISPOSED", "촬영 화면이 닫혔습니다", null)
+        // GL 스레드는 위 onPause에서 멈췄으므로 여기서 읽어도 안전하다.
+        collecting?.request?.result?.error("DISPOSED", "촬영 화면이 닫혔습니다", null)
+        collecting = null
         plugin.onViewDisposed(this)
     }
 
@@ -173,7 +199,8 @@ class ArCaptureView(
     // ── 포즈 이벤트 ─────────────────────────────────────────
     private fun maybeSendPose(frame: Frame, camera: Camera) {
         val ts = frame.timestamp
-        if (ts - lastEventNs < 100_000_000L) return
+        // 약 30Hz — 멈춤(흐림 방지) 판정을 촘촘하게 하려고.
+        if (ts - lastEventNs < 30_000_000L) return
         lastEventNs = ts
         val pose = camera.pose
         val q = FloatArray(4)
@@ -190,8 +217,21 @@ class ArCaptureView(
                     if (light.state == LightEstimate.State.VALID) light.pixelIntensity.toDouble() else null,
                 "timestampNs" to ts,
                 "segment" to segment,
+                "featureCount" to featureCount(frame),
             ),
         )
+    }
+
+    /** ARCore가 이 프레임에서 추적 중인 특징점 수. 무늬 없는 면 경고용. */
+    private fun featureCount(frame: Frame): Int? = try {
+        val cloud = frame.acquirePointCloud()
+        try {
+            cloud.points.remaining() / 4
+        } finally {
+            cloud.close()
+        }
+    } catch (e: Exception) {
+        null
     }
 
     private fun trackingName(s: TrackingState): String = when (s) {
@@ -211,16 +251,29 @@ class ArCaptureView(
     }
 
     // ── 촬영 ─────────────────────────────────────────────────
-    fun requestCapture(path: String, result: MethodChannel.Result) {
-        if (!pendingCapture.compareAndSet(null, CaptureRequest(path, result))) {
+    fun requestCapture(path: String, burst: Int, result: MethodChannel.Result) {
+        val request = CaptureRequest(path, result, burst.coerceIn(1, 5))
+        if (!pendingCapture.compareAndSet(null, request)) {
             result.error("BUSY", "이전 촬영을 처리 중입니다", null)
         }
     }
 
+    /**
+     * 연속 [CaptureRequest.burst]개 프레임을 모아 가장 선명한 1장만 저장한다.
+     * 사용자가 멈춘 순간(Dart가 판정)에 요청되므로 연속 프레임은 거의 같은 시점이고,
+     * 손떨림·노이즈 차이만 있다 — 그중 최선을 고른다.
+     */
     private fun handleCapture(frame: Frame, camera: Camera) {
-        val req = pendingCapture.getAndSet(null) ?: return
+        val burst = collecting
+            ?: pendingCapture.getAndSet(null)?.let { Burst(it) }?.also { collecting = it }
+            ?: return
         if (camera.trackingState != TrackingState.TRACKING) {
-            reply { req.result.error("NOT_TRACKING", "트래킹 중이 아닙니다", null) }
+            if (burst.candidates.isEmpty()) {
+                collecting = null
+                reply { burst.request.result.error("NOT_TRACKING", "트래킹 중이 아닙니다", null) }
+            } else {
+                finishBurst(burst)
+            }
             return
         }
         val yuv: YuvFrame = try {
@@ -230,11 +283,17 @@ class ArCaptureView(
             } finally {
                 image.close()
             }
-        } catch (e: NotYetAvailableException) {
-            reply { req.result.error("NO_IMAGE", "카메라 이미지가 아직 없습니다", null) }
-            return
         } catch (e: Exception) {
-            reply { req.result.error("NO_IMAGE", e.message, null) }
+            // 이미지가 아직 없으면 다음 프레임에서 다시. 계속 없으면 모은 것으로 끝낸다.
+            burst.misses += 1
+            if (burst.misses >= 10) {
+                if (burst.candidates.isEmpty()) {
+                    collecting = null
+                    reply { burst.request.result.error("NO_IMAGE", e.message, null) }
+                } else {
+                    finishBurst(burst)
+                }
+            }
             return
         }
 
@@ -244,29 +303,47 @@ class ArCaptureView(
         val pose = camera.pose
         val q = FloatArray(4)
         pose.getRotationQuaternion(q, 0)
-        val position = listOf(pose.tx().toDouble(), pose.ty().toDouble(), pose.tz().toDouble())
-        val rotation = q.map { it.toDouble() }
-        val ts = frame.timestamp
-        val seg = segment
+        burst.candidates.add(
+            Candidate(
+                yuv = yuv,
+                fx = focal[0].toDouble(),
+                fy = focal[1].toDouble(),
+                cx = principal[0].toDouble(),
+                cy = principal[1].toDouble(),
+                position = listOf(pose.tx().toDouble(), pose.ty().toDouble(), pose.tz().toDouble()),
+                rotation = q.map { it.toDouble() },
+                timestampNs = frame.timestamp,
+                segment = segment,
+            ),
+        )
+        if (burst.candidates.size >= burst.request.burst) finishBurst(burst)
+    }
 
+    private fun finishBurst(burst: Burst) {
+        collecting = null
+        val req = burst.request
+        val candidates = burst.candidates.toList()
         try {
             io.execute {
                 try {
-                    val sharpness = grabber.sharpness(yuv)
-                    grabber.writeJpeg(yuv, req.path, 92)
+                    val scores = candidates.map { grabber.sharpness(it.yuv) }
+                    val bestIndex = scores.indices.maxByOrNull { scores[it] } ?: 0
+                    val best = candidates[bestIndex]
+                    grabber.writeJpeg(best.yuv, req.path, 92)
                     val map = mapOf(
                         "path" to req.path,
-                        "width" to yuv.width,
-                        "height" to yuv.height,
-                        "fx" to focal[0].toDouble(),
-                        "fy" to focal[1].toDouble(),
-                        "cx" to principal[0].toDouble(),
-                        "cy" to principal[1].toDouble(),
-                        "position" to position,
-                        "rotation" to rotation,
-                        "sharpness" to sharpness,
-                        "timestampNs" to ts,
-                        "segment" to seg,
+                        "width" to best.yuv.width,
+                        "height" to best.yuv.height,
+                        "fx" to best.fx,
+                        "fy" to best.fy,
+                        "cx" to best.cx,
+                        "cy" to best.cy,
+                        "position" to best.position,
+                        "rotation" to best.rotation,
+                        "sharpness" to scores[bestIndex],
+                        "burstSharpness" to scores,
+                        "timestampNs" to best.timestampNs,
+                        "segment" to best.segment,
                     )
                     reply { req.result.success(map) }
                 } catch (e: Exception) {
