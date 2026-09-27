@@ -1,0 +1,80 @@
+// lib/services/ar_capture/ar_capture_channel.dart
+import 'package:flutter/services.dart';
+
+import 'ar_pose_event.dart';
+
+enum ArAvailability { supported, needsInstall, unsupported, checking }
+
+/// 네이티브 AR 촬영 계약. Android(ARCore)·iOS(ARKit) 공통.
+/// 테스트에서는 가짜 구현을 주입한다.
+abstract class ArCaptureApi {
+  Future<ArAvailability> checkAvailability();
+
+  /// 설치가 끝나 바로 쓸 수 있으면 true. 설치 화면으로 넘어갔으면 false.
+  Future<bool> requestInstall();
+
+  /// 다음 프레임을 [path]에 JPEG로 저장. 실패 시 [ArCaptureException].
+  Future<ArCaptureResult> capture(String path);
+
+  Stream<ArPoseEvent> get poseEvents;
+
+  /// 세션 시작 실패 등 치명적 오류 메시지.
+  Stream<String> get sessionErrors;
+}
+
+class MethodChannelArCaptureApi implements ArCaptureApi {
+  static const _method = MethodChannel('gecko/ar_capture');
+  static const _events = EventChannel('gecko/ar_capture/events');
+
+  Stream<dynamic>? _raw;
+  Stream<dynamic> get _rawEvents => _raw ??= _events.receiveBroadcastStream();
+
+  @override
+  Future<ArAvailability> checkAvailability() async {
+    try {
+      final s = await _method.invokeMethod<String>('checkAvailability');
+      switch (s) {
+        case 'supported':
+          return ArAvailability.supported;
+        case 'needsInstall':
+          return ArAvailability.needsInstall;
+        case 'checking':
+          return ArAvailability.checking;
+        default:
+          return ArAvailability.unsupported;
+      }
+    } on MissingPluginException {
+      // iOS 등 아직 구현 안 된 플랫폼
+      return ArAvailability.unsupported;
+    }
+  }
+
+  @override
+  Future<bool> requestInstall() async {
+    final s = await _method.invokeMethod<String>('requestInstall');
+    return s == 'installed';
+  }
+
+  @override
+  Future<ArCaptureResult> capture(String path) async {
+    try {
+      final m = await _method
+          .invokeMapMethod<String, dynamic>('capture', {'path': path});
+      if (m == null) throw const ArCaptureException('NO_IMAGE');
+      return ArCaptureResult.fromMap(m);
+    } on PlatformException catch (e) {
+      throw ArCaptureException(e.code, e.message);
+    }
+  }
+
+  @override
+  Stream<ArPoseEvent> get poseEvents => _rawEvents
+      .where((e) => e is Map && e['type'] == 'pose')
+      .map((e) => ArPoseEvent.fromMap(e as Map));
+
+  @override
+  Stream<String> get sessionErrors => _rawEvents
+      .where((e) => e is Map && e['type'] == 'error')
+      .map((e) => ((e as Map)['message'] ?? e['code'] ?? '알 수 없는 오류')
+          .toString());
+}
