@@ -1,0 +1,227 @@
+// test/features/ar_capture_provider_test.dart
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gecko/features/capture/ar_capture_provider.dart';
+import 'package:gecko/models/capture_pose.dart';
+import 'package:gecko/models/photo.dart';
+import 'package:gecko/services/ar_capture/ar_capture_channel.dart';
+import 'package:gecko/services/ar_capture/ar_pose_event.dart';
+import 'package:gecko/services/ar_capture/shot_trigger.dart';
+import 'package:gecko/services/local_storage_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class TestStorage extends LocalStorageService {
+  TestStorage(this.root);
+  final Directory root;
+  @override
+  Future<Directory> getScanDirectory(String scanId) async =>
+      Directory('${root.path}/$scanId');
+}
+
+class FakeArApi implements ArCaptureApi {
+  ArAvailability availability = ArAvailability.supported;
+  double sharpness = 150;
+  String? errorCode;
+  final poses = StreamController<ArPoseEvent>.broadcast();
+  final errors = StreamController<String>.broadcast();
+  final capturedPaths = <String>[];
+  ArPoseEvent? current;
+
+  @override
+  Future<ArAvailability> checkAvailability() async => availability;
+  @override
+  Future<bool> requestInstall() async => true;
+  @override
+  Stream<ArPoseEvent> get poseEvents => poses.stream;
+  @override
+  Stream<String> get sessionErrors => errors.stream;
+
+  @override
+  Future<ArCaptureResult> capture(String path) async {
+    if (errorCode != null) throw ArCaptureException(errorCode!);
+    capturedPaths.add(path);
+    await File(path).create(recursive: true);
+    final e = current!;
+    return ArCaptureResult(
+      path: path,
+      width: 1920,
+      height: 1080,
+      fx: 1450,
+      fy: 1450,
+      cx: 960,
+      cy: 540,
+      position: e.position,
+      rotation: e.rotation,
+      sharpness: sharpness,
+      timestampNs: e.timestampNs,
+      segment: e.segment,
+    );
+  }
+
+  Future<void> emit(double tSec,
+      {List<double> pos = const [0, 0, 0], bool tracking = true}) async {
+    current = ArPoseEvent(
+      tracking: tracking ? ArTracking.tracking : ArTracking.paused,
+      position: pos,
+      rotation: const [0, 0, 0, 1],
+      lightIntensity: 0.5,
+      timestampNs: (tSec * 1e9).round(),
+    );
+    poses.add(current!);
+    await settle();
+  }
+
+  /// 촬영 경로는 실제 파일 입출력을 거치므로 마이크로태스크만 비워서는 부족하다.
+  static Future<void> settle() async {
+    for (var i = 0; i < 10; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory root;
+  late TestStorage storage;
+  late FakeArApi api;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    root = await Directory.systemTemp.createTemp('arcap');
+    storage = TestStorage(root);
+    api = FakeArApi();
+  });
+  tearDown(() => root.delete(recursive: true));
+
+  ArCaptureProvider make() =>
+      ArCaptureProvider(api: api, storage: storage, trigger: ShotTrigger());
+
+  test('미지원 기기면 unsupported', () async {
+    api.availability = ArAvailability.unsupported;
+    final p = make();
+    await p.start('s1');
+    expect(p.phase, ArCapturePhase.unsupported);
+  });
+
+  test('설치 필요면 needsInstall', () async {
+    api.availability = ArAvailability.needsInstall;
+    final p = make();
+    await p.start('s1');
+    expect(p.phase, ArCapturePhase.needsInstall);
+  });
+
+  test('트래킹 확보 → capturing, 첫 샷 저장 + 포즈 기록', () async {
+    final p = make();
+    await p.start('s1');
+    expect(p.phase, ArCapturePhase.initializing);
+    await api.emit(0, tracking: false);
+    expect(p.phase, ArCapturePhase.initializing);
+    await api.emit(0.1);
+    expect(p.phase, ArCapturePhase.capturing);
+    expect(p.photoCount, 1);
+    expect(p.photos.first.filePath, endsWith('photo_001.jpg'));
+    expect(p.photos.first.pose!.width, 1920);
+    final saved = await storage.loadPhotos('s1');
+    expect(saved.length, 1);
+    expect(saved.first.pose, isNotNull);
+  });
+
+  test('25cm 걸으면 두 번째 샷, 조금 움직이면 안 찍힘', () async {
+    final p = make();
+    await p.start('s1');
+    await api.emit(0);
+    await api.emit(1, pos: [0.05, 0, 0]);
+    expect(p.photoCount, 1);
+    await api.emit(2, pos: [0.3, 0, 0]);
+    expect(p.photoCount, 2);
+    expect(p.trajectoryXZ.length, 2);
+  });
+
+  test('흐린 사진은 지우고 기록하지 않는다', () async {
+    api.sharpness = 10;
+    final p = make();
+    await p.start('s1');
+    await api.emit(0);
+    expect(p.photoCount, 0);
+    expect(File(api.capturedPaths.first).existsSync(), isFalse);
+    await api.emit(0.2, pos: [0.01, 0, 0]);
+    expect(p.feedback, CaptureFeedback.blurry);
+  });
+
+  test('일시정지 중에는 안 찍는다', () async {
+    final p = make();
+    await p.start('s1');
+    await api.emit(0);
+    p.togglePause();
+    await api.emit(1, pos: [0.5, 0, 0]);
+    expect(p.photoCount, 1);
+    expect(p.feedback, CaptureFeedback.paused);
+    p.togglePause();
+    await api.emit(2, pos: [0.6, 0, 0]);
+    expect(p.photoCount, 2);
+  });
+
+  test('이어 찍기: 번호는 기존 최대+1, segment는 기존 최대+1', () async {
+    const pose = CapturePose(
+      position: [0, 0, 0],
+      rotation: [0, 0, 0, 1],
+      width: 1920,
+      height: 1080,
+      fx: 1,
+      fy: 1,
+      cx: 1,
+      cy: 1,
+      segment: 2,
+      timestampNs: 1,
+    );
+    await storage.savePhotos('s1', [
+      Photo(
+          id: 'a',
+          scanId: 's1',
+          filePath: '${root.path}/s1/photo_001.jpg',
+          capturedAt: DateTime(2026),
+          pose: pose),
+      Photo(
+          id: 'b',
+          scanId: 's1',
+          filePath: '${root.path}/s1/photo_005.jpg',
+          capturedAt: DateTime(2026),
+          pose: pose),
+    ]);
+    final p = make();
+    await p.start('s1');
+    await api.emit(0);
+    expect(p.photoCount, 3);
+    expect(p.photos.last.filePath, endsWith('photo_006.jpg'));
+    expect(p.photos.last.pose!.segment, 3);
+  });
+
+  test('WRITE_FAILED면 error 단계', () async {
+    api.errorCode = 'WRITE_FAILED';
+    final p = make();
+    await p.start('s1');
+    await api.emit(0);
+    expect(p.phase, ArCapturePhase.error);
+    expect(p.errorMessage, contains('저장 공간'));
+  });
+
+  test('세션 오류 이벤트면 error 단계', () async {
+    final p = make();
+    await p.start('s1');
+    api.errors.add('camera busy');
+    await FakeArApi.settle();
+    expect(p.phase, ArCapturePhase.error);
+  });
+
+  test('canFinish는 30장부터', () async {
+    final p = make();
+    await p.start('s1');
+    for (var i = 0; i < 30; i++) {
+      await api.emit(i.toDouble(), pos: [i * 0.3, 0, 0]);
+    }
+    expect(p.photoCount, 30);
+    expect(p.canFinish, isTrue);
+  });
+}

@@ -1,0 +1,268 @@
+// lib/features/capture/ar_capture_provider.dart
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../models/capture_pose.dart';
+import '../../models/photo.dart';
+import '../../services/ar_capture/ar_capture_channel.dart';
+import '../../services/ar_capture/ar_pose_event.dart';
+import '../../services/ar_capture/pose_math.dart';
+import '../../services/ar_capture/shot_trigger.dart';
+import '../../services/local_storage_service.dart';
+
+enum ArCapturePhase {
+  checking,
+  needsInstall,
+  unsupported,
+  permissionDenied,
+  initializing,
+  capturing,
+  error,
+}
+
+/// AR 사진 촬영 상태. 셔터 판정은 [ShotTrigger], 저장은 [LocalStorageService].
+class ArCaptureProvider extends ChangeNotifier {
+  ArCaptureProvider({
+    ArCaptureApi? api,
+    LocalStorageService? storage,
+    ShotTrigger? trigger,
+    this.minSharpness = 60,
+  })  : _api = api ?? MethodChannelArCaptureApi(),
+        _storage = storage ?? LocalStorageService(),
+        _trigger = trigger ?? ShotTrigger();
+
+  static const int minPhotos = 30;
+  static const int recommendedPhotos = 80;
+  static const int maxPhotos = 200;
+  static const int _maxConsecutiveFailures = 5;
+  static const int _loopHintNs = 5000000000;
+  static final _photoIndex = RegExp(r'photo_(\d+)\.jpg$');
+
+  final ArCaptureApi _api;
+  final LocalStorageService _storage;
+  final ShotTrigger _trigger;
+  final double minSharpness;
+
+  ArCapturePhase _phase = ArCapturePhase.checking;
+  CaptureFeedback _feedback = CaptureFeedback.initializing;
+  bool _paused = false;
+  List<Photo> _photos = [];
+  ArPoseEvent? _last;
+  bool _busy = false;
+  int _failures = 0;
+  String? _errorMessage;
+  int _segmentOffset = 0;
+  int _nextIndex = 1;
+  int _loopHintUntilNs = 0;
+  int _shotFlashTick = 0;
+  String _scanId = '';
+  StreamSubscription<ArPoseEvent>? _poseSub;
+  StreamSubscription<String>? _errSub;
+  bool _disposed = false;
+
+  ArCapturePhase get phase => _phase;
+  CaptureFeedback get feedback => _feedback;
+  bool get isPaused => _paused;
+  List<Photo> get photos => List.unmodifiable(_photos);
+  int get photoCount => _photos.length;
+  bool get canFinish => _photos.length >= minPhotos;
+  bool get hasReachedMax => _photos.length >= maxPhotos;
+  String? get errorMessage => _errorMessage;
+
+  /// 샷이 저장될 때마다 1씩 증가 — 화면 플래시 트리거.
+  int get shotFlashTick => _shotFlashTick;
+
+  bool get showLoopHint =>
+      _last != null && _last!.timestampNs < _loopHintUntilNs;
+
+  int get _currentSegment => _last?.segment ?? _segmentOffset;
+
+  /// 현재 segment에서 찍은 샷 위치(XZ). 미니맵용.
+  List<List<double>> get trajectoryXZ => [
+        for (final p in _photos)
+          if (p.pose != null && p.pose!.segment == _currentSegment)
+            [p.pose!.position[0], p.pose!.position[2]],
+      ];
+
+  List<double>? get currentXZ =>
+      _last == null ? null : [_last!.position[0], _last!.position[2]];
+
+  List<double>? get headingXZ => _last == null ? null : forwardXZ(_last!.rotation);
+
+  Future<void> start(String scanId) async {
+    _scanId = scanId;
+    await _poseSub?.cancel();
+    await _errSub?.cancel();
+    _photos = await _storage.loadPhotos(scanId);
+    _computeResumeState();
+    _phase = ArCapturePhase.checking;
+    _notify();
+
+    var a = await _api.checkAvailability();
+    for (var i = 0; i < 20 && a == ArAvailability.checking; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      a = await _api.checkAvailability();
+    }
+    switch (a) {
+      case ArAvailability.supported:
+        _beginSession();
+      case ArAvailability.needsInstall:
+        _phase = ArCapturePhase.needsInstall;
+      case ArAvailability.unsupported:
+      case ArAvailability.checking:
+        _phase = ArCapturePhase.unsupported;
+    }
+    _notify();
+  }
+
+  Future<void> requestInstall() async {
+    final installed = await _api.requestInstall();
+    if (installed) await start(_scanId);
+  }
+
+  void markPermissionDenied() {
+    _phase = ArCapturePhase.permissionDenied;
+    _notify();
+  }
+
+  void togglePause() {
+    _paused = !_paused;
+    _feedback = _paused ? CaptureFeedback.paused : CaptureFeedback.ok;
+    _notify();
+  }
+
+  Future<void> manualCapture() async {
+    if (_phase != ArCapturePhase.capturing || hasReachedMax) return;
+    if (!_trigger.manualAllowed) return;
+    await _shoot();
+  }
+
+  void _beginSession() {
+    _phase = ArCapturePhase.initializing;
+    _feedback = CaptureFeedback.initializing;
+    _poseSub = _api.poseEvents.listen(_onPose);
+    _errSub = _api.sessionErrors.listen((m) {
+      _phase = ArCapturePhase.error;
+      _errorMessage = '카메라를 시작하지 못했어요: $m';
+      _notify();
+    });
+  }
+
+  void _computeResumeState() {
+    var maxSeg = -1;
+    var maxIdx = 0;
+    for (final p in _photos) {
+      if (p.pose != null) maxSeg = math.max(maxSeg, p.pose!.segment);
+      final m = _photoIndex.firstMatch(p.filePath);
+      if (m != null) maxIdx = math.max(maxIdx, int.parse(m.group(1)!));
+    }
+    _segmentOffset = maxSeg + 1;
+    _nextIndex = math.max(maxIdx, _photos.length) + 1;
+  }
+
+  void _onPose(ArPoseEvent raw) {
+    final e = raw.withSegment(raw.segment + _segmentOffset);
+    _last = e;
+    if (_phase == ArCapturePhase.initializing) {
+      if (!e.isTracking) {
+        _notify();
+        return;
+      }
+      _phase = ArCapturePhase.capturing;
+      HapticFeedback.mediumImpact();
+    }
+    if (_phase != ArCapturePhase.capturing) return;
+
+    final d = _trigger.evaluate(e);
+    if (_trigger.consumeLoopCompleted()) {
+      _loopHintUntilNs = e.timestampNs + _loopHintNs;
+    }
+    if (hasReachedMax) {
+      _feedback = CaptureFeedback.maxReached;
+    } else if (_paused) {
+      _feedback = CaptureFeedback.paused;
+    } else {
+      _feedback = d.feedback;
+      if (d.shoot && !_busy) unawaited(_shoot());
+    }
+    _notify();
+  }
+
+  Future<void> _shoot() async {
+    if (_busy || _scanId.isEmpty) return;
+    _busy = true;
+    try {
+      final dir = await _storage.getScanDirectory(_scanId);
+      if (!await dir.exists()) await dir.create(recursive: true);
+      final path =
+          '${dir.path}/photo_${_nextIndex.toString().padLeft(3, '0')}.jpg';
+      final r = await _api.capture(path);
+      _failures = 0;
+      _errorMessage = null;
+      if (r.sharpness < minSharpness) {
+        final f = File(r.path);
+        if (await f.exists()) await f.delete();
+        _trigger.recordRejected();
+        return;
+      }
+      _photos.add(Photo(
+        id: const Uuid().v4(),
+        scanId: _scanId,
+        filePath: r.path,
+        capturedAt: DateTime.now(),
+        sharpness: r.sharpness,
+        pose: CapturePose(
+          position: r.position,
+          rotation: r.rotation,
+          width: r.width,
+          height: r.height,
+          fx: r.fx,
+          fy: r.fy,
+          cx: r.cx,
+          cy: r.cy,
+          segment: r.segment + _segmentOffset,
+          timestampNs: r.timestampNs,
+        ),
+      ));
+      _nextIndex++;
+      await _storage.savePhotos(_scanId, _photos);
+      _trigger.recordShot(
+        position: r.position,
+        rotation: r.rotation,
+        timestampNs: r.timestampNs,
+      );
+      _shotFlashTick++;
+      HapticFeedback.lightImpact();
+    } on ArCaptureException catch (e) {
+      if (e.code == 'WRITE_FAILED') {
+        _phase = ArCapturePhase.error;
+        _errorMessage = '사진을 저장하지 못했어요. 저장 공간을 확인해 주세요.';
+      } else {
+        _failures++;
+        if (_failures >= _maxConsecutiveFailures) {
+          _errorMessage = '사진 저장에 계속 실패하고 있어요. 천천히 움직여 주세요.';
+        }
+      }
+    } finally {
+      _busy = false;
+      _notify();
+    }
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _poseSub?.cancel();
+    _errSub?.cancel();
+    super.dispose();
+  }
+}

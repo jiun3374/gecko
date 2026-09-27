@@ -18,6 +18,7 @@ class LocalStorageService {
   static const _serverUrlKey = 'server_url';
   static const _themeModeKey = 'theme_mode';
   static const _onboardingSeenKey = 'onboarding_seen';
+  static const _arIntroSeenKey = 'ar_capture_intro_seen';
   static const _currentUserKey = 'current_user';
   static const _loggedInKey = 'logged_in';
   static const _annotationsKey = 'annotations';
@@ -94,6 +95,16 @@ class LocalStorageService {
   Future<void> setOnboardingSeen() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_onboardingSeenKey, true);
+  }
+
+  Future<bool> isArIntroSeen() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_arIntroSeenKey) ?? false;
+  }
+
+  Future<void> setArIntroSeen() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_arIntroSeenKey, true);
   }
 
   // ── Annotations ──
