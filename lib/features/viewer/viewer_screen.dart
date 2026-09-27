@@ -42,9 +42,11 @@ class _ViewerBodyState extends State<_ViewerBody> {
   // viewer.html: getWaypoints() pull → 균일 thinning → moveToWaypointIndex()
   static const int _waypointTargetCount = 24; // 추려낼 목표 개수
   List<_WaypointRef> _waypoints = [];
-  int _totalWaypointCount = 0; // thinning 전 원본 개수 (라벨용)
   int _currentWaypoint = -1;
   bool _waypointsFetched = false;
+
+  /// 'walk'(걷기) | 'drone'(드론). 로드 후 뷰어가 고른 모드로 맞춘다.
+  String _viewMode = 'walk';
 
   /// 284개를 _waypointTargetCount 개로 균일 간격(stride) 추림.
   /// 거리/각도 기반 추림은 정식 구현 때 교체 예정 — 지금은 동작 검증용.
@@ -76,7 +78,6 @@ class _ViewerBodyState extends State<_ViewerBody> {
       final thinned = _thinWaypoints(all, _waypointTargetCount);
       if (!mounted) return;
       setState(() {
-        _totalWaypointCount = all.length;
         _waypoints = thinned;
         _currentWaypoint = thinned.isEmpty ? -1 : 0;
       });
@@ -149,6 +150,21 @@ class _ViewerBodyState extends State<_ViewerBody> {
     }
   }
 
+  Future<void> _syncViewMode() async {
+    final mode = await _webController?.evaluateJavascript(
+      source: 'window.getViewMode ? window.getViewMode() : "walk"',
+    );
+    if (!mounted || mode is! String) return;
+    setState(() => _viewMode = mode);
+  }
+
+  void _setViewMode(String mode) {
+    setState(() => _viewMode = mode);
+    _webController?.evaluateJavascript(
+      source: "window.setViewMode && window.setViewMode('$mode');",
+    );
+  }
+
   @override
   void dispose() {
     _server.stop();
@@ -168,9 +184,13 @@ class _ViewerBodyState extends State<_ViewerBody> {
         title: const Text('3D 뷰어'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.route),
-            tooltip: '웨이포인트 불러오기',
-            onPressed: _loadWaypoints,
+            icon: const Icon(Icons.tune),
+            tooltip: '축 보정',
+            onPressed: () {
+              _webController?.evaluateJavascript(
+                source: 'window.toggleFlipBar && window.toggleFlipBar();',
+              );
+            },
           ),
           IconButton(
             icon: const Icon(Icons.restart_alt),
@@ -217,7 +237,10 @@ class _ViewerBodyState extends State<_ViewerBody> {
                         _waypointsFetched = true;
                         Future.delayed(
                           const Duration(milliseconds: 400),
-                          _loadWaypoints,
+                          () {
+                            _loadWaypoints();
+                            _syncViewMode();
+                          },
                         );
                       }
                     }
@@ -265,7 +288,21 @@ class _ViewerBodyState extends State<_ViewerBody> {
               ),
             ),
 
-          // 하단 웨이포인트 컨트롤 (임시 테스트 UI)
+          // 보기 방식 전환 (걷기 / 드론)
+          if (provider.isModelLoaded && provider.errorMessage == null)
+            Positioned(
+              top: MediaQuery.of(context).padding.top + kToolbarHeight + 12,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: _ModeToggle(
+                  mode: _viewMode,
+                  onChanged: _setViewMode,
+                ),
+              ),
+            ),
+
+          // 하단 촬영 지점 이동 (걷기 모드로 그 자리에 선다)
           if (_waypoints.isNotEmpty)
             Positioned(
               left: 0,
@@ -288,8 +325,9 @@ class _ViewerBodyState extends State<_ViewerBody> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      '웨이포인트 ${_currentWaypoint + 1} / ${_waypoints.length}'
-                      '  (원본 $_totalWaypointCount개 추림)',
+                      _currentWaypoint < 0
+                          ? '촬영 지점으로 이동 (${_waypoints.length}곳)'
+                          : '촬영 지점 ${_currentWaypoint + 1} / ${_waypoints.length}',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 12,
@@ -346,4 +384,53 @@ class _WaypointRef {
   final String id;
 
   const _WaypointRef({required this.index, required this.id});
+}
+
+/// 걷기 / 드론 보기 전환 버튼.
+class _ModeToggle extends StatelessWidget {
+  const _ModeToggle({required this.mode, required this.onChanged});
+
+  final String mode;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget item(String value, IconData icon, String label) {
+      final selected = mode == value;
+      return GestureDetector(
+        onTap: selected ? null : () => onChanged(value),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+          decoration: BoxDecoration(
+            color: selected ? GeckoColors.secondary : GeckoColors.glassFill,
+            borderRadius: BorderRadius.circular(GeckoDimensions.radiusFull),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 18, color: GeckoColors.glassText),
+            const SizedBox(width: 6),
+            Text(label,
+                style: const TextStyle(
+                    color: GeckoColors.glassText,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600)),
+          ]),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: GeckoColors.darkBackground.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(GeckoDimensions.radiusFull),
+        border: Border.all(color: GeckoColors.glassBorder),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        item('walk', Icons.directions_walk, '걷기'),
+        const SizedBox(width: 4),
+        item('drone', Icons.flight, '드론'),
+      ]),
+    );
+  }
 }

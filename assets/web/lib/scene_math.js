@@ -1,0 +1,194 @@
+// 3D 뷰어 장면 정렬 수학 (순수 함수, three.js 의존 없음 — node --test 로 검증)
+//
+// 서버 cameras.json(3DGS 표준): position = 카메라 중심, rotation = camera-to-world 3x3,
+// 카메라 좌표계는 OpenCV(COLMAP) — x 오른쪽, y 아래, z 전방. 월드 방향은 임의(대개 +y가 아래).
+// 뷰어(three.js)는 +y 위, 카메라는 −z를 본다.
+//
+// 테스트: test/web/scene_math.test.mjs
+
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+const norm = (a) => Math.sqrt(dot(a, a));
+const normalize = (a) => {
+  const n = norm(a);
+  return n < 1e-12 ? [0, 0, 0] : mul(a, 1 / n);
+};
+const col = (R, j) => [R[0][j], R[1][j], R[2][j]];
+
+export function percentile(values, p) {
+  if (!values || values.length === 0) return null;
+  const s = [...values].sort((x, y) => x - y);
+  const idx = Math.min(s.length - 1, Math.max(0, Math.round(p * (s.length - 1))));
+  return s[idx];
+}
+
+function median(values) {
+  if (!values || values.length === 0) return null;
+  const s = [...values].sort((x, y) => x - y);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+/**
+ * 카메라들의 '실제 위쪽'을 추정한다.
+ * 사람은 폰을 똑바로 든 채 방을 돌며 찍으므로, 사진의 위쪽 축은 모든 카메라에서
+ * 같은 월드 방향을 가리키고(평균 길이 ≈ 1), 오른쪽 축은 빙 돌며 상쇄된다(≈ 0).
+ * - 똑바른 사진: 위 = −y
+ * - 센서 방향(가로) 그대로 저장한 세로 촬영 사진: 위 = −x
+ *   (안드로이드 후면 카메라 SENSOR_ORIENTATION 90° — 사진을 시계방향 90° 돌려야 똑바름)
+ * 일관된 위쪽이 없으면 null.
+ */
+export function estimateUp(cams) {
+  if (!cams || cams.length === 0) return null;
+  let upY = [0, 0, 0];
+  let upX = [0, 0, 0];
+  for (const c of cams) {
+    upY = sub(upY, col(c.rotation, 1));
+    upX = sub(upX, col(c.rotation, 0));
+  }
+  const mY = norm(upY) / cams.length;
+  const mX = norm(upX) / cams.length;
+  if (Math.max(mY, mX) < 0.5) return null;
+  return normalize(mY >= mX ? upY : upX);
+}
+
+/** 단위벡터 a를 b로 돌리는 쿼터니언 [x,y,z,w]. 정반대면 a에 수직인 축으로 180°. */
+export function quatFromTo(a, b) {
+  const u = normalize(a);
+  const v = normalize(b);
+  const d = dot(u, v);
+  if (d > 1 - 1e-9) return [0, 0, 0, 1];
+  if (d < -1 + 1e-9) {
+    let axis = cross(u, [1, 0, 0]);
+    if (norm(axis) < 1e-6) axis = cross(u, [0, 0, 1]);
+    axis = normalize(axis);
+    return [axis[0], axis[1], axis[2], 0];
+  }
+  const c = cross(u, v);
+  const q = [c[0], c[1], c[2], 1 + d];
+  const n = Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+  return q.map((x) => x / n);
+}
+
+export function rotateVec(q, v) {
+  const qv = [q[0], q[1], q[2]];
+  const t = mul(cross(qv, v), 2);
+  return add(add(v, mul(t, q[3])), cross(qv, t));
+}
+
+/** three.js 카메라(−z 전방, +y 위) 기준 yaw(+y축 회전)와 pitch. */
+export function yawPitchFromForward(f) {
+  const n = normalize(f);
+  return {
+    yaw: Math.atan2(-n[0], -n[2]),
+    pitch: Math.asin(Math.max(-1, Math.min(1, n[1]))),
+  };
+}
+
+/**
+ * 장면 정렬 정보.
+ * @param cams cameras.json 배열
+ * @param flip 축 반전 [sx, sy, sz] — 장면에 먼저 적용되는 스케일(수동 보정용)
+ * @returns {
+ *   aligned, quaternion,             // 장면에 줄 회전(flip 다음에 적용)
+ *   cams: [{position, forward}],     // 정렬된 월드 좌표
+ *   eyeY, center, radius, step       // 눈높이, 방 중심(눈높이), 카메라 퍼짐 반경(90%), 인접 간격
+ * }
+ */
+export function buildSceneFrame(cams, flip = [1, 1, 1]) {
+  const S = (v) => [v[0] * flip[0], v[1] * flip[1], v[2] * flip[2]];
+  const valid = (cams || []).filter(
+    (c) => c && Array.isArray(c.position) && Array.isArray(c.rotation),
+  );
+  const flipped = valid.map((c) => ({
+    position: S(c.position),
+    rotation: c.rotation.map((row, i) => row.map((x) => x * flip[i])),
+  }));
+  const up = estimateUp(flipped);
+  const quaternion = up ? quatFromTo(up, [0, 1, 0]) : [0, 0, 0, 1];
+  const out = flipped.map((c) => ({
+    position: rotateVec(quaternion, c.position),
+    forward: normalize(rotateVec(quaternion, col(c.rotation, 2))),
+  }));
+
+  if (out.length === 0) {
+    return { aligned: false, quaternion, cams: [], eyeY: 0, center: [0, 0, 0], radius: 1, step: 0.25 };
+  }
+  const eyeY = median(out.map((c) => c.position[1]));
+  const center = [
+    median(out.map((c) => c.position[0])),
+    eyeY,
+    median(out.map((c) => c.position[2])),
+  ];
+  const horiz = out.map((c) =>
+    Math.hypot(c.position[0] - center[0], c.position[2] - center[2]),
+  );
+  const steps = [];
+  for (let i = 1; i < out.length; i++) {
+    steps.push(norm(sub(out[i].position, out[i - 1].position)));
+  }
+  const radius = Math.max(percentile(horiz, 0.9) || 0, 1e-3);
+  const step = median(steps.filter((s) => s > 1e-6)) || radius / 4;
+  return { aligned: up !== null, quaternion, cams: out, eyeY, center, radius, step };
+}
+
+/**
+ * 카메라 정보와 모델이 같은 좌표계인지 검사한다.
+ * 맞다면 카메라 '앞'(OpenCV +z)에 모델 점이 '뒤'보다 확실히 많이 보인다.
+ * 서버가 PLY만 옮기고(centered) cameras.json은 그대로 두면 앞뒤가 비슷해진다.
+ * @returns {ok, front, back} front/back = 시야(±40°)에 든 점 비율 평균
+ */
+export function camerasMatchScene(cams, points, maxCams = 40) {
+  const valid = (cams || []).filter((c) => c && Array.isArray(c.position) && Array.isArray(c.rotation));
+  if (valid.length === 0 || !points || points.length === 0) return { ok: false, front: 0, back: 0 };
+  const coneCos = Math.cos((40 * Math.PI) / 180);
+  const stride = Math.max(1, Math.floor(valid.length / maxCams));
+  let front = 0;
+  let back = 0;
+  let used = 0;
+  for (let i = 0; i < valid.length; i += stride) {
+    const c = valid[i];
+    const f = normalize(col(c.rotation, 2));
+    let nf = 0;
+    let nb = 0;
+    for (const q of points) {
+      const v = sub(q, c.position);
+      const d = norm(v);
+      if (d < 1e-9) continue;
+      const cosA = dot(v, f) / d;
+      if (cosA > coneCos) nf++;
+      else if (cosA < -coneCos) nb++;
+    }
+    front += nf / points.length;
+    back += nb / points.length;
+    used++;
+  }
+  front /= used;
+  back /= used;
+  return { ok: front >= 0.08 && front > back * 2, front, back };
+}
+
+/**
+ * 걷기 모드 한 프레임 이동. 높이(y)는 유지한다.
+ * @param pos [x,y,z]  @param yaw yawPitchFromForward 규약(0 = −z를 봄)
+ * @param joy [jx, jy] −1~1, jy가 음수(위로 밀기)면 앞으로  @param speed 초당 이동 거리
+ */
+export function walkStep(pos, yaw, joy, speed, dt) {
+  const forward = -joy[1];
+  const strafe = joy[0];
+  const f = [-Math.sin(yaw), -Math.cos(yaw)];
+  const r = [Math.cos(yaw), -Math.sin(yaw)];
+  const s = speed * dt;
+  return [
+    pos[0] + (f[0] * forward + r[0] * strafe) * s,
+    pos[1],
+    pos[2] + (f[1] * forward + r[1] * strafe) * s,
+  ];
+}
