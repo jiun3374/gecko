@@ -83,6 +83,7 @@ Flutter (공통, iOS 재사용)                    Android 네이티브 (Kotlin)
 ### 3.2 바꾸는 파일
 
 - `lib/models/photo.dart`: optional `pose`(CapturePose), `sharpness` 필드. 옛 JSON 호환.
+- `lib/models/scan_session.dart`, `lib/features/home/home_provider.dart`: optional `uploadScanId`(새 계약의 서버 scan_id, 이어 올리기용)와 갱신 메서드.
 - `lib/services/api_service.dart`: `createJobFromPhotos`에 optional `posesPath`. 새 계약 메서드(`createScan`, `uploadPhotoBatch`, `getScanInfo`, `uploadPoses`, `startProcessing`, `getScanStatus`) 추가.
 - `lib/core/constants/api_constants.dart`: 새 계약 엔드포인트.
 - `getProcessingStatus`: 플래그가 켜지면 `GET /scans/{id}/status`, 꺼지면 기존 `GET /jobs/{id}`. 처리 화면·이어붙이기 서비스는 저장소를 거치므로 수정 불필요.
@@ -111,8 +112,9 @@ MethodChannel `gecko/ar_capture`:
 |---|---|---|
 | `checkAvailability` | 없음 | `"supported"` \| `"needsInstall"` \| `"unsupported"` |
 | `requestInstall` | 없음 | `"installed"` \| `"requested"` \| `"failed"` |
-| `capture` | `{path: String}` | `{path, width, height, fx, fy, cx, cy, position:[3], rotation:[4 xyzw], sharpness, timestampNs}` 또는 에러 `NOT_TRACKING` / `NO_IMAGE` / `WRITE_FAILED` |
-| `pause` / `resume` | 없음 | 없음 (촬영 화면 일시정지와 무관, 앱 수명주기용) |
+| `capture` | `{path: String}` | `{path, width, height, fx, fy, cx, cy, position:[3], rotation:[4 xyzw], sharpness, timestampNs, segment}` 또는 에러 `NOT_TRACKING` / `NO_IMAGE` / `WRITE_FAILED` / `BUSY` / `NO_VIEW` |
+
+ARCore 세션의 pause/resume은 네이티브 뷰가 액티비티 수명주기(`DefaultLifecycleObserver`)를 직접 관찰해 처리한다. Dart에서 부를 메서드는 없다. 세션 시작 실패는 이벤트 `{type: "error", code, message}`로 올린다.
 
 EventChannel `gecko/ar_capture/events` (약 10Hz):
 
@@ -216,7 +218,7 @@ GET  /scans/{id}/status          → { status, progress, stage, model_url, camer
 - 일시정지: 자동 셔터만 멈춤, 트래킹 유지.
 - 나가기: GeckoDialog로 "지금까지 찍은 N장은 저장됩니다. 나중에 이어서 찍을 수 있어요" 확인.
 - 촬영·업로드 중 화면 꺼짐 방지(`wakelock_plus`), 촬영 화면 세로 고정.
-- 기존 사진이 있는 세션으로 다시 들어오면 이어 찍는다(번호 이어붙임, segment 증가).
+- 기존 사진이 있는 세션으로 다시 들어오면 이어 찍는다. 파일 번호는 기존 최대 번호 다음부터, segment는 기존 최대 segment + 1부터 시작한다(새 ARCore 세션은 월드 원점이 다르기 때문).
 - 업로드 진행률은 "업로드 45/120장". 중단 시 "업로드가 중단됐어요. 이어서 올리기".
 - 색·간격은 `GeckoColors`와 기존 디자인 토큰만 사용한다.
 
