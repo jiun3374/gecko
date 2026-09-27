@@ -34,6 +34,8 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- ARCore: AR Optional. 미지원 기기도 설치 가능, 사진 촬영만 차단. -->
+        <meta-data android:name="com.google.ar.core" android:value="optional" />
 
         <!-- Unity 풀스크린 진입점. unityLibrary 매니페스트에 activity 선언이 빠진 export가
              많아서 호스트 측에서 영구 선언. :Unity 별도 프로세스로 띄워서 Unity 크래시가

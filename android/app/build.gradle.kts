@@ -54,6 +54,8 @@ android {
 
 dependencies {
     implementation(project(":unityLibrary"))
+    // ARCore — 사진 모드 포즈 기반 자동 촬영 (AR Optional)
+    implementation("com.google.ar:core:1.56.0")
 }
 
 flutter {
