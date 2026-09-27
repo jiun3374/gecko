@@ -10,7 +10,8 @@ import 'batch_uploader.dart';
 class ApiService implements ScanUploadApi {
   late final Dio _dio;
 
-  ApiService({String? baseUrl}) {
+  /// [adapter]는 테스트에서 네트워크 대신 요청을 가로챌 때만 쓴다.
+  ApiService({String? baseUrl, HttpClientAdapter? adapter}) {
     _dio = Dio(BaseOptions(
       baseUrl: baseUrl ?? ApiConstants.baseUrl,
       connectTimeout:
@@ -18,6 +19,8 @@ class ApiService implements ScanUploadApi {
       receiveTimeout:
           Duration(milliseconds: ApiConstants.receiveTimeout),
     ));
+
+    if (adapter != null) _dio.httpClientAdapter = adapter;
 
     // 디버깅용: release에서도 서버 응답 본문을 logcat에 노출.
     // multipart 본문이 길어 requestBody는 끔. responseBody만.
@@ -36,7 +39,7 @@ class ApiService implements ScanUploadApi {
     _dio.options.baseUrl = url;
   }
 
-  /// 사진 N장 업로드하고 처리 작업 생성 (gs_docker POST /jobs).
+  /// 사진 N장 업로드하고 처리 작업 생성 (gs_docker POST /jobs/images).
   /// 'files' 필드(복수)로 multipart에 N개 첨부. [posesPath]가 있으면 'poses' 필드로 첨부.
   Future<String> createJobFromPhotos({
     required List<String> photoPaths,
@@ -63,7 +66,7 @@ class ApiService implements ScanUploadApi {
       MapEntry('iterations', iterations.toString()),
     ]);
 
-    return _postJob(formData, onProgress);
+    return _postJob(ApiConstants.jobsImages, formData, onProgress);
   }
 
   /// 영상 1개 업로드하고 처리 작업 생성 (gs_docker POST /jobs).
@@ -81,15 +84,15 @@ class ApiService implements ScanUploadApi {
       'fps': fps.toString(),
       'iterations': iterations.toString(),
     });
-    return _postJob(formData, onProgress);
+    return _postJob(ApiConstants.jobs, formData, onProgress);
   }
 
   /// 공통 POST + job_id 추출
-  Future<String> _postJob(
-      FormData formData, void Function(double)? onProgress) async {
+  Future<String> _postJob(String endpoint, FormData formData,
+      void Function(double)? onProgress) async {
     try {
       final response = await _dio.post(
-        ApiConstants.jobs,
+        endpoint,
         data: formData,
         options: Options(
           // 전송(sendTimeout)뿐 아니라, 전송 후 서버 응답 대기(receiveTimeout)도

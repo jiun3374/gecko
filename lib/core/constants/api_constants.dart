@@ -10,7 +10,8 @@ abstract class ApiConstants {
   static const String baseUrl = prodBaseUrl;
 
   // Endpoints (gs_docker)
-  static const String jobs = '/jobs';
+  static const String jobs = '/jobs'; // 영상 1개 (필드 file)
+  static const String jobsImages = '/jobs/images'; // 사진 N장 (필드 files)
   static String jobStatusEndpoint(String jobId) => '/jobs/$jobId';
   static String jobLogEndpoint(String jobId) => '/jobs/$jobId/log';
 
