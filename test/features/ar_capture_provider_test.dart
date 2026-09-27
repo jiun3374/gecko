@@ -244,15 +244,15 @@ void main() {
     expect(p.phase, ArCapturePhase.error);
   });
 
-  test('canFinish는 60장부터', () async {
+  test('canFinish는 30장부터', () async {
     final p = make();
     await p.start('s1');
-    for (var i = 0; i < 59; i++) {
+    for (var i = 0; i < 29; i++) {
       await api.emit(i.toDouble(), pos: [i * 0.3, 0, 0]);
     }
-    expect(p.photoCount, 59);
+    expect(p.photoCount, 29);
     expect(p.canFinish, isFalse);
-    await api.emit(59, pos: [59 * 0.3, 0, 0]);
+    await api.emit(29, pos: [29 * 0.3, 0, 0]);
     expect(p.canFinish, isTrue);
   });
 

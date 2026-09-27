@@ -36,7 +36,7 @@ class ArCaptureProvider extends ChangeNotifier {
         _storage = storage ?? LocalStorageService(),
         _trigger = trigger ?? ShotTrigger();
 
-  static const int minPhotos = 60;
+  static const int minPhotos = 30;
   static const int recommendedPhotos = 120;
   static const int maxPhotos = 250;
 

@@ -179,10 +179,10 @@ void main() {
     expect(find.textContaining('너무 어두워요'), findsOneWidget);
   });
 
-  testWidgets('60장 미만이면 최소 장수 안내', (tester) async {
+  testWidgets('30장 미만이면 최소 장수 안내', (tester) async {
     await pumpScreen(tester);
     await emit(tester, light: 0.05);
-    expect(find.textContaining('최소 60장'), findsOneWidget);
+    expect(find.textContaining('최소 30장'), findsOneWidget);
   });
 
   testWidgets('사진이 있으면 뒤로가기 시 확인 다이얼로그', (tester) async {
