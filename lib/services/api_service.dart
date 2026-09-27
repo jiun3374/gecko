@@ -38,7 +38,7 @@ class ApiService {
   Future<String> createJobFromPhotos({
     required List<String> photoPaths,
     String trainer = 'gsplat',
-    int iterations = 3000,
+    int iterations = 15000,
     void Function(double)? onProgress,
   }) async {
     if (photoPaths.isEmpty) {
@@ -63,7 +63,7 @@ class ApiService {
     required String videoPath,
     String trainer = 'gsplat',
     int fps = 5,
-    int iterations = 3000,
+    int iterations = 15000,
     void Function(double)? onProgress,
   }) async {
     final formData = FormData.fromMap({
