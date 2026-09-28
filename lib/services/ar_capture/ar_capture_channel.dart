@@ -1,8 +1,10 @@
 // lib/services/ar_capture/ar_capture_channel.dart
 import 'package:flutter/services.dart';
 
+import '../../core/constants/app_colors.dart';
 import 'ar_pose_event.dart';
 import 'coverage_event.dart';
+import 'paint_event.dart';
 import 'room_model.dart';
 
 enum ArAvailability { supported, needsInstall, unsupported, checking }
@@ -29,6 +31,12 @@ abstract class ArCaptureApi {
 
   /// 공간 인식 평면(약 2Hz) — 바닥·벽·천장.
   Stream<ArPlaneSet> get planeEvents;
+
+  /// 카메라 화면에 벽·바닥 칠하기를 켜고 끈다(네이티브가 매 프레임 그린다).
+  Future<void> setPaint(PaintMode mode);
+
+  /// 칠하기 칸 수(약 2Hz) — 채움 % 표시용.
+  Stream<PaintStats> get paintEvents;
 }
 
 class MethodChannelArCaptureApi implements ArCaptureApi {
@@ -85,6 +93,28 @@ class MethodChannelArCaptureApi implements ArCaptureApi {
   Stream<ArPlaneSet> get planeEvents => _rawEvents
       .where((e) => e is Map && e['type'] == 'planes')
       .map((e) => ArPlaneSet.fromMap(e as Map));
+
+  @override
+  Future<void> setPaint(PaintMode mode) async {
+    try {
+      await _method.invokeMethod<void>('setPaint', {
+        'mode': mode.name,
+        // 안 찍힘, 1장, 인식 중 (ARGB)
+        'colors': [
+          GeckoColors.error.withValues(alpha: 0.4).toARGB32(),
+          GeckoColors.warning.withValues(alpha: 0.35).toARGB32(),
+          GeckoColors.secondary.withValues(alpha: 0.28).toARGB32(),
+        ],
+      });
+    } on MissingPluginException {
+      // 칠하기가 없는 플랫폼 — 무시
+    }
+  }
+
+  @override
+  Stream<PaintStats> get paintEvents => _rawEvents
+      .where((e) => e is Map && e['type'] == 'paint')
+      .map((e) => PaintStats.fromMap(e as Map));
 
   @override
   Stream<CoverageFrame> get coverageEvents => _rawEvents

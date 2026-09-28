@@ -14,6 +14,7 @@ import '../../services/ar_capture/ar_pose_event.dart';
 import '../../services/ar_capture/capture_plan.dart';
 import '../../services/ar_capture/coverage_event.dart';
 import '../../services/ar_capture/coverage_model.dart';
+import '../../services/ar_capture/paint_event.dart';
 import '../../services/ar_capture/room_model.dart';
 import '../../services/ar_capture/pose_math.dart';
 import '../../services/ar_capture/shot_trigger.dart';
@@ -85,6 +86,9 @@ class ArCaptureProvider extends ChangeNotifier {
   final CoverageModel _coverage = CoverageModel();
   CoverageFrame? _lastCoverage;
   List<int> _coverageLevels = const [];
+  StreamSubscription<PaintStats>? _paintSub;
+  PaintStats? _paintStats;
+  PaintMode? _paintMode;
   bool _disposed = false;
 
   ArCapturePhase get phase => _phase;
@@ -160,6 +164,7 @@ class ArCaptureProvider extends ChangeNotifier {
     _stage = CaptureStage.guided;
     _trigger.autoTrigger = false;
     _trigger.disarmManual();
+    _syncPaint();
     _notify();
   }
 
@@ -176,6 +181,7 @@ class ArCaptureProvider extends ChangeNotifier {
     _stage = CaptureStage.free;
     _trigger.autoTrigger = true;
     _trigger.disarmManual();
+    _syncPaint();
     _notify();
   }
 
@@ -215,8 +221,22 @@ class ArCaptureProvider extends ChangeNotifier {
   CoverageFrame? get coverageFrame => _lastCoverage;
   List<int> get coverageLevels => _coverageLevels;
 
-  /// 비춘 표면 중 각도가 다른 2장 이상 찍힌 비율(%).
-  int get fillPercent => (_coverage.fillRatio(_currentSegment) * 100).round();
+  /// 벽·바닥 칠하기 칸 수(현재 segment). 없으면 null.
+  PaintStats? get paintStats {
+    final s = _paintStats;
+    return (s != null && s.segment == _currentSegment && s.total > 0) ? s : null;
+  }
+
+  /// 채움 % 를 보여줄 자료가 있는지
+  bool get hasFillData => paintStats != null || _lastCoverage != null;
+
+  /// 칠한 벽·바닥 중 각도가 다른 2장 이상 찍힌 비율(%).
+  /// 칠하기 칸이 아직 없으면 깊이로 비춘 표면 기준.
+  int get fillPercent {
+    final s = paintStats;
+    final ratio = s != null ? s.ratio : _coverage.fillRatio(_currentSegment);
+    return (ratio * 100).round();
+  }
 
   /// 현재 segment에서 찍은 샷 위치(XZ). 미니맵용.
   List<List<double>> get trajectoryXZ => [
@@ -236,6 +256,7 @@ class ArCaptureProvider extends ChangeNotifier {
     await _errSub?.cancel();
     await _coverageSub?.cancel();
     await _planeSub?.cancel();
+    await _paintSub?.cancel();
     _photos = await _storage.loadPhotos(scanId);
     _computeResumeState();
     // 저장 폴더는 시작할 때 한 번만 확인한다(촬영마다 파일 IO를 줄임).
@@ -309,11 +330,28 @@ class ArCaptureProvider extends ChangeNotifier {
     _poseSub = _api.poseEvents.listen(_onPose);
     _coverageSub = _api.coverageEvents.listen(_onCoverage);
     _planeSub = _api.planeEvents.listen(_onPlanes);
+    _paintSub = _api.paintEvents.listen(_onPaint);
+    _paintMode = null;
+    _syncPaint();
     _errSub = _api.sessionErrors.listen((m) {
       _phase = ArCapturePhase.error;
       _errorMessage = '카메라를 시작하지 못했어요: $m';
       _notify();
     });
+  }
+
+  void _onPaint(PaintStats raw) {
+    _paintStats = raw.withSegment(raw.segment + _segmentOffset);
+    _notify();
+  }
+
+  /// 단계에 맞춰 네이티브 칠하기를 바꾼다: 공간 인식 = 파랑, 촬영 = 빨강/노랑.
+  void _syncPaint() {
+    final mode =
+        _stage == CaptureStage.scanning ? PaintMode.scan : PaintMode.coverage;
+    if (mode == _paintMode) return;
+    _paintMode = mode;
+    unawaited(_api.setPaint(mode).catchError((Object _) {}));
   }
 
   void _onCoverage(CoverageFrame raw) {
@@ -485,6 +523,8 @@ class ArCaptureProvider extends ChangeNotifier {
     _errSub?.cancel();
     _coverageSub?.cancel();
     _planeSub?.cancel();
+    _paintSub?.cancel();
+    unawaited(_api.setPaint(PaintMode.off).catchError((Object _) {}));
     super.dispose();
   }
 }

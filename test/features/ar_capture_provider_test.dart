@@ -12,6 +12,7 @@ import 'dart:typed_data';
 import 'package:gecko/services/ar_capture/ar_capture_channel.dart';
 import 'package:gecko/services/ar_capture/coverage_event.dart';
 import 'package:gecko/services/ar_capture/room_model.dart';
+import 'package:gecko/services/ar_capture/paint_event.dart';
 import 'package:gecko/services/ar_capture/ar_pose_event.dart';
 import 'package:gecko/services/ar_capture/capture_plan.dart';
 import 'package:gecko/services/ar_capture/shot_trigger.dart';
@@ -50,6 +51,12 @@ class FakeArApi implements ArCaptureApi {
   final planes = StreamController<ArPlaneSet>.broadcast();
   @override
   Stream<ArPlaneSet> get planeEvents => planes.stream;
+  final paint = StreamController<PaintStats>.broadcast();
+  final paintModes = <PaintMode>[];
+  @override
+  Stream<PaintStats> get paintEvents => paint.stream;
+  @override
+  Future<void> setPaint(PaintMode mode) async => paintModes.add(mode);
 
   @override
   Future<ArCaptureResult> capture(String path, {int burst = 3}) async {
@@ -210,6 +217,23 @@ void main() {
       expect(p.stage, CaptureStage.free);
       await api.emit(3, pos: [0, 1.4, 0]);
       expect(p.photoCount, 1, reason: '자유 촬영은 멈추면 찍힘');
+    });
+
+    test('칠하기: 공간 인식은 scan, 촬영은 coverage, 채움 %는 칠하기 칸 기준', () async {
+      final p = makeGuided();
+      await p.start('s1');
+      expect(api.paintModes, [PaintMode.scan]);
+      await api.emit(0, pos: [0, 1.4, 0]);
+      expect(p.hasFillData, isFalse);
+      api.paint.add(const PaintStats(200, 50, 0));
+      await FakeArApi.settle();
+      expect(p.hasFillData, isTrue);
+      expect(p.fillPercent, 25);
+      p.startGuided();
+      p.switchToFree();
+      expect(api.paintModes, [PaintMode.scan, PaintMode.coverage]);
+      p.dispose();
+      expect(api.paintModes.last, PaintMode.off);
     });
 
     test('방을 못 찾아도 계획 시작 가능(현재 위치 기준 3×3m 가정)', () async {

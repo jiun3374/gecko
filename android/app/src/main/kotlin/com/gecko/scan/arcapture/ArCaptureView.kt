@@ -35,6 +35,7 @@ import javax.microedition.khronos.opengles.GL10
  * - resume 될 때마다 segment를 올린다(월드 원점이 바뀔 수 있음).
  * - 포즈는 약 10Hz로 EventChannel에 보낸다.
  * - capture 요청은 다음 GL 프레임에서 처리한다(포즈·이미지 같은 프레임).
+ * - 촬영 칠하기([SurfacePaint])를 매 프레임 카메라 화면 위에 그린다.
  */
 class ArCaptureView(
     private val activity: FlutterFragmentActivity,
@@ -58,6 +59,8 @@ class ArCaptureView(
         val rotation: List<Double>,
         val timestampNs: Long,
         val segment: Int,
+        val camToWorld: FloatArray,
+        val depth: SurfacePaint.DepthSample?,
     )
 
     /** GL 스레드에서만 다루는 진행 중 연속 촬영. */
@@ -74,6 +77,10 @@ class ArCaptureView(
         renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
     }
     private val background = BackgroundRenderer()
+    // GL 스레드 전용
+    private val paint = SurfacePaint()
+    private val paintRenderer = PaintRenderer(paint)
+    private var lastDepth: SurfacePaint.DepthSample? = null
     private val grabber = FrameGrabber()
     private val io = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -105,6 +112,7 @@ class ArCaptureView(
     }
 
     init {
+        setPaint(plugin.paintMode, plugin.paintColors)
         // 이미 RESUMED 상태면 addObserver가 즉시 onResume을 불러 세션을 시작한다.
         activity.lifecycle.addObserver(this)
     }
@@ -140,7 +148,14 @@ class ArCaptureView(
                 session = it
             }
             s.resume()
-            if (resumedOnce) segment += 1
+            if (resumedOnce) {
+                segment += 1
+                // 새 segment는 월드 원점이 다를 수 있다 → 칠하기를 처음부터.
+                surfaceView.queueEvent {
+                    paint.clear()
+                    lastDepth = null
+                }
+            }
             resumedOnce = true
             surfaceView.onResume()
         } catch (e: Exception) {
@@ -186,6 +201,7 @@ class ArCaptureView(
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES20.glClearColor(0f, 0f, 0f, 1f)
         background.createOnGlThread()
+        paintRenderer.createOnGlThread()
         textureBound = false
     }
 
@@ -216,6 +232,9 @@ class ArCaptureView(
         }
         background.draw(frame)
         val camera = frame.camera
+        if (camera.trackingState == TrackingState.TRACKING) {
+            paintRenderer.draw(viewProjection(camera))
+        }
         handleCapture(frame, camera)
         maybeSendPose(frame, camera)
         maybeSendCoverage(frame, camera)
@@ -275,7 +294,7 @@ class ArCaptureView(
             val n = COV_COLS * COV_ROWS
             val world = FloatArray(n * 3)
             val texCoords = FloatArray(n * 2)
-            val depthM = FloatArray(n)
+            val depthM = FloatArray(n) // 측정 없는 칸은 0
             val m = FloatArray(16)
             camera.pose.toMatrix(m, 0) // 열 우선, camera -> world
             for (r in 0 until COV_ROWS) {
@@ -307,6 +326,13 @@ class ArCaptureView(
                     world[i * 3 + 2] = m[2] * x + m[6] * y + m[10] * z + m[14]
                 }
             }
+            // 칠하기: 물건에 가린 칸 숨기기 + 사진 가림 검사용으로 보관
+            val sample = SurfacePaint.DepthSample(
+                m, COV_COLS, COV_ROWS, depthM,
+                fx * COV_COLS / w, fy * COV_ROWS / h, cx * COV_COLS / w, cy * COV_ROWS / h,
+            )
+            lastDepth = sample
+            paint.updateVisibility(sample)
             val screen = FloatArray(n * 2)
             frame.transformCoordinates2d(
                 Coordinates2d.TEXTURE_NORMALIZED, texCoords,
@@ -434,6 +460,7 @@ class ArCaptureView(
         if (ts - lastPlanesNs < PLANES_INTERVAL_NS) return
         lastPlanesNs = ts
         val list = ArrayList<Map<String, Any?>>()
+        val inputs = ArrayList<SurfacePaint.PlaneInput>()
         try {
             for (plane in s.getAllTrackables(Plane::class.java)) {
                 if (plane.trackingState != TrackingState.TRACKING || plane.subsumedBy != null) continue
@@ -460,6 +487,21 @@ class ArCaptureView(
                     i += stride
                 }
                 val normal = pose.getTransformedAxis(1, 1f) // 평면 y축 = 법선
+                val paintKind = when (kind) {
+                    "floor" -> SurfacePaint.FLOOR
+                    "wall" -> SurfacePaint.WALL
+                    else -> -1
+                }
+                if (paintKind >= 0) {
+                    inputs.add(
+                        SurfacePaint.PlaneInput(
+                            paintKind,
+                            floatArrayOf(pose.tx(), pose.ty(), pose.tz()),
+                            normal,
+                            out.toFloatArray(),
+                        ),
+                    )
+                }
                 list.add(
                     mapOf(
                         "id" to System.identityHashCode(plane),
@@ -473,6 +515,17 @@ class ArCaptureView(
         } catch (e: Exception) {
             return
         }
+        paint.updatePlanes(inputs)
+        val (total, done) = paint.stats()
+        plugin.sendEvent(
+            mapOf(
+                "type" to "paint",
+                "total" to total,
+                "done" to done,
+                "timestampNs" to ts,
+                "segment" to segment,
+            ),
+        )
         plugin.sendEvent(
             mapOf(
                 "type" to "planes",
@@ -509,6 +562,15 @@ class ArCaptureView(
         TrackingFailureReason.INSUFFICIENT_FEATURES -> "insufficientFeatures"
         TrackingFailureReason.CAMERA_UNAVAILABLE -> "cameraUnavailable"
         else -> "none"
+    }
+
+    // ── 칠하기 설정 ───────────────────────────────────────────
+    /** [mode]: SurfacePaint.MODE_*. [colors]: ARGB — 안 찍힘, 1장, 인식 중. */
+    fun setPaint(mode: Int, colors: List<Int>?) {
+        surfaceView.queueEvent {
+            paint.mode = mode
+            colors?.forEachIndexed { i, c -> if (i < 3) paint.setColor(i, c) }
+        }
     }
 
     // ── 촬영 ─────────────────────────────────────────────────
@@ -564,6 +626,8 @@ class ArCaptureView(
         val pose = camera.pose
         val q = FloatArray(4)
         pose.getRotationQuaternion(q, 0)
+        val camToWorld = FloatArray(16)
+        pose.toMatrix(camToWorld, 0)
         burst.candidates.add(
             Candidate(
                 yuv = yuv,
@@ -575,6 +639,8 @@ class ArCaptureView(
                 rotation = q.map { it.toDouble() },
                 timestampNs = frame.timestamp,
                 segment = segment,
+                camToWorld = camToWorld,
+                depth = lastDepth,
             ),
         )
         if (burst.candidates.size >= burst.request.burst) finishBurst(burst)
@@ -591,6 +657,14 @@ class ArCaptureView(
                     val bestIndex = scores.indices.maxByOrNull { scores[it] } ?: 0
                     val best = candidates[bestIndex]
                     grabber.writeJpeg(best.yuv, req.path, 92)
+                    val paintView = SurfacePaint.View(
+                        best.camToWorld,
+                        best.fx.toFloat(), best.fy.toFloat(), best.cx.toFloat(), best.cy.toFloat(),
+                        best.yuv.width, best.yuv.height, best.depth,
+                    )
+                    surfaceView.queueEvent {
+                        if (best.segment == segment) paint.addView(paintView)
+                    }
                     val map = mapOf(
                         "path" to req.path,
                         "width" to best.yuv.width,

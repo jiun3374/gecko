@@ -30,6 +30,12 @@ class ArCapturePlugin(
     private var eventSink: EventChannel.EventSink? = null
     private var activeView: ArCaptureView? = null
 
+    /** 마지막 칠하기 설정 — 화면이 나중에 만들어져도 적용한다. */
+    var paintMode = SurfacePaint.MODE_OFF
+        private set
+    var paintColors: List<Int>? = null
+        private set
+
     init {
         MethodChannel(messenger, METHOD_CHANNEL).setMethodCallHandler(this)
         EventChannel(messenger, EVENT_CHANNEL).setStreamHandler(this)
@@ -64,6 +70,16 @@ class ArCapturePlugin(
                     view == null -> result.error("NO_VIEW", "촬영 화면이 준비되지 않았습니다", null)
                     else -> view.requestCapture(path, call.argument<Int>("burst") ?: 3, result)
                 }
+            }
+            "setPaint" -> {
+                paintMode = when (call.argument<String>("mode")) {
+                    "scan" -> SurfacePaint.MODE_SCAN
+                    "coverage" -> SurfacePaint.MODE_COVERAGE
+                    else -> SurfacePaint.MODE_OFF
+                }
+                call.argument<List<Number>>("colors")?.let { list -> paintColors = list.map { it.toInt() } }
+                activeView?.setPaint(paintMode, paintColors)
+                result.success(null)
             }
             else -> result.notImplemented()
         }

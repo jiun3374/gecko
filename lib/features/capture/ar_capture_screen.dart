@@ -18,7 +18,6 @@ import 'ar_capture_intro_sheet.dart';
 import 'ar_capture_provider.dart';
 import 'widgets/ar_camera_preview.dart';
 import 'widgets/capture_feedback_banner.dart';
-import 'widgets/coverage_overlay.dart';
 import 'widgets/guide_overlays.dart';
 import '../../services/ar_capture/capture_plan.dart';
 import 'widgets/trajectory_minimap.dart';
@@ -273,12 +272,7 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
       fit: StackFit.expand,
       children: [
         widget.previewBuilder?.call(context) ?? const ArCameraPreview(),
-        if (p.stage == CaptureStage.scanning &&
-            p.planes != null &&
-            p.viewProj != null)
-          SpaceOverlay(planes: p.planes!.planes, viewProj: p.viewProj!),
-        if (p.stage != CaptureStage.scanning && p.coverageFrame != null)
-          CoverageOverlay(frame: p.coverageFrame!, levels: p.coverageLevels),
+        // 바닥·벽 칠하기(파랑/빨강/노랑)는 네이티브가 카메라 화면에 직접 그린다.
         if (p.stage == CaptureStage.guided &&
             p.plan != null &&
             p.viewProj != null)
@@ -296,7 +290,7 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
             children: [
               _TopBar(
                 count: p.photoCount,
-                fillPercent: p.coverageFrame == null ? null : p.fillPercent,
+                fillPercent: p.hasFillData ? p.fillPercent : null,
                 onClose: _confirmExit,
                 title: _topTitle(p),
                 progress: _topProgress(p),

@@ -13,6 +13,7 @@ import 'package:gecko/services/ar_capture/ar_capture_channel.dart';
 import 'package:gecko/services/ar_capture/ar_pose_event.dart';
 import 'package:gecko/services/ar_capture/coverage_event.dart';
 import 'package:gecko/services/ar_capture/room_model.dart';
+import 'package:gecko/services/ar_capture/paint_event.dart';
 import 'package:gecko/services/local_storage_service.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -41,6 +42,12 @@ class FakeArApi implements ArCaptureApi {
   final planes = StreamController<ArPlaneSet>.broadcast();
   @override
   Stream<ArPlaneSet> get planeEvents => planes.stream;
+  final paint = StreamController<PaintStats>.broadcast();
+  final paintModes = <PaintMode>[];
+  @override
+  Stream<PaintStats> get paintEvents => paint.stream;
+  @override
+  Future<void> setPaint(PaintMode mode) async => paintModes.add(mode);
   int captureCalls = 0;
   @override
   Future<ArCaptureResult> capture(String path, {int burst = 3}) {
@@ -178,7 +185,7 @@ void main() {
     expect(find.textContaining('아직 한 바퀴'), findsNothing);
   });
 
-  testWidgets('커버리지: 안 찍힌 칸을 칠하고 채움 %를 보여준다', (tester) async {
+  testWidgets('커버리지: 채움 %를 보여주고, 칠하기 칸이 오면 그 기준으로 바꾼다', (tester) async {
     await pumpScreen(tester);
     await emit(tester, light: 0.05); // 어두워서 촬영 없음
     api.coverage.add(CoverageFrame(
@@ -195,8 +202,13 @@ void main() {
     await tester.runAsync(() => pumpEventQueue());
     await tester.pump();
     expect(find.textContaining('채움 0%'), findsOneWidget);
-    expect(find.byKey(const ValueKey('coverage-overlay')), findsOneWidget);
     expect(provider.coverageLevels, [0, 0]);
+    // 칠하기(네이티브)는 화면에 직접 그리고, 칸 수만 보내 온다.
+    expect(api.paintModes, [PaintMode.coverage]);
+    api.paint.add(const PaintStats(10, 4, 0));
+    await tester.runAsync(() => pumpEventQueue());
+    await tester.pump();
+    expect(find.textContaining('채움 40%'), findsOneWidget);
   });
 
   testWidgets('계획 촬영: 공간 인식 안내 → 이대로 시작 → 표적 안내·건너뛰기', (tester) async {
