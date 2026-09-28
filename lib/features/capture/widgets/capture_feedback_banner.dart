@@ -10,7 +10,7 @@ String feedbackMessage(CaptureFeedback f) {
     case CaptureFeedback.initializing:
       return '폰을 좌우로 천천히 움직여 공간을 인식시켜 주세요';
     case CaptureFeedback.ok:
-      return '좋아요, 한 걸음 옆으로 옮겨 주세요';
+      return '좋아요, 빨간 곳 쪽으로 한 걸음 옮겨 주세요';
     case CaptureFeedback.holdStill:
       return '잠깐 멈춰 주세요 — 멈추면 찍혀요';
     case CaptureFeedback.lowTexture:

@@ -6,7 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gecko/features/capture/ar_capture_provider.dart';
 import 'package:gecko/models/capture_pose.dart';
 import 'package:gecko/models/photo.dart';
+import 'dart:typed_data';
+
 import 'package:gecko/services/ar_capture/ar_capture_channel.dart';
+import 'package:gecko/services/ar_capture/coverage_event.dart';
 import 'package:gecko/services/ar_capture/ar_pose_event.dart';
 import 'package:gecko/services/ar_capture/shot_trigger.dart';
 import 'package:gecko/services/local_storage_service.dart';
@@ -26,6 +29,7 @@ class FakeArApi implements ArCaptureApi {
   String? errorCode;
   final poses = StreamController<ArPoseEvent>.broadcast();
   final errors = StreamController<String>.broadcast();
+  final coverage = StreamController<CoverageFrame>.broadcast();
   final capturedPaths = <String>[];
   final bursts = <int>[];
   ArPoseEvent? current;
@@ -38,6 +42,8 @@ class FakeArApi implements ArCaptureApi {
   Stream<ArPoseEvent> get poseEvents => poses.stream;
   @override
   Stream<String> get sessionErrors => errors.stream;
+  @override
+  Stream<CoverageFrame> get coverageEvents => coverage.stream;
 
   @override
   Future<ArCaptureResult> capture(String path, {int burst = 3}) async {
@@ -242,6 +248,33 @@ void main() {
     api.errors.add('camera busy');
     await FakeArApi.settle();
     expect(p.phase, ArCapturePhase.error);
+  });
+
+  test('커버리지: 정면 점은 찍기 전 빨강(0), 찍은 뒤 노랑(1), 채움 % 갱신', () async {
+    final p = make();
+    await p.start('s1');
+    CoverageFrame wall(int ts) => CoverageFrame(
+          mode: 'depth',
+          cols: 1,
+          rows: 1,
+          world: Float32List.fromList([0, 0, -2]),
+          screen: Float32List.fromList([0.5, 0.5]),
+          position: const [0, 0, 0],
+          rotation: const [0, 0, 0, 1],
+          timestampNs: ts,
+          segment: 0,
+        );
+    await api.emit(0, tracking: false); // 아직 트래킹 전 — 촬영 없음
+    api.coverage.add(wall(1));
+    await FakeArApi.settle();
+    expect(p.coverageLevels, [0]);
+    expect(p.fillPercent, 0);
+    await api.emit(1); // 멈춰 있어 1장 찍힘
+    expect(p.photoCount, 1);
+    api.coverage.add(wall(2000000000));
+    await FakeArApi.settle();
+    expect(p.coverageLevels, [1]);
+    expect(p.coverageFrame, isNotNull);
   });
 
   test('canFinish는 30장부터', () async {

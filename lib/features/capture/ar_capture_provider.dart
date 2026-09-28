@@ -11,6 +11,8 @@ import '../../models/capture_pose.dart';
 import '../../models/photo.dart';
 import '../../services/ar_capture/ar_capture_channel.dart';
 import '../../services/ar_capture/ar_pose_event.dart';
+import '../../services/ar_capture/coverage_event.dart';
+import '../../services/ar_capture/coverage_model.dart';
 import '../../services/ar_capture/pose_math.dart';
 import '../../services/ar_capture/shot_trigger.dart';
 import '../../services/local_storage_service.dart';
@@ -69,6 +71,10 @@ class ArCaptureProvider extends ChangeNotifier {
   Directory? _dir;
   StreamSubscription<ArPoseEvent>? _poseSub;
   StreamSubscription<String>? _errSub;
+  StreamSubscription<CoverageFrame>? _coverageSub;
+  final CoverageModel _coverage = CoverageModel();
+  CoverageFrame? _lastCoverage;
+  List<int> _coverageLevels = const [];
   bool _disposed = false;
 
   ArCapturePhase get phase => _phase;
@@ -91,6 +97,13 @@ class ArCaptureProvider extends ChangeNotifier {
 
   int get _currentSegment => _last?.segment ?? _segmentOffset;
 
+  /// 지금 화면의 커버리지 샘플과 칸별 단계(−1 없음, 0 빨강, 1 노랑, 2 투명).
+  CoverageFrame? get coverageFrame => _lastCoverage;
+  List<int> get coverageLevels => _coverageLevels;
+
+  /// 비춘 표면 중 각도가 다른 2장 이상 찍힌 비율(%).
+  int get fillPercent => (_coverage.fillRatio(_currentSegment) * 100).round();
+
   /// 현재 segment에서 찍은 샷 위치(XZ). 미니맵용.
   List<List<double>> get trajectoryXZ => [
         for (final p in _photos)
@@ -107,6 +120,7 @@ class ArCaptureProvider extends ChangeNotifier {
     _scanId = scanId;
     await _poseSub?.cancel();
     await _errSub?.cancel();
+    await _coverageSub?.cancel();
     _photos = await _storage.loadPhotos(scanId);
     _computeResumeState();
     // 저장 폴더는 시작할 때 한 번만 확인한다(촬영마다 파일 IO를 줄임).
@@ -178,11 +192,44 @@ class ArCaptureProvider extends ChangeNotifier {
     _phase = ArCapturePhase.initializing;
     _feedback = CaptureFeedback.initializing;
     _poseSub = _api.poseEvents.listen(_onPose);
+    _coverageSub = _api.coverageEvents.listen(_onCoverage);
     _errSub = _api.sessionErrors.listen((m) {
       _phase = ArCapturePhase.error;
       _errorMessage = '카메라를 시작하지 못했어요: $m';
       _notify();
     });
+  }
+
+  void _onCoverage(CoverageFrame raw) {
+    final f = raw.withSegment(raw.segment + _segmentOffset);
+    _lastCoverage = f;
+    _coverage.addSurface(f);
+    _coverageLevels = _coverage.levels(f);
+    _notify();
+  }
+
+  /// 저장된 사진을 커버리지에 반영. 그 순간의 깊이 격자가 있으면 가림 검사에 쓴다
+  /// (멈춰서 찍으므로 직전 0.5초 안의 샘플은 같은 장면).
+  void _addCoverageView(ArCaptureResult r, int segment) {
+    final c = _lastCoverage;
+    final depth = (c != null &&
+            c.segment == segment &&
+            (c.timestampNs - r.timestampNs).abs() < 500000000)
+        ? c.depth
+        : null;
+    _coverage.addView(CoverageView(
+      position: r.position,
+      rotation: r.rotation,
+      fx: r.fx,
+      fy: r.fy,
+      cx: r.cx,
+      cy: r.cy,
+      width: r.width,
+      height: r.height,
+      depth: depth,
+      segment: segment,
+    ));
+    if (c != null) _coverageLevels = _coverage.levels(c);
   }
 
   void _computeResumeState() {
@@ -264,6 +311,7 @@ class ArCaptureProvider extends ChangeNotifier {
         ),
       ));
       _nextIndex++;
+      _addCoverageView(r, r.segment + _segmentOffset);
       await _storage.savePhotos(_scanId, _photos);
       _trigger.recordShot(
         position: r.position,
@@ -297,6 +345,7 @@ class ArCaptureProvider extends ChangeNotifier {
     _disposed = true;
     _poseSub?.cancel();
     _errSub?.cancel();
+    _coverageSub?.cancel();
     super.dispose();
   }
 }

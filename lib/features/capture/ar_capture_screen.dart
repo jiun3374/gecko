@@ -18,6 +18,7 @@ import 'ar_capture_intro_sheet.dart';
 import 'ar_capture_provider.dart';
 import 'widgets/ar_camera_preview.dart';
 import 'widgets/capture_feedback_banner.dart';
+import 'widgets/coverage_overlay.dart';
 import 'widgets/trajectory_minimap.dart';
 
 enum CameraPermissionResult { granted, denied, permanentlyDenied }
@@ -270,11 +271,17 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
       fit: StackFit.expand,
       children: [
         widget.previewBuilder?.call(context) ?? const ArCameraPreview(),
+        if (p.coverageFrame != null)
+          CoverageOverlay(frame: p.coverageFrame!, levels: p.coverageLevels),
         _ShotFlash(tick: p.shotFlashTick),
         SafeArea(
           child: Column(
             children: [
-              _TopBar(count: p.photoCount, onClose: _confirmExit),
+              _TopBar(
+                count: p.photoCount,
+                fillPercent: p.coverageFrame == null ? null : p.fillPercent,
+                onClose: _confirmExit,
+              ),
               const SizedBox(height: GeckoDimensions.sm),
               Padding(
                 padding:
@@ -324,14 +331,18 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.count, required this.onClose});
+  const _TopBar({required this.count, this.fillPercent, required this.onClose});
   final int count;
+
+  /// 비춘 표면 중 다각도로 찍힌 비율. 커버리지 정보가 없으면 null(표시 안 함).
+  final int? fillPercent;
   final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
-    final progress =
-        math.min(1.0, count / ArCaptureProvider.recommendedPhotos);
+    final progress = fillPercent != null
+        ? math.min(1.0, fillPercent! / 100)
+        : math.min(1.0, count / ArCaptureProvider.recommendedPhotos);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
           GeckoDimensions.xs, GeckoDimensions.xs, GeckoDimensions.md, 0),
@@ -347,7 +358,9 @@ class _TopBar extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  '$count장 / 권장 ${ArCaptureProvider.recommendedPhotos}',
+                  fillPercent == null
+                      ? '$count장 / 권장 ${ArCaptureProvider.recommendedPhotos}'
+                      : '$count장 · 채움 $fillPercent%',
                   style: const TextStyle(
                     color: GeckoColors.glassText,
                     fontSize: 15,

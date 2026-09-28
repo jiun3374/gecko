@@ -2,6 +2,7 @@ package com.gecko.scan.arcapture
 
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
+import android.opengl.Matrix
 import android.os.Handler
 import android.os.Looper
 import android.view.View
@@ -11,6 +12,7 @@ import com.google.ar.core.Camera
 import com.google.ar.core.CameraConfig
 import com.google.ar.core.CameraConfigFilter
 import com.google.ar.core.Config
+import com.google.ar.core.Coordinates2d
 import com.google.ar.core.Frame
 import com.google.ar.core.LightEstimate
 import com.google.ar.core.Session
@@ -19,6 +21,7 @@ import com.google.ar.core.TrackingState
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.platform.PlatformView
+import java.nio.ByteOrder
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicReference
@@ -85,6 +88,17 @@ class ArCaptureView(
     private var lastEventNs = 0L
     private var disposed = false
     private var collecting: Burst? = null
+    private var depthSupported = false
+    private var lastCoverageNs = 0L
+
+    companion object {
+        // 커버리지 격자(깊이 이미지를 이 칸 수로 샘플) — 설계: docs/superpowers/specs/2026-09-28-coverage-overlay-design.md
+        private const val COV_COLS = 32
+        private const val COV_ROWS = 24
+        private const val COV_INTERVAL_NS = 200_000_000L // 약 5Hz
+        private const val MAX_DEPTH_MM = 8000
+        private const val MAX_POINTS = 400
+    }
 
     init {
         // 이미 RESUMED 상태면 addObserver가 즉시 onResume을 불러 세션을 시작한다.
@@ -154,6 +168,11 @@ class ArCaptureView(
             updateMode = Config.UpdateMode.BLOCKING
             lightEstimationMode = Config.LightEstimationMode.AMBIENT_INTENSITY
             planeFindingMode = Config.PlaneFindingMode.DISABLED
+            // 촬영 커버리지용 깊이(동작 기반 추정). 미지원 기기는 특징점으로 대체.
+            if (s.isDepthModeSupported(Config.DepthMode.AUTOMATIC)) {
+                depthMode = Config.DepthMode.AUTOMATIC
+                depthSupported = true
+            }
         }
         s.configure(config)
     }
@@ -194,6 +213,174 @@ class ArCaptureView(
         val camera = frame.camera
         handleCapture(frame, camera)
         maybeSendPose(frame, camera)
+        maybeSendCoverage(frame, camera)
+    }
+
+    // ── 촬영 커버리지 ─────────────────────────────────────────
+    private fun maybeSendCoverage(frame: Frame, camera: Camera) {
+        if (camera.trackingState != TrackingState.TRACKING) return
+        val ts = frame.timestamp
+        if (ts - lastCoverageNs < COV_INTERVAL_NS) return
+        lastCoverageNs = ts
+        val event = (if (depthSupported) depthCoverage(frame, camera) else null)
+            ?: pointCoverage(frame, camera)
+            ?: return
+        plugin.sendEvent(event)
+    }
+
+    private fun poseFields(frame: Frame, camera: Camera): Map<String, Any?> {
+        val pose = camera.pose
+        val q = FloatArray(4)
+        pose.getRotationQuaternion(q, 0)
+        return mapOf(
+            "position" to listOf(pose.tx().toDouble(), pose.ty().toDouble(), pose.tz().toDouble()),
+            "rotation" to q.map { it.toDouble() },
+            "timestampNs" to frame.timestamp,
+            "segment" to segment,
+        )
+    }
+
+    /** 깊이 이미지를 격자로 샘플 → 칸마다 월드 좌표·화면 좌표·깊이(m). 깊이 없으면 null. */
+    private fun depthCoverage(frame: Frame, camera: Camera): Map<String, Any?>? {
+        val image = try {
+            frame.acquireDepthImage16Bits()
+        } catch (e: Exception) {
+            return null // 아직 없음(움직이기 전) 등
+        }
+        try {
+            val w = image.width
+            val h = image.height
+            val plane = image.planes[0]
+            val buf = plane.buffer.order(ByteOrder.LITTLE_ENDIAN)
+            val rowStride = plane.rowStride
+            val pixelStride = plane.pixelStride
+            // 깊이 이미지는 카메라 텍스처와 정렬 → 텍스처 intrinsics를 깊이 해상도로 축소
+            val intr = camera.textureIntrinsics
+            val dims = intr.imageDimensions
+            val focal = intr.focalLength
+            val pp = intr.principalPoint
+            val sx = w.toFloat() / dims[0]
+            val sy = h.toFloat() / dims[1]
+            val fx = focal[0] * sx
+            val fy = focal[1] * sy
+            val cx = pp[0] * sx
+            val cy = pp[1] * sy
+
+            val n = COV_COLS * COV_ROWS
+            val world = FloatArray(n * 3)
+            val texCoords = FloatArray(n * 2)
+            val depthM = FloatArray(n)
+            val m = FloatArray(16)
+            camera.pose.toMatrix(m, 0) // 열 우선, camera -> world
+            for (r in 0 until COV_ROWS) {
+                for (c in 0 until COV_COLS) {
+                    val i = r * COV_COLS + c
+                    val nu = (c + 0.5f) / COV_COLS
+                    val nv = (r + 0.5f) / COV_ROWS
+                    texCoords[i * 2] = nu
+                    texCoords[i * 2 + 1] = nv
+                    val u = nu * w
+                    val v = nv * h
+                    val px = u.toInt().coerceIn(0, w - 1)
+                    val py = v.toInt().coerceIn(0, h - 1)
+                    val mm = buf.getShort(py * rowStride + px * pixelStride).toInt() and 0xFFFF
+                    if (mm == 0 || mm > MAX_DEPTH_MM) {
+                        world[i * 3] = Float.NaN
+                        world[i * 3 + 1] = Float.NaN
+                        world[i * 3 + 2] = Float.NaN
+                        continue
+                    }
+                    val d = mm / 1000f
+                    depthM[i] = d
+                    // GL 카메라 좌표(+y 위, -z 전방)
+                    val x = (u - cx) / fx * d
+                    val y = -(v - cy) / fy * d
+                    val z = -d
+                    world[i * 3] = m[0] * x + m[4] * y + m[8] * z + m[12]
+                    world[i * 3 + 1] = m[1] * x + m[5] * y + m[9] * z + m[13]
+                    world[i * 3 + 2] = m[2] * x + m[6] * y + m[10] * z + m[14]
+                }
+            }
+            val screen = FloatArray(n * 2)
+            frame.transformCoordinates2d(
+                Coordinates2d.TEXTURE_NORMALIZED, texCoords,
+                Coordinates2d.VIEW_NORMALIZED, screen,
+            )
+            return mapOf(
+                "type" to "coverage",
+                "mode" to "depth",
+                "cols" to COV_COLS,
+                "rows" to COV_ROWS,
+                "world" to world,
+                "screen" to screen,
+                "depth" to depthM,
+                // 격자 칸 단위 intrinsics (가림 검사용)
+                "depthFx" to (fx * COV_COLS / w).toDouble(),
+                "depthFy" to (fy * COV_ROWS / h).toDouble(),
+                "depthCx" to (cx * COV_COLS / w).toDouble(),
+                "depthCy" to (cy * COV_ROWS / h).toDouble(),
+            ) + poseFields(frame, camera)
+        } catch (e: Exception) {
+            return null
+        } finally {
+            image.close()
+        }
+    }
+
+    /** 깊이 미지원 기기: ARCore 특징점을 화면에 투영(가림 검사 없음). */
+    private fun pointCoverage(frame: Frame, camera: Camera): Map<String, Any?>? {
+        val cloud = try {
+            frame.acquirePointCloud()
+        } catch (e: Exception) {
+            return null
+        }
+        try {
+            val pts = cloud.points
+            val n = minOf(pts.remaining() / 4, MAX_POINTS)
+            if (n == 0) return null
+            val view = FloatArray(16)
+            val proj = FloatArray(16)
+            val vp = FloatArray(16)
+            camera.getViewMatrix(view, 0)
+            camera.getProjectionMatrix(proj, 0, 0.05f, 50f)
+            Matrix.multiplyMM(vp, 0, proj, 0, view, 0)
+            val world = FloatArray(n * 3)
+            val screen = FloatArray(n * 2)
+            val v4 = FloatArray(4)
+            val out = FloatArray(4)
+            for (i in 0 until n) {
+                val x = pts.get(i * 4)
+                val y = pts.get(i * 4 + 1)
+                val z = pts.get(i * 4 + 2)
+                world[i * 3] = x
+                world[i * 3 + 1] = y
+                world[i * 3 + 2] = z
+                v4[0] = x
+                v4[1] = y
+                v4[2] = z
+                v4[3] = 1f
+                Matrix.multiplyMV(out, 0, vp, 0, v4, 0)
+                if (out[3] <= 0f) {
+                    screen[i * 2] = -1f
+                    screen[i * 2 + 1] = -1f
+                } else {
+                    screen[i * 2] = (out[0] / out[3] + 1f) / 2f
+                    screen[i * 2 + 1] = (1f - out[1] / out[3]) / 2f
+                }
+            }
+            return mapOf(
+                "type" to "coverage",
+                "mode" to "points",
+                "cols" to n,
+                "rows" to 1,
+                "world" to world,
+                "screen" to screen,
+            ) + poseFields(frame, camera)
+        } catch (e: Exception) {
+            return null
+        } finally {
+            cloud.close()
+        }
     }
 
     // ── 포즈 이벤트 ─────────────────────────────────────────

@@ -1,6 +1,7 @@
 // test/features/ar_capture_screen_test.dart
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,7 @@ import 'package:gecko/features/home/home_provider.dart';
 import 'package:gecko/models/photo.dart';
 import 'package:gecko/services/ar_capture/ar_capture_channel.dart';
 import 'package:gecko/services/ar_capture/ar_pose_event.dart';
+import 'package:gecko/services/ar_capture/coverage_event.dart';
 import 'package:gecko/services/local_storage_service.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -32,6 +34,9 @@ class FakeArApi implements ArCaptureApi {
   Stream<ArPoseEvent> get poseEvents => poses.stream;
   @override
   Stream<String> get sessionErrors => const Stream.empty();
+  final coverage = StreamController<CoverageFrame>.broadcast();
+  @override
+  Stream<CoverageFrame> get coverageEvents => coverage.stream;
   int captureCalls = 0;
   @override
   Future<ArCaptureResult> capture(String path, {int burst = 3}) {
@@ -165,6 +170,27 @@ void main() {
     await tester.tap(find.text('계속 찍기'));
     await tester.pumpAndSettle();
     expect(find.textContaining('아직 한 바퀴'), findsNothing);
+  });
+
+  testWidgets('커버리지: 안 찍힌 칸을 칠하고 채움 %를 보여준다', (tester) async {
+    await pumpScreen(tester);
+    await emit(tester, light: 0.05); // 어두워서 촬영 없음
+    api.coverage.add(CoverageFrame(
+      mode: 'depth',
+      cols: 2,
+      rows: 1,
+      world: Float32List.fromList([0, 0, -2, 0.5, 0, -2]),
+      screen: Float32List.fromList([0.25, 0.5, 0.75, 0.5]),
+      position: const [0, 0, 0],
+      rotation: const [0, 0, 0, 1],
+      timestampNs: 1,
+      segment: 0,
+    ));
+    await tester.runAsync(() => pumpEventQueue());
+    await tester.pump();
+    expect(find.textContaining('채움 0%'), findsOneWidget);
+    expect(find.byKey(const ValueKey('coverage-overlay')), findsOneWidget);
+    expect(provider.coverageLevels, [0, 0]);
   });
 
   testWidgets('공간 인식 안내가 먼저 보인다', (tester) async {

@@ -49,7 +49,7 @@ class _IntroSheetState extends State<_IntroSheet> {
                     .titleLarge
                     ?.copyWith(fontWeight: FontWeight.w800)),
             const SizedBox(height: GeckoDimensions.xs),
-            Text('멈출 때마다 앱이 가장 선명한 사진을 골라 찍어요.',
+            Text('화면의 빨간 곳이 사라지도록 비추며 찍어 주세요. 노란 곳은 한 번 더, 다른 각도에서.',
                 style: Theme.of(context)
                     .textTheme
                     .bodyMedium

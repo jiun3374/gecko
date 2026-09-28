@@ -2,6 +2,7 @@
 import 'package:flutter/services.dart';
 
 import 'ar_pose_event.dart';
+import 'coverage_event.dart';
 
 enum ArAvailability { supported, needsInstall, unsupported, checking }
 
@@ -21,6 +22,9 @@ abstract class ArCaptureApi {
 
   /// 세션 시작 실패 등 치명적 오류 메시지.
   Stream<String> get sessionErrors;
+
+  /// 촬영 커버리지 샘플(약 5Hz) — 화면 격자 칸의 월드 좌표·깊이.
+  Stream<CoverageFrame> get coverageEvents;
 }
 
 class MethodChannelArCaptureApi implements ArCaptureApi {
@@ -72,6 +76,11 @@ class MethodChannelArCaptureApi implements ArCaptureApi {
   Stream<ArPoseEvent> get poseEvents => _rawEvents
       .where((e) => e is Map && e['type'] == 'pose')
       .map((e) => ArPoseEvent.fromMap(e as Map));
+
+  @override
+  Stream<CoverageFrame> get coverageEvents => _rawEvents
+      .where((e) => e is Map && e['type'] == 'coverage')
+      .map((e) => CoverageFrame.fromMap(e as Map));
 
   @override
   Stream<String> get sessionErrors => _rawEvents
