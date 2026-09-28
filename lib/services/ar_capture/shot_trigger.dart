@@ -102,8 +102,14 @@ class ShotTrigger {
   final List<ArPoseEvent> _history = [];
   static const int _historyNs = 500000000;
 
+  /// false면 거리·각도 자동 트리거를 끈다(계획 촬영: 표적에 맞을 때만 armManual).
+  bool autoTrigger = true;
+
   /// 수동 셔터: 위치 조건을 무시하고, 멈추는 순간 한 장 찍는다.
   void armManual() => _manualArmed = true;
+
+  /// 예약된 수동 셔터 취소(표적에서 벗어남).
+  void disarmManual() => _manualArmed = false;
 
   TriggerDecision evaluate(ArPoseEvent e) {
     final prev = _prev;
@@ -179,6 +185,7 @@ class ShotTrigger {
 
   bool _wantsShot(ArPoseEvent e) {
     if (_manualArmed) return true;
+    if (!autoTrigger) return false;
     final last = _lastShot;
     if (last == null) return true;
     return distance3(last.position, e.position) >= config.triggerDistanceM ||

@@ -223,6 +223,21 @@ void main() {
     expect(holdStill(t, 3), isFalse);
   });
 
+  test('autoTrigger=false(계획 촬영): 이동해도 스스로 찍지 않고, armManual일 때만 찍는다', () {
+    final t = ShotTrigger()..autoTrigger = false;
+    expect(holdStill(t, 0), isFalse, reason: '첫 샷도 자동으로 안 찍음');
+    expect(holdStill(t, 1, pos: [0.5, 0, 0]), isFalse);
+    t.armManual();
+    expect(holdStill(t, 2, pos: [0.5, 0, 0]), isTrue);
+  });
+
+  test('disarmManual: 표적에서 벗어나면 예약된 셔터를 취소', () {
+    final t = ShotTrigger()..autoTrigger = false;
+    t.armManual();
+    t.disarmManual();
+    expect(holdStill(t, 0), isFalse);
+  });
+
   test('특징점이 적으면 lowTexture 경고, 그래도 멈추면 찍는다', () {
     final t = ShotTrigger();
     expect(holdStill(t, 0, features: 10), isTrue);
