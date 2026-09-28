@@ -96,7 +96,7 @@
   </script>
 
   <script type="module">
-    import { buildSceneFrame, yawPitchFromForward, percentile, camerasMatchScene, walkStep } from './lib/scene_math.js';
+    import { buildSceneFrame, yawPitchFromForward, percentile, estimateCameraOffset, walkStep } from './lib/scene_math.js';
 
     const statusEl = document.getElementById('status');
     const fallbackEl = document.getElementById('fallback');
@@ -104,6 +104,18 @@
     const joyEl = document.getElementById('joy');
     const joyKnobEl = document.getElementById('joyKnob');
     const walkHintEl = document.getElementById('walkHint');
+
+    // 렌더 해상도 상한: 폰 화면 배율(S22≈3)을 그대로 쓰면 그릴 픽셀이 너무 많아 버벅인다.
+    // three.js/GS3D가 window.devicePixelRatio를 읽으므로 한 번만 덮어쓴다.
+    const MAX_PIXEL_RATIO = 1.5;
+    (() => {
+      const real = window.devicePixelRatio || 1;
+      if (real > MAX_PIXEL_RATIO) {
+        try {
+          Object.defineProperty(window, 'devicePixelRatio', { get: () => MAX_PIXEL_RATIO });
+        } catch (_) {}
+      }
+    })();
 
     let THREE_ref = null;
     let viewer = null;
@@ -397,10 +409,14 @@
           useBuiltInControls: true,
           rootElement: document.body,
           ignoreDevicePixelRatio: false,
-          sharedMemoryForWorkers: false,
+          // 로컬 서버가 COOP/COEP 헤더를 주면 정렬 워커와 메모리를 공유(복사 줄임)
+          sharedMemoryForWorkers: window.crossOriginIsolated === true,
           gpuAcceleratedSort: false,
           dynamicScene: false,
           halfPrecisionCovariancesOnGPU: true,
+          inMemoryCompressionLevel: 1,
+          // 카메라 바로 앞 조각이 화면을 덮으며 그려지는 비용(걷기 모드 버벅임) 제한
+          maxScreenSpaceSplatSize: 512,
           webXRMode: GS.WebXRMode.None,
         });
         await viewer.addSplatScene(plyPath, {
@@ -409,28 +425,28 @@
           scale: f,
           rotation: frame.quaternion,
           // 거의 투명한 splat(주변에 흩날리는 조각의 상당수)을 버린다. 0~255.
-          splatAlphaRemovalThreshold: 12,
+          splatAlphaRemovalThreshold: 20,
         });
         viewer.start();
 
         const points = sampleSplatCenters();
-        // 카메라 정보와 모델 좌표계가 어긋나 있으면(서버가 PLY만 옮긴 경우 등)
-        // 카메라 기반 시점은 엉뚱한 곳을 보게 된다 → 모델 분포만으로 시점을 잡는다.
-        let camsMismatch = false;
+        // 서버가 모델(PLY)만 평균 위치로 옮기고(centered) cameras.json은 그대로 두면
+        // 카메라 위치가 모델과 어긋난다 → 이동량을 찾아 카메라 쪽을 맞춘다.
+        // (위아래 회전은 이동과 무관하므로 위에서 이미 카메라 방향으로 정렬했다)
+        let camsApprox = false;
         if (frame.cams.length) {
-          const probe = points.filter((_, i) => i % 4 === 0);
           const asCams = frame.cams.map((c) => ({
             position: c.position,
             rotation: [[0, 0, c.forward[0]], [0, 0, c.forward[1]], [0, 0, c.forward[2]]],
           }));
-          const m = camerasMatchScene(asCams, probe);
-          console.log('[viewer] cameras↔model match', m);
-          if (!m.ok) camsMismatch = true;
-        }
-        if (!frame.cams.length || camsMismatch) {
+          const est = estimateCameraOffset(asCams, points);
+          console.log('[viewer] camera offset', est);
+          if (est.offset.some((v) => v !== 0)) frame = buildSceneFrame(cams, f, est.offset);
+          camsApprox = !est.ok;
+        } else {
           frame = frameFromSplats(points);
-          flipBarEl.classList.add('shown');
         }
+        if (!frame.aligned || camsApprox) flipBarEl.classList.add('shown');
         const ys = points.map((p) => p[1]).filter((y) => y < frame.eyeY);
         floorY = percentile(ys, 0.05) ?? (frame.eyeY - 1.5 * frame.step * 6);
 
@@ -453,7 +469,7 @@
         setStatus((splatCount > 0
           ? '로드 완료 — splat ' + splatCount.toLocaleString() + '개'
           : '로드 완료') +
-          (camsMismatch ? '\n촬영 위치 정보가 모델과 맞지 않아 방향을 자동으로 맞추지 못했어요' : ''));
+          (camsApprox ? '\n촬영 위치를 모델에 정확히 맞추지 못했어요. 필요하면 상단 조정 버튼으로 보정하세요' : ''));
         setTimeout(() => statusEl.classList.add('hidden'), 2500);
       } catch (err) {
         console.error(err);

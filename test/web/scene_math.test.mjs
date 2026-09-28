@@ -10,6 +10,7 @@ import {
   yawPitchFromForward,
   camerasMatchScene,
   walkStep,
+  estimateCameraOffset,
 } from '../../assets/web/lib/scene_math.js';
 
 const close = (a, b, eps = 1e-6) =>
@@ -175,4 +176,28 @@ test('walkStep: 조이스틱 위(−y)는 바라보는 방향으로, 오른쪽(+
   closeVec(walkStep([0, 1.5, 0], yaw, [0, -1], 1, 1), [-1, 1.5, 0]);
   // 높이는 바뀌지 않는다
   close(walkStep([0, 2, 0], 0.7, [0.5, -0.5], 3, 0.2)[1], 2);
+});
+
+test('estimateCameraOffset: 모델만 옮겨진(centered) 경우 이동량을 되찾는다', () => {
+  // 카메라는 원래 좌표, 모델만 원점 근처로 옮겨짐 → 그대로면 카메라 시야에 모델이 없다
+  const cams = ringLookingAtOrigin([12, 0.8, -9]);
+  // 한쪽에 몰린 조각 뭉치 때문에 '모델 평균'이 실제 모델 중심과 어긋난 상황
+  const pts = [...blob(), ...Array.from({ length: 60 }, (_, i) => [-4 + (i % 5) * 0.1, 0, 3])];
+  assert.equal(camerasMatchScene(cams, pts).ok, false);
+  const r = estimateCameraOffset(cams, pts);
+  assert.equal(r.ok, true);
+  closeVec(r.offset, [12, 0.8, -9], 0.35);
+});
+
+test('estimateCameraOffset: 이미 맞으면 이동량 0', () => {
+  const r = estimateCameraOffset(ringLookingAtOrigin(), blob());
+  assert.equal(r.ok, true);
+  closeVec(r.offset, [0, 0, 0], 1e-9);
+});
+
+test('buildSceneFrame: offset을 빼서 카메라 위치를 모델 좌표에 맞춘다', () => {
+  const cams = [0, 90, 180, 270].map((d) => uprightCam(d, [1, -1.5, 0]));
+  const f = buildSceneFrame(cams, [1, 1, 1], [0, 0.5, 0]);
+  // 정렬(위아래 180°) 후 y=1.5, offset(정렬 좌표) 0.5를 빼면 1.0
+  close(f.eyeY, 1.0, 1e-6);
 });

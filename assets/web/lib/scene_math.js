@@ -96,13 +96,14 @@ export function yawPitchFromForward(f) {
  * 장면 정렬 정보.
  * @param cams cameras.json 배열
  * @param flip 축 반전 [sx, sy, sz] — 장면에 먼저 적용되는 스케일(수동 보정용)
+ * @param offset 정렬 좌표에서 카메라 위치에서 뺄 값(서버가 모델만 옮긴 경우 보정, estimateCameraOffset)
  * @returns {
  *   aligned, quaternion,             // 장면에 줄 회전(flip 다음에 적용)
  *   cams: [{position, forward}],     // 정렬된 월드 좌표
  *   eyeY, center, radius, step       // 눈높이, 방 중심(눈높이), 카메라 퍼짐 반경(90%), 인접 간격
  * }
  */
-export function buildSceneFrame(cams, flip = [1, 1, 1]) {
+export function buildSceneFrame(cams, flip = [1, 1, 1], offset = [0, 0, 0]) {
   const S = (v) => [v[0] * flip[0], v[1] * flip[1], v[2] * flip[2]];
   const valid = (cams || []).filter(
     (c) => c && Array.isArray(c.position) && Array.isArray(c.rotation),
@@ -114,7 +115,7 @@ export function buildSceneFrame(cams, flip = [1, 1, 1]) {
   const up = estimateUp(flipped);
   const quaternion = up ? quatFromTo(up, [0, 1, 0]) : [0, 0, 0, 1];
   const out = flipped.map((c) => ({
-    position: rotateVec(quaternion, c.position),
+    position: sub(rotateVec(quaternion, c.position), offset),
     forward: normalize(rotateVec(quaternion, col(c.rotation, 2))),
   }));
 
@@ -145,10 +146,10 @@ export function buildSceneFrame(cams, flip = [1, 1, 1]) {
  * 서버가 PLY만 옮기고(centered) cameras.json은 그대로 두면 앞뒤가 비슷해진다.
  * @returns {ok, front, back} front/back = 시야(±40°)에 든 점 비율 평균
  */
-export function camerasMatchScene(cams, points, maxCams = 40) {
+export function camerasMatchScene(cams, points, maxCams = 40, coneDeg = 40) {
   const valid = (cams || []).filter((c) => c && Array.isArray(c.position) && Array.isArray(c.rotation));
   if (valid.length === 0 || !points || points.length === 0) return { ok: false, front: 0, back: 0 };
-  const coneCos = Math.cos((40 * Math.PI) / 180);
+  const coneCos = Math.cos((coneDeg * Math.PI) / 180);
   const stride = Math.max(1, Math.floor(valid.length / maxCams));
   let front = 0;
   let back = 0;
@@ -191,4 +192,84 @@ export function walkStep(pos, yaw, joy, speed, dt) {
     pos[1],
     pos[2] + (f[1] * forward + r[1] * strafe) * s,
   ];
+}
+
+/**
+ * 서버가 모델(PLY)만 평균 위치로 옮기고(centered) 카메라는 원래 좌표로 둔 경우,
+ * 카메라에서 빼야 할 이동량을 찾는다. 회전(위쪽 방향)은 이동과 무관하므로 먼저 정렬해도 된다.
+ * - 이미 맞으면(camerasMatchScene.ok) 0
+ * - 아니면 '원래 모델 평균 ≈ 카메라 평균'에서 출발해, 카메라 시야 한가운데(±20°)에
+ *   모델이 가장 많이 보이는 이동량을 3단계 격자로 좁혀 찾는다(넓은 시야로 재면 높이가 흐려짐).
+ * cams와 points는 같은 좌표계여야 한다(rotation의 3열 = 전방).
+ * @returns {ok, offset}
+ */
+export function estimateCameraOffset(cams, points) {
+  const valid = (cams || []).filter((c) => c && Array.isArray(c.position) && Array.isArray(c.rotation));
+  if (valid.length === 0 || !points || points.length === 0) return { ok: false, offset: [0, 0, 0] };
+  const pts = points.length > 1500
+    ? points.filter((_, i) => i % Math.ceil(points.length / 1500) === 0)
+    : points;
+  const camStride = Math.max(1, Math.floor(valid.length / 20));
+  const probeCams = valid.filter((_, i) => i % camStride === 0);
+  const shifted = (o) => probeCams.map((c) => ({ position: sub(c.position, o), rotation: c.rotation }));
+
+  const asIs = camerasMatchScene(probeCams, pts);
+  if (asIs.ok) return { ok: true, offset: [0, 0, 0] };
+
+  const mean = (arr) => mul(arr.reduce((s, v) => add(s, v), [0, 0, 0]), 1 / arr.length);
+  const camMean = mean(valid.map((c) => c.position));
+  let best = sub(camMean, mean(pts));
+  // 연속 점수: 시야 중심에 가까울수록 가중치↑(앞) − 뒤쪽 같은 가중치. 높이까지 구분된다.
+  const coneCos = Math.cos((40 * Math.PI) / 180);
+  const score = (o) => {
+    let total = 0;
+    for (const c of probeCams) {
+      const p = sub(c.position, o);
+      const f = normalize(col(c.rotation, 2));
+      for (const q of pts) {
+        const v = sub(q, p);
+        const d = norm(v);
+        if (d < 1e-9) continue;
+        const cosA = dot(v, f) / d;
+        if (cosA > coneCos) total += (cosA - coneCos) / (1 - coneCos);
+        else if (cosA < -coneCos) total -= (-cosA - coneCos) / (1 - coneCos);
+      }
+    }
+    return total / (probeCams.length * pts.length);
+  };
+  // 실제 카메라는 찍은 공간 안(또는 바로 옆)에 있다: 이동 후 카메라 중심이
+  // 모델의 10~90% 범위(여유 20%) 안에 있어야 한다. 멀리 빼서 점수만 올리는 해를 막는다.
+  const lo = [0, 1, 2].map((k) => percentile(pts.map((q) => q[k]), 0.1));
+  const hi = [0, 1, 2].map((k) => percentile(pts.map((q) => q[k]), 0.9));
+  const inside = (o) => {
+    const c = sub(camMean, o);
+    return [0, 1, 2].every((k) => {
+      const m = (hi[k] - lo[k]) * 0.2;
+      return c[k] >= lo[k] - m && c[k] <= hi[k] + m;
+    });
+  };
+  let bestScore = inside(best) ? score(best) : -Infinity;
+  const spread = Math.max(
+    ...valid.map((c) => norm(sub(c.position, camMean))),
+    1e-3,
+  );
+  let step = spread / 2;
+  for (let level = 0; level < 3; level++) {
+    const center = best;
+    for (let i = -2; i <= 2; i++) {
+      for (let j = -2; j <= 2; j++) {
+        for (let k = -2; k <= 2; k++) {
+          const o = add(center, [i * step, j * step, k * step]);
+          if (!inside(o)) continue;
+          const s = score(o);
+          if (s > bestScore) {
+            best = o;
+            bestScore = s;
+          }
+        }
+      }
+    }
+    step /= 2.5;
+  }
+  return { ok: camerasMatchScene(shifted(best), pts).ok, offset: best };
 }
