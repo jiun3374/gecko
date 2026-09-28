@@ -18,8 +18,6 @@ import 'ar_capture_intro_sheet.dart';
 import 'ar_capture_provider.dart';
 import 'widgets/ar_camera_preview.dart';
 import 'widgets/capture_feedback_banner.dart';
-import 'widgets/guide_overlays.dart';
-import '../../services/ar_capture/capture_plan.dart';
 import 'widgets/trajectory_minimap.dart';
 
 enum CameraPermissionResult { granted, denied, permanentlyDenied }
@@ -273,17 +271,6 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
       children: [
         widget.previewBuilder?.call(context) ?? const ArCameraPreview(),
         // 바닥·벽 칠하기(파랑/빨강/노랑)는 네이티브가 카메라 화면에 직접 그린다.
-        if (p.stage == CaptureStage.guided &&
-            p.plan != null &&
-            p.viewProj != null)
-          GuideOverlay(
-            plan: p.plan!,
-            status: p.guideStatus,
-            isDone: p.isTargetDone,
-            viewProj: p.viewProj!,
-            floorY: p.floorY ?? (p.cameraY - 1.4),
-            cameraY: p.cameraY,
-          ),
         _ShotFlash(tick: p.shotFlashTick),
         SafeArea(
           child: Column(
@@ -332,8 +319,6 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
                     current: p.currentXZ,
                     heading: p.headingXZ,
                     roomCorners: p.roomOutline?.corners(),
-                    stations: _stations(p),
-                    stationsDone: _stationsDone(p),
                   ),
                 ),
               ),
@@ -341,8 +326,7 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
                 _ScanControls(
                   ready: p.roomReady,
                   enabled: !initializing,
-                  onStart: p.startGuided,
-                  onFree: p.switchToFree,
+                  onStart: p.startCapture,
                 )
               else
                 _BottomControls(
@@ -353,7 +337,6 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
                   onPause: initializing ? null : p.togglePause,
                   onShutter: p.manualCapture,
                   onFinish: _finish,
-                  onSkip: p.stage == CaptureStage.guided ? p.skipTarget : null,
                 ),
             ],
           ),
@@ -372,22 +355,10 @@ String? _stageMessage(ArCaptureProvider p) {
         return '벽을 한 번씩 비춰 주세요. 흰 벽이면 벽과 바닥 경계를 비춰 주세요 (벽 ${p.wallSides}/4)';
       }
       return '공간 인식 완료! 촬영 시작을 눌러 주세요';
-    case CaptureStage.guided:
-      final s = p.guideStatus;
-      if (s == null) return '표시된 바닥 원으로 이동하세요';
-      switch (s.state) {
-        case GuideState.moveTo:
-          return '표시된 바닥 원으로 이동하세요 (${s.distance.toStringAsFixed(1)}m)';
-        case GuideState.aim:
-          return '노란 점을 가운데 원에 맞춰 주세요';
-        case GuideState.hold:
-          return '그대로 멈추세요';
-        case GuideState.done:
-          return '계획 촬영 완료!';
-      }
     case CaptureStage.free:
-      if (p.planComplete) return '계획 촬영 완료! 빨간 곳이 남아 있으면 비추며 보완하세요';
-      return null;
+      if (p.paintStats == null) return '벽과 바닥을 천천히 비춰 주세요';
+      if (p.fillPercent >= 70) return '거의 다 됐어요! 남은 빨간 곳만 채워 주세요';
+      return '빨간 곳을 보며 휴대폰을 옆으로 한 뼘씩 옮기세요. 멈추면 찍혀요';
   }
 }
 
@@ -409,9 +380,6 @@ String? _topTitle(ArCaptureProvider p) {
   switch (p.stage) {
     case CaptureStage.scanning:
       return '공간 인식 · ${p.scanSeconds.round()}초';
-    case CaptureStage.guided:
-      final fill = p.coverageFrame == null ? '' : ' · 채움 ${p.fillPercent}%';
-      return '${p.guideDone} / ${p.guideTotal}$fill';
     case CaptureStage.free:
       return null;
   }
@@ -423,35 +391,9 @@ double? _topProgress(ArCaptureProvider p) {
       if (!p.floorFound) return 0.1;
       if (p.roomReady) return 1;
       return 0.4 + 0.15 * p.wallSides;
-    case CaptureStage.guided:
-      return p.guideTotal == 0 ? 0 : p.guideDone / p.guideTotal;
     case CaptureStage.free:
       return null;
   }
-}
-
-List<List<double>> _stations(ArCaptureProvider p) {
-  final plan = p.plan;
-  if (plan == null) return const [];
-  final out = <List<double>>[];
-  var last = -1;
-  for (final t in plan.targets) {
-    if (t.station == last) continue;
-    last = t.station;
-    out.add(t.position);
-  }
-  return out;
-}
-
-List<bool> _stationsDone(ArCaptureProvider p) {
-  final plan = p.plan;
-  if (plan == null) return const [];
-  final byStation = <int, bool>{};
-  for (final t in plan.targets) {
-    byStation[t.station] = (byStation[t.station] ?? true) && p.isTargetDone(t.id);
-  }
-  final keys = byStation.keys.toList()..sort();
-  return [for (final k in keys) byStation[k]!];
 }
 
 /// 공간 인식 단계 하단: 촬영 시작 / 자유 촬영
@@ -460,13 +402,11 @@ class _ScanControls extends StatelessWidget {
     required this.ready,
     required this.enabled,
     required this.onStart,
-    required this.onFree,
   });
 
   final bool ready;
   final bool enabled;
   final VoidCallback onStart;
-  final VoidCallback onFree;
 
   @override
   Widget build(BuildContext context) {
@@ -485,11 +425,6 @@ class _ScanControls extends StatelessWidget {
       ),
       child: Row(
         children: [
-          TextButton(
-            onPressed: enabled ? onFree : null,
-            child: const Text('자유 촬영',
-                style: TextStyle(color: GeckoColors.glassTextMuted)),
-          ),
           const Spacer(),
           FilledButton.icon(
             onPressed: enabled ? onStart : null,
@@ -586,11 +521,8 @@ class _BottomControls extends StatelessWidget {
     required this.onPause,
     required this.onShutter,
     required this.onFinish,
-    this.onSkip,
   });
 
-  /// 계획 촬영이면 왼쪽 버튼이 '건너뛰기'가 된다.
-  final VoidCallback? onSkip;
   final bool paused;
   final bool canShoot;
   final bool canFinish;
@@ -629,17 +561,11 @@ class _BottomControls extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              onSkip != null
-                  ? _RoundAction(
-                      icon: Icons.skip_next,
-                      label: '건너뛰기',
-                      onTap: onSkip,
-                    )
-                  : _RoundAction(
-                      icon: paused ? Icons.play_arrow : Icons.pause,
-                      label: paused ? '재개' : '일시정지',
-                      onTap: onPause,
-                    ),
+              _RoundAction(
+                icon: paused ? Icons.play_arrow : Icons.pause,
+                label: paused ? '재개' : '일시정지',
+                onTap: onPause,
+              ),
               GestureDetector(
                 onTap: canShoot ? onShutter : null,
                 child: Container(

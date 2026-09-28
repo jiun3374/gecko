@@ -88,12 +88,24 @@ void main() {
     expect(t.evaluate(ev(1.0, rot: yaw(10))).feedback, CaptureFeedback.holdStill);
   });
 
-  test('25cm 옮기고 멈추면 찍고, 5cm면 멈춰도 안 찍는다', () {
+  test('팔로 한 뼘(12cm) 옮기고 멈추면 찍고, 5cm면 멈춰도 안 찍는다', () {
     final t = ShotTrigger();
     expect(holdStill(t, 0), isTrue);
     expect(holdStill(t, 1, pos: [0.05, 0, 0]), isFalse);
     expect(t.evaluate(ev(1.4, pos: [0.05, 0, 0])).feedback, CaptureFeedback.ok);
-    expect(holdStill(t, 2, pos: [0.3, 0, 0]), isTrue);
+    expect(holdStill(t, 2, pos: [0.13, 0, 0]), isTrue);
+  });
+
+  test('좌우로 왔다 갔다 해도 이미 찍은 자리는 다시 안 찍는다', () {
+    final t = ShotTrigger();
+    expect(holdStill(t, 0), isTrue);
+    expect(holdStill(t, 1, pos: [0.13, 0, 0]), isTrue);
+    expect(holdStill(t, 2, pos: [0.26, 0, 0]), isTrue);
+    // 되돌아오면 첫 샷 자리 근처 → 안 찍음
+    expect(holdStill(t, 3, pos: [0.14, 0, 0]), isFalse);
+    expect(holdStill(t, 4, pos: [0.02, 0, 0]), isFalse);
+    // 같은 자리라도 높이를 바꾸면 새 자리
+    expect(holdStill(t, 5, pos: [0.02, -0.3, 0]), isTrue);
   });
 
   test('12° 돌리고 멈추면 찍는다', () {

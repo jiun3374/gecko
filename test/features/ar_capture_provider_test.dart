@@ -1,6 +1,5 @@
 // test/features/ar_capture_provider_test.dart
 import 'dart:async';
-import 'dart:math' as math;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -14,7 +13,6 @@ import 'package:gecko/services/ar_capture/coverage_event.dart';
 import 'package:gecko/services/ar_capture/room_model.dart';
 import 'package:gecko/services/ar_capture/paint_event.dart';
 import 'package:gecko/services/ar_capture/ar_pose_event.dart';
-import 'package:gecko/services/ar_capture/capture_plan.dart';
 import 'package:gecko/services/ar_capture/shot_trigger.dart';
 import 'package:gecko/services/local_storage_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -120,7 +118,7 @@ void main() {
 
   /// 기존 동작(자유 촬영) 테스트용
   ArCaptureProvider make() => ArCaptureProvider(
-      api: api, storage: storage, trigger: ShotTrigger(), guidedCapture: false);
+      api: api, storage: storage, trigger: ShotTrigger(), scanFirst: false);
 
   ArCaptureProvider makeGuided() =>
       ArCaptureProvider(api: api, storage: storage, trigger: ShotTrigger());
@@ -155,13 +153,6 @@ void main() {
     await FakeArApi.settle();
   }
 
-  /// yaw·pitch → GL 카메라 쿼터니언
-  List<double> quat(double yaw, double pitch) {
-    final cy = math.cos(yaw / 2), sy = math.sin(yaw / 2);
-    final cp = math.cos(pitch / 2), sp = math.sin(pitch / 2);
-    return [cy * sp, sy * cp, -sy * sp, cy * cp];
-  }
-
   group('계획 촬영', () {
     test('공간 인식 단계에서는 멈춰 있어도 찍지 않는다', () async {
       final p = makeGuided();
@@ -184,39 +175,30 @@ void main() {
       expect(p.roomOutline!.depth, closeTo(3, 0.2));
     });
 
-    test('계획 시작 → 표적 자리에서 방향을 맞추고 멈추면 찍히고 다음 표적', () async {
+    test('촬영 시작 → 서 있는 자리에서 팔로 한 뼘 옮기고 멈추면 찍힌다', () async {
       final p = makeGuided();
       await p.start('s1');
       await api.emit(0, pos: [0, 1.4, 0]);
       await scanRoom();
-      p.startGuided();
-      expect(p.stage, CaptureStage.guided);
-      expect(p.guideTotal, greaterThan(20));
-      final t0 = p.guideStatus?.target ?? p.currentTarget!;
-      // 엉뚱한 방향으로 멈춰 있으면 안 찍힘
-      await api.emit(1, pos: [t0.position[0], 1.4, t0.position[1]], rot: quat(t0.yaw + 1.0, 0));
-      expect(p.photoCount, 0);
-      expect(p.guideStatus!.state, GuideState.aim);
-      // 표적 방향으로 맞추고 멈춤
-      await api.emit(2, pos: [t0.position[0], 1.4, t0.position[1]], rot: quat(t0.yaw, t0.pitch));
+      p.startCapture();
+      expect(p.stage, CaptureStage.free);
+      await api.emit(1, pos: [0, 1.4, 0]);
       expect(p.photoCount, 1);
-      expect(p.guideDone, 1);
-      expect(p.currentTarget!.id, isNot(t0.id));
+      await api.emit(2, pos: [0.13, 1.4, 0]);
+      expect(p.photoCount, 2, reason: '걷지 않고 팔로 13cm');
+      await api.emit(3, pos: [0.02, 1.4, 0]);
+      expect(p.photoCount, 2, reason: '이미 찍은 자리로 돌아옴');
     });
 
-    test('건너뛰기와 자유 촬영 전환', () async {
+    test('벽·바닥을 70% 채우면 완료 확인을 건너뛴다', () async {
       final p = makeGuided();
       await p.start('s1');
       await api.emit(0, pos: [0, 1.4, 0]);
-      await scanRoom();
-      p.startGuided();
-      final first = p.currentTarget!.id;
-      p.skipTarget();
-      expect(p.currentTarget!.id, isNot(first));
-      p.switchToFree();
-      expect(p.stage, CaptureStage.free);
-      await api.emit(3, pos: [0, 1.4, 0]);
-      expect(p.photoCount, 1, reason: '자유 촬영은 멈추면 찍힘');
+      p.startCapture();
+      expect(p.hasCompletedLoop, isFalse);
+      api.paint.add(const PaintStats(100, 75, 0));
+      await FakeArApi.settle();
+      expect(p.hasCompletedLoop, isTrue);
     });
 
     test('칠하기: 공간 인식은 scan, 촬영은 coverage, 채움 %는 칠하기 칸 기준', () async {
@@ -229,20 +211,18 @@ void main() {
       await FakeArApi.settle();
       expect(p.hasFillData, isTrue);
       expect(p.fillPercent, 25);
-      p.startGuided();
-      p.switchToFree();
+      p.startCapture();
       expect(api.paintModes, [PaintMode.scan, PaintMode.coverage]);
       p.dispose();
       expect(api.paintModes.last, PaintMode.off);
     });
 
-    test('방을 못 찾아도 계획 시작 가능(현재 위치 기준 3×3m 가정)', () async {
+    test('방을 못 찾아도 바로 촬영 시작 가능', () async {
       final p = makeGuided();
       await p.start('s1');
       await api.emit(0, pos: [0, 1.4, 0]);
-      p.startGuided();
-      expect(p.stage, CaptureStage.guided);
-      expect(p.guideTotal, greaterThan(0));
+      p.startCapture();
+      expect(p.stage, CaptureStage.free);
     });
   });
 

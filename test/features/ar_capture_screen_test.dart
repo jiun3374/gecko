@@ -67,7 +67,7 @@ void main() {
     api = FakeArApi();
     // 기존 테스트는 자유 촬영 화면 기준. 계획 촬영은 아래 그룹에서 따로.
     provider = ArCaptureProvider(
-        api: api, storage: TestStorage(root), guidedCapture: false);
+        api: api, storage: TestStorage(root), scanFirst: false);
   });
   tearDown(() => root.deleteSync(recursive: true));
 
@@ -211,22 +211,21 @@ void main() {
     expect(find.textContaining('채움 40%'), findsOneWidget);
   });
 
-  testWidgets('계획 촬영: 공간 인식 안내 → 이대로 시작 → 표적 안내·건너뛰기', (tester) async {
+  testWidgets('공간 인식 안내 → 이대로 시작 → 팔로 옮겨 찍기 안내', (tester) async {
     provider = ArCaptureProvider(api: api, storage: TestStorage(root));
     await pumpScreen(tester);
     await emit(tester);
     expect(find.textContaining('바닥을 천천히 비춰 주세요'), findsOneWidget);
     expect(find.textContaining('공간 인식'), findsWidgets);
-    expect(find.text('이대로 시작'), findsOneWidget);
+    expect(find.text('자유 촬영'), findsNothing);
     await tester.tap(find.text('이대로 시작'));
     await tester.pump();
-    expect(provider.stage, CaptureStage.guided);
-    expect(find.text('건너뛰기'), findsOneWidget);
-    expect(find.textContaining('/ ${provider.guideTotal}'), findsOneWidget);
-    final before = provider.currentTarget!.id;
-    await tester.tap(find.text('건너뛰기'));
+    expect(provider.stage, CaptureStage.free);
+    expect(find.text('건너뛰기'), findsNothing);
+    api.paint.add(const PaintStats(10, 0, 0));
+    await tester.runAsync(() => pumpEventQueue());
     await tester.pump();
-    expect(provider.currentTarget!.id, isNot(before));
+    expect(find.textContaining('옆으로 한 뼘씩'), findsOneWidget);
   });
 
   testWidgets('공간 인식 안내가 먼저 보인다', (tester) async {

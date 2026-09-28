@@ -24,7 +24,7 @@ String feedbackMessage(CaptureFeedback f) {
     case CaptureFeedback.tooFast:
       return '조금 더 천천히 움직여 주세요';
     case CaptureFeedback.rotatingInPlace:
-      return '제자리에서 돌지 말고 옆으로 걸어 주세요';
+      return '돌기만 하지 말고 휴대폰을 옆으로 옮겨 주세요';
     case CaptureFeedback.blurry:
       return '사진이 흐려서 다시 찍을게요. 폰을 안정적으로 들어 주세요';
     case CaptureFeedback.paused:

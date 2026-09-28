@@ -11,7 +11,6 @@ import '../../models/capture_pose.dart';
 import '../../models/photo.dart';
 import '../../services/ar_capture/ar_capture_channel.dart';
 import '../../services/ar_capture/ar_pose_event.dart';
-import '../../services/ar_capture/capture_plan.dart';
 import '../../services/ar_capture/coverage_event.dart';
 import '../../services/ar_capture/coverage_model.dart';
 import '../../services/ar_capture/paint_event.dart';
@@ -20,9 +19,9 @@ import '../../services/ar_capture/pose_math.dart';
 import '../../services/ar_capture/shot_trigger.dart';
 import '../../services/local_storage_service.dart';
 
-/// 촬영 단계: 공간 인식(사진 없음) → 계획 촬영(표적 맞추기) → 자유 촬영(보완).
-/// 설계: docs/superpowers/specs/2026-09-28-guided-room-capture-design.md
-enum CaptureStage { scanning, guided, free }
+/// 촬영 단계: 공간 인식(사진 없음) → 촬영(벽·바닥 빨간 칠을 지우며, 서 있는 자리에서 팔로 옮겨 찍기).
+/// 설계: docs/superpowers/specs/2026-09-28-anchored-paint-design.md
+enum CaptureStage { scanning, free }
 
 enum ArCapturePhase {
   checking,
@@ -41,13 +40,11 @@ class ArCaptureProvider extends ChangeNotifier {
     LocalStorageService? storage,
     ShotTrigger? trigger,
     this.minSharpness = 60,
-    bool guidedCapture = true,
+    bool scanFirst = true,
   })  : _api = api ?? MethodChannelArCaptureApi(),
         _storage = storage ?? LocalStorageService(),
         _trigger = trigger ?? ShotTrigger(),
-        _stage = guidedCapture ? CaptureStage.scanning : CaptureStage.free {
-    _trigger.autoTrigger = !guidedCapture;
-  }
+        _stage = scanFirst ? CaptureStage.scanning : CaptureStage.free;
 
   static const int minPhotos = 30;
   static const int recommendedPhotos = 120;
@@ -99,18 +96,15 @@ class ArCaptureProvider extends ChangeNotifier {
   bool get canFinish => _photos.length >= minPhotos;
   bool get hasReachedMax => _photos.length >= maxPhotos;
 
-  /// 방을 한 바퀴 돌았는지(시작점 복귀). 완료 전 확인에 쓴다.
-  bool get hasCompletedLoop => _loopCompleted || _planComplete;
+  /// 방을 한 바퀴 돌았거나 벽·바닥을 70% 이상 채웠는지. 완료 전 확인에 쓴다.
+  bool get hasCompletedLoop =>
+      _loopCompleted || (paintStats?.ratio ?? 0) >= 0.7;
 
-  // ───── 공간 인식 / 계획 촬영 ─────
+  // ───── 공간 인식 ─────
   CaptureStage _stage;
   final RoomModel _room = RoomModel();
   StreamSubscription<ArPlaneSet>? _planeSub;
   ArPlaneSet? _lastPlanes;
-  CapturePlan? _plan;
-  PlanGuide? _guide;
-  GuideStatus? _guideStatus;
-  bool _planComplete = false;
   int? _scanStartNs;
   int? _floorFoundNs;
   int? _readyNs;
@@ -124,13 +118,6 @@ class ArCaptureProvider extends ChangeNotifier {
   RoomOutline? get roomOutline => _room.outline;
   bool get roomReady => _room.ready;
   int get wallSides => _room.outline?.wallSides ?? 0;
-  CapturePlan? get plan => _plan;
-  GuideStatus? get guideStatus => _guideStatus;
-  CaptureTarget? get currentTarget => _guide?.current;
-  int get guideDone => _guide?.doneCount ?? 0;
-  int get guideTotal => _guide?.total ?? 0;
-  bool get planComplete => _planComplete;
-  bool isTargetDone(int id) => _guide?.isDone(id) ?? false;
 
   double? _secondsSince(int? fromNs, int? toNs) =>
       (fromNs == null || toNs == null) ? null : (toNs - fromNs) / 1e9;
@@ -142,54 +129,13 @@ class ArCaptureProvider extends ChangeNotifier {
   double? get floorSeconds => _secondsSince(_scanStartNs, _floorFoundNs);
   double? get readySeconds => _secondsSince(_scanStartNs, _readyNs);
 
-  /// 방 윤곽으로 촬영 계획을 만들고 표적 안내를 시작한다.
-  /// 방을 못 찾았으면 현재 위치 앞 3×3m 방을 가정한다.
-  void startGuided() {
-    final e = _last;
-    final pos = e == null ? const [0.0, 0.0] : [e.position[0], e.position[2]];
-    var outline = _room.outline;
-    if (outline == null || outline.area < 1) {
-      final f = e == null ? const [0.0, -1.0] : forwardXZ(e.rotation);
-      outline = RoomOutline(
-        center: [pos[0] + f[0] * 1.5, pos[1] + f[1] * 1.5],
-        angle: math.atan2(f[1], f[0]),
-        halfU: 1.5,
-        halfV: 1.5,
-        wallSides: 0,
-      );
-    }
-    _plan = CapturePlan.build(outline, start: pos);
-    _guide = PlanGuide(_plan!);
-    _guideStatus = null;
-    _stage = CaptureStage.guided;
-    _trigger.autoTrigger = false;
-    _trigger.disarmManual();
-    _syncPaint();
-    _notify();
-  }
-
-  /// 현재 표적을 찍지 않고 넘긴다.
-  void skipTarget() {
-    _guide?.skip();
-    _trigger.disarmManual();
-    _checkPlanDone();
-    _notify();
-  }
-
-  /// 자유 촬영(멈추면 찍힘)으로 전환 — 빈 곳 보완용.
-  void switchToFree() {
+  /// 공간 인식을 끝내고 촬영을 시작한다. 갈 수 있는 곳 아무 데서나
+  /// 빨간 곳을 보며 휴대폰을 옆으로 옮기면 멈출 때마다 찍힌다.
+  void startCapture() {
     _stage = CaptureStage.free;
-    _trigger.autoTrigger = true;
     _trigger.disarmManual();
     _syncPaint();
     _notify();
-  }
-
-  void _checkPlanDone() {
-    if (_guide != null && _guide!.current == null && !_planComplete) {
-      _planComplete = true;
-      switchToFree();
-    }
   }
 
   void _onPlanes(ArPlaneSet raw) {
@@ -414,19 +360,6 @@ class ArCaptureProvider extends ChangeNotifier {
     if (_phase != ArCapturePhase.capturing) return;
     _scanStartNs ??= e.timestampNs;
 
-    // 계획 촬영: 표적에 맞아 있을 때만 셔터를 예약한다.
-    int? targetId;
-    if (_stage == CaptureStage.guided && _guide != null) {
-      final status = _guide!.evaluate(e);
-      _guideStatus = status;
-      if (status.state == GuideState.hold && !_paused && !_suspended) {
-        _trigger.armManual();
-        targetId = status.target?.id;
-      } else {
-        _trigger.disarmManual();
-      }
-    }
-
     final d = _trigger.evaluate(e);
     if (_trigger.consumeLoopCompleted()) {
       _loopHintUntilNs = e.timestampNs + _loopHintNs;
@@ -441,13 +374,13 @@ class ArCaptureProvider extends ChangeNotifier {
     } else {
       _feedback = d.feedback;
       if (d.shoot && !_busy && _stage != CaptureStage.scanning) {
-        unawaited(_shoot(targetId: targetId));
+        unawaited(_shoot());
       }
     }
     _notify();
   }
 
-  Future<void> _shoot({int? targetId}) async {
+  Future<void> _shoot() async {
     final dir = _dir;
     if (_busy || dir == null) return;
     _busy = true;
@@ -485,10 +418,6 @@ class ArCaptureProvider extends ChangeNotifier {
       _nextIndex++;
       _addCoverageView(r, r.segment + _segmentOffset);
       await _storage.savePhotos(_scanId, _photos);
-      if (targetId != null) {
-        _guide?.markDone(targetId);
-        _checkPlanDone();
-      }
       _trigger.recordShot(
         position: r.position,
         rotation: r.rotation,

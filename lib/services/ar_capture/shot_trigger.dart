@@ -21,6 +21,8 @@ enum CaptureFeedback {
 }
 
 class ShotTriggerConfig {
+  /// 이미 찍은 **모든** 샷과 이만큼 떨어져 있거나(팔로 한 뼘) 각도가 다르면 새 자리.
+  /// 걷지 않고 팔을 옆으로 옮기며 찍게 하려고 12cm. 되돌아와도 같은 자리는 다시 안 찍는다.
   final double triggerDistanceM;
   final double triggerAngleDeg;
   final double maxLinearSpeed;
@@ -47,7 +49,7 @@ class ShotTriggerConfig {
   final int minFeatures;
 
   const ShotTriggerConfig({
-    this.triggerDistanceM = 0.25,
+    this.triggerDistanceM = 0.12,
     this.triggerAngleDeg = 12,
     this.maxLinearSpeed = 0.6,
     this.maxAngularSpeedDeg = 45,
@@ -88,7 +90,7 @@ class ShotTrigger {
   final ShotTriggerConfig config;
 
   ArPoseEvent? _prev;
-  _Shot? _lastShot;
+  final List<_Shot> _shots = [];
   List<double>? _moveAnchor;
   double _rotSinceMove = 0;
   double _travel = 0;
@@ -186,10 +188,14 @@ class ShotTrigger {
   bool _wantsShot(ArPoseEvent e) {
     if (_manualArmed) return true;
     if (!autoTrigger) return false;
-    final last = _lastShot;
-    if (last == null) return true;
-    return distance3(last.position, e.position) >= config.triggerDistanceM ||
-        quatAngleDeg(last.rotation, e.rotation) >= config.triggerAngleDeg;
+    // 가까우면서 방향도 비슷한 샷이 하나라도 있으면 이미 찍은 자리
+    for (final s in _shots) {
+      if (distance3(s.position, e.position) < config.triggerDistanceM &&
+          quatAngleDeg(s.rotation, e.rotation) < config.triggerAngleDeg) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /// 최근 창(0.2초) 안의 모든 자세가 지금 자세와 거의 같고, 창의 80% 이상을 덮으면 멈춤.
@@ -222,7 +228,7 @@ class ShotTrigger {
     required List<double> rotation,
     required int timestampNs,
   }) {
-    _lastShot = _Shot(position, rotation, timestampNs);
+    _shots.add(_Shot(position, rotation, timestampNs));
     _lastAttemptNs = timestampNs;
     _loopStart ??= position;
     _lastRejected = false;
@@ -245,7 +251,7 @@ class ShotTrigger {
 
   void _resetWorld() {
     _history.clear();
-    _lastShot = null;
+    _shots.clear();
     _lastAttemptNs = null;
     _moveAnchor = null;
     _rotSinceMove = 0;

@@ -15,8 +15,6 @@ class TrajectoryMinimap extends StatelessWidget {
     this.heading,
     this.size = 112,
     this.roomCorners,
-    this.stations = const [],
-    this.stationsDone = const [],
   });
 
   final List<List<double>> shots;
@@ -26,10 +24,6 @@ class TrajectoryMinimap extends StatelessWidget {
 
   /// 방 윤곽 네 꼭짓점 [x, z] (공간 인식 후)
   final List<List<double>>? roomCorners;
-
-  /// 촬영 계획 지점 [x, z]와 완료 여부
-  final List<List<double>> stations;
-  final List<bool> stationsDone;
 
   @override
   Widget build(BuildContext context) {
@@ -42,28 +36,26 @@ class TrajectoryMinimap extends StatelessWidget {
         border: Border.all(color: GeckoColors.glassBorderStrong),
       ),
       child: CustomPaint(
-        painter: _MinimapPainter(shots, current, heading, roomCorners, stations, stationsDone),
+        painter: _MinimapPainter(shots, current, heading, roomCorners),
       ),
     );
   }
 }
 
 class _MinimapPainter extends CustomPainter {
-  _MinimapPainter(this.shots, this.current, this.heading, this.room, this.stations, this.done);
+  _MinimapPainter(this.shots, this.current, this.heading, this.room);
 
   final List<List<double>> shots;
   final List<double>? current;
   final List<double>? heading;
   final List<List<double>>? room;
-  final List<List<double>> stations;
-  final List<bool> done;
 
   static const double _minExtentM = 2.0;
   static const double _pad = 12;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final pts = [...shots, if (current != null) current!, ...?room, ...stations];
+    final pts = [...shots, if (current != null) current!, ...?room];
     if (pts.isEmpty) return;
     var minX = pts.first[0], maxX = pts.first[0];
     var minZ = pts.first[1], maxZ = pts.first[1];
@@ -95,16 +87,6 @@ class _MinimapPainter extends CustomPainter {
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.5
             ..color = GeckoColors.glassTextMuted);
-    }
-    for (var i = 0; i < stations.length; i++) {
-      final isDone = i < done.length && done[i];
-      canvas.drawCircle(
-          map(stations[i]),
-          isDone ? 2.4 : 1.8,
-          Paint()
-            ..color = isDone
-                ? GeckoColors.success
-                : GeckoColors.glassTextMuted.withValues(alpha: 0.6));
     }
 
     if (shots.isNotEmpty) {
@@ -141,7 +123,6 @@ class _MinimapPainter extends CustomPainter {
   bool shouldRepaint(_MinimapPainter old) =>
       old.shots.length != shots.length ||
       old.room != room ||
-      old.done != done ||
       old.current != current ||
       old.heading != heading;
 }

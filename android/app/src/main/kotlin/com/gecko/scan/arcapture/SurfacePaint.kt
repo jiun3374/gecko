@@ -36,7 +36,8 @@ class SurfacePaint(
 
         private const val MIN_DISTANCE = 0.2f
         private const val MAX_DISTANCE = 5f
-        private const val MIN_ANGLE_COS = 0.9962f // cos 5°
+        // 팔로 한 뼘(12cm)만 옮겨도 2m 앞 벽이 다른 각도(3.4°)로 보이게 3°
+        private const val MIN_ANGLE_COS = 0.99863f // cos 3°
         private const val GRAZING_COS = 0.17f // 80°보다 비스듬하면 안 찍힌 것으로
         private const val CAP = 3
         private const val MIN_FLOOR_AREA = 0.3f

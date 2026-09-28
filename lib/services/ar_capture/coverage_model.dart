@@ -36,7 +36,7 @@ class CoverageView {
 /// 설계: docs/superpowers/specs/2026-09-28-coverage-overlay-design.md
 class CoverageModel {
   CoverageModel({
-    this.minAngleDeg = 5,
+    this.minAngleDeg = 3,
     this.minDistance = 0.2,
     this.maxDistance = 5,
     this.voxelSize = 0.1,
