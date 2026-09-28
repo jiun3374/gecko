@@ -6,10 +6,11 @@
 Flutter ──업로드──▶ API (api/main.py, WSL에서 실행)
                      │  job 폴더 생성 + GPU 큐에 등록 (한 번에 1개씩)
                      ▼
-            docker run gs-pipeline:2  python -m pipeline /workspace/job
+            docker run gs-pipeline:4  python -m pipeline /workspace/job
                      │
    preprocess ─▶ sfm ─▶ train ─▶ export        (status.json / report.json 갱신)
    프레임 추출    COLMAP   gsplat   중심정렬 PLY, cameras.json, *.bytes
+                  (추출·매칭 GPU, 위치 계산 GLOMAP → 실패 시 COLMAP)
 ```
 
 ## 폴더
@@ -50,10 +51,10 @@ GPU가 RTX 40xx가 아니면 `CUDA_ARCH=8.6 bash scripts/build_image.sh` 처럼 
 | `GET /jobs/{id}/viewer-files/{name}` | `pos/color/other/sh/chunk.bytes`, `cameras.json`, `mobile_meta.json`, `viewpoints.json` |
 | `GET /jobs/{id}/log?tail=200` | 로그 (tail 생략 시 전체) |
 
-폼 파라미터: `trainer`(gsplat), `fps`(영상만, 기본 5), `iterations`(기본 **7000**), `evaluate`(true면 PSNR 측정)
+폼 파라미터: `trainer`(gsplat), `fps`(영상만, 기본 5), `iterations`(기본 **15000**), `evaluate`(true면 PSNR 측정)
 
 `iterations` 가이드 (RTX 4070 Ti, 1600px 기준 대략):
-`3000` 미리보기 · `7000` 기본 · `15000` 좋음 · `30000` 최고 품질
+`3000` 미리보기 · `7000` 빠름 · `15000` 기본(표준) · `30000` 최고 품질
 
 ## 결과 품질 진단
 

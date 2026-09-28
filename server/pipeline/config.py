@@ -20,12 +20,22 @@ class JobConfig:
 
     # --- COLMAP ---
     colmap_use_gpu: bool = True
+    mapper: str = "glomap"  # glomap | colmap. glomap 이 실패하거나 성공률이 낮으면 colmap 으로 자동 재시도
     exhaustive_limit: int = 300  # 이미지 수가 이 이하면 exhaustive, 초과면 sequential(영상)
+    fast_matching: bool = False  # 사진이 vocab_tree_min 장 이상이면 모든 쌍 대신 비슷한 사진끼리만 매칭 (vocab tree)
+    vocab_tree_min: int = 150
 
     # --- 학습 ---
-    iterations: int = 7000
+    iterations: int = 15000
+    strategy: str = "mcmc"  # mcmc | default. mcmc 는 가우시안 수를 cap_max 로 고정하고 가장자리 가시가 훨씬 적다 (학습 1.7배)
+    cap_max: int = 800_000  # mcmc 일 때 가우시안 최대 개수 (모바일 용량/속도와 직결)
+    depth_loss: bool = False  # COLMAP 3D 점의 깊이로 학습을 보조 (바닥/벽 같은 면 안정화)
+    exposure_fix: bool = False  # 밝기 보정 (bilateral grid). 자동 노출 얼룩/조명 번짐 완화
     evaluate: bool = False  # True면 8장 중 1장을 검증용으로 빼고 PSNR/SSIM/LPIPS를 계산
     keep_checkpoints: bool = False
+
+    # --- 내보내기 ---
+    clean: bool = True  # 잡티 정리 필터 (pipeline/cleanup.py). 원본 point_cloud.ply 에는 적용 안 함
 
     @classmethod
     def load(cls, layout: JobLayout) -> "JobConfig":

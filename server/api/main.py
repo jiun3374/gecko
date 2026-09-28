@@ -13,6 +13,7 @@ import sys
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
@@ -58,13 +59,17 @@ def get_layout(job_id: str) -> JobLayout:
     return JobLayout(JOBS_DIR / job_id)
 
 
-def validate_params(trainer: str, fps: float, iterations: int) -> None:
+def validate_params(trainer: str, fps: float, iterations: int, strategy: str, cap_max: int) -> None:
     if trainer not in SUPPORTED_TRAINERS:
         raise HTTPException(400, f"unsupported trainer: {trainer} (supported: {', '.join(SUPPORTED_TRAINERS)})")
     if not 0.1 <= fps <= 30:
         raise HTTPException(400, "fps must be between 0.1 and 30")
     if not 500 <= iterations <= 100_000:
         raise HTTPException(400, "iterations must be between 500 and 100000")
+    if strategy not in ("default", "mcmc"):
+        raise HTTPException(400, "strategy must be 'default' or 'mcmc'")
+    if not 100_000 <= cap_max <= 3_000_000:
+        raise HTTPException(400, "cap_max must be between 100000 and 3000000")
 
 
 def save_upload(upload: UploadFile, dest: Path) -> None:
@@ -151,16 +156,23 @@ def create_job(
     file: UploadFile = File(...),
     trainer: str = Form("gsplat"),
     fps: float = Form(5),
-    iterations: int = Form(7000),
+    iterations: int = Form(15000),
     evaluate: bool = Form(False),
+    strategy: Literal["mcmc", "default"] = Form("mcmc", description="mcmc: 가장자리 가시 적음(학습 1.7배) / default: 기존 방식"),
+    cap_max: int = Form(800_000, description="mcmc 일 때 가우시안 최대 개수"),
+    clean: bool = Form(True, description="잡티 정리 필터 (죽은 점/가시/안 보이는 곳 제거)"),
+    fast_matching: bool = Form(False, description="사진 150장 이상일 때 비슷한 사진끼리만 매칭 (COLMAP 단축)"),
+    depth_loss: bool = Form(False, description="깊이 보조 학습 (바닥/벽 같은 면 안정화)"),
+    exposure_fix: bool = Form(False, description="밝기 보정 (자동 노출 얼룩/조명 번짐 완화)"),
 ):
-    validate_params(trainer, fps, iterations)
+    validate_params(trainer, fps, iterations, strategy, cap_max)
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in VIDEO_EXTS:
         raise HTTPException(400, f"unsupported video extension: {file.filename} ({', '.join(sorted(VIDEO_EXTS))})")
 
     meta = {"input_mode": "video", "trainer": trainer, "fps": fps, "iterations": iterations,
-            "evaluate": evaluate, "filename": file.filename}
+            "evaluate": evaluate, "strategy": strategy, "cap_max": cap_max, "clean": clean,
+            "fast_matching": fast_matching, "depth_loss": depth_loss, "exposure_fix": exposure_fix, "filename": file.filename}
     layout = new_job(meta)
     save_upload(file, layout.input_dir / f"input{suffix}")
     enqueue(layout, meta, "job created")
@@ -172,17 +184,25 @@ def create_images_job(
     files: list[UploadFile] = File(...),
     trainer: str = Form("gsplat"),
     fps: float = Form(5),  # 사진 모드에서는 쓰지 않지만 기존 앱이 보내므로 받는다
-    iterations: int = Form(7000),
+    iterations: int = Form(15000),
     evaluate: bool = Form(False),
+    strategy: Literal["mcmc", "default"] = Form("mcmc", description="mcmc: 가장자리 가시 적음(학습 1.7배) / default: 기존 방식"),
+    cap_max: int = Form(800_000, description="mcmc 일 때 가우시안 최대 개수"),
+    clean: bool = Form(True, description="잡티 정리 필터 (죽은 점/가시/안 보이는 곳 제거)"),
+    fast_matching: bool = Form(False, description="사진 150장 이상일 때 비슷한 사진끼리만 매칭 (COLMAP 단축)"),
+    depth_loss: bool = Form(False, description="깊이 보조 학습 (바닥/벽 같은 면 안정화)"),
+    exposure_fix: bool = Form(False, description="밝기 보정 (자동 노출 얼룩/조명 번짐 완화)"),
 ):
-    validate_params(trainer, fps, iterations)
+    validate_params(trainer, fps, iterations, strategy, cap_max)
     if len(files) < MIN_IMAGES:
         raise HTTPException(400, f"at least {MIN_IMAGES} images required (50+ recommended)")
     for image in files:
         if Path(image.filename or "").suffix.lower() not in IMAGE_EXTS:
             raise HTTPException(400, f"unsupported image extension: {image.filename} ({', '.join(sorted(IMAGE_EXTS))})")
 
-    meta = {"input_mode": "images", "trainer": trainer, "iterations": iterations, "evaluate": evaluate}
+    meta = {"input_mode": "images", "trainer": trainer, "iterations": iterations, "evaluate": evaluate,
+            "strategy": strategy, "cap_max": cap_max, "clean": clean,
+            "fast_matching": fast_matching, "depth_loss": depth_loss, "exposure_fix": exposure_fix}
     layout = new_job(meta)
     saved = []
     for idx, image in enumerate(files, start=1):

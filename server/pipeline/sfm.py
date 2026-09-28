@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import struct
@@ -42,6 +43,64 @@ def _num_registered(model_dir: Path) -> int:
         return struct.unpack("<Q", f.read(8))[0]
 
 
+def _models(sparse: Path) -> list[Path]:
+    return [d for d in sparse.iterdir() if (d / "images.bin").exists()]
+
+
+GLOMAP_MIN_RATIO = 0.8  # GLOMAP 결과가 이보다 적게 등록하면 COLMAP 으로 다시 돌려 더 나은 쪽을 쓴다
+
+
+def _run_mapper(ctx: JobContext, db: Path, sparse: Path, n_images: int) -> str:
+    """카메라 위치 계산. GLOMAP(전역, 빠름)을 먼저 쓰고 실패/저조하면 COLMAP(점진적)으로 재시도. 쓴 mapper 이름 반환."""
+    frames = str(ctx.layout.frames_dir)
+    colmap_cmd = [
+        "colmap", "mapper", "--database_path", str(db), "--image_path", frames, "--output_path", str(sparse),
+        # 전역 BA 수렴 기준 완화: 품질 차이는 거의 없고 mapper가 크게 빨라진다
+        *_supported("mapper", "Mapper.ba_global_function_tolerance", "0.000001"),
+    ]
+
+    glomap_ok = False
+    if ctx.cfg.mapper == "glomap":
+        if shutil.which("glomap") is None:
+            log("[INFO] glomap 이 설치되지 않은 이미지 -> COLMAP mapper 사용")
+        else:
+            ctx.status(STAGE, 0.28, "카메라 위치 계산 중 (GLOMAP)")
+            try:
+                run(["glomap", "mapper", "--database_path", str(db), "--image_path", frames, "--output_path", str(sparse)])
+                models = _models(sparse)
+                best = max(map(_num_registered, models), default=0)
+                glomap_ok = best >= n_images * GLOMAP_MIN_RATIO
+                if not glomap_ok:
+                    ctx.warn(f"GLOMAP 이 {best}/{n_images}장만 위치 계산 -> COLMAP 으로 재시도")
+            except PipelineError as e:
+                ctx.warn(f"GLOMAP 실패 -> COLMAP 으로 재시도 ({e})")
+    if glomap_ok:
+        return "glomap"
+
+    glomap_sparse = sparse.parent / "sparse_glomap"
+    if _models(sparse):  # 저조했던 GLOMAP 결과는 비교용으로 옆에 치워둔다
+        shutil.rmtree(glomap_sparse, ignore_errors=True)
+        sparse.rename(glomap_sparse)
+        sparse.mkdir()
+    ctx.status(STAGE, 0.28, "카메라 위치 계산 중 (COLMAP)")
+    try:
+        run(colmap_cmd)
+    except PipelineError:
+        if not glomap_sparse.exists():
+            raise
+    if glomap_sparse.exists():  # 둘 다 있으면 더 많이 등록한 쪽을 쓴다
+        colmap_best = max(map(_num_registered, _models(sparse)), default=0)
+        glomap_best = max(map(_num_registered, _models(glomap_sparse)), default=0)
+        if glomap_best > colmap_best:
+            shutil.rmtree(sparse)
+            glomap_sparse.rename(sparse)
+            return "glomap"
+        shutil.rmtree(glomap_sparse)
+    if not _models(sparse):
+        raise PipelineError("카메라 위치를 하나도 계산하지 못했습니다. 이미지끼리 충분히 겹치게 촬영하세요.")
+    return "colmap"
+
+
 def run_sfm(ctx: JobContext) -> None:
     cfg, layout = ctx.cfg, ctx.layout
     shutil.rmtree(layout.colmap_dir, ignore_errors=True)
@@ -80,33 +139,33 @@ def run_sfm(ctx: JobContext) -> None:
         extract(False)
 
     # ---- 2. 매칭 ----
-    # 사진은 순서가 없으므로 항상 exhaustive. 영상은 프레임이 많으면 앞뒤 프레임끼리만 매칭한다.
-    exhaustive = cfg.input_mode == "images" or n_images <= cfg.exhaustive_limit
-    matcher = "exhaustive_matcher" if exhaustive else "sequential_matcher"
-    ctx.status(STAGE, 0.22, f"COLMAP 특징점 매칭 중 ({matcher.split('_')[0]})")
+    # 영상: 프레임이 많으면 앞뒤 프레임끼리만 (sequential).
+    # 사진: 순서가 없으므로 모든 쌍 (exhaustive). fast_matching 이면 많을 때 비슷한 사진끼리만 (vocab tree).
+    vocab_tree = os.environ.get("VOCAB_TREE_PATH", "")
+    if cfg.input_mode == "images":
+        use_vocab = cfg.fast_matching and n_images >= cfg.vocab_tree_min and Path(vocab_tree).is_file()
+        if cfg.fast_matching and n_images >= cfg.vocab_tree_min and not use_vocab:
+            log("[INFO] vocab tree 파일 없음 -> exhaustive 매칭")
+        matcher = "vocab_tree_matcher" if use_vocab else "exhaustive_matcher"
+    else:
+        matcher = "exhaustive_matcher" if n_images <= cfg.exhaustive_limit else "sequential_matcher"
+    ctx.status(STAGE, 0.22, f"COLMAP 특징점 매칭 중 ({matcher.rsplit('_', 1)[0]})")
     match_cmd = ["colmap", matcher, "--database_path", str(db), *_gpu_args(matcher, "FeatureMatching", "SiftMatching", use_gpu)]
-    if not exhaustive:
+    if matcher == "sequential_matcher":
         match_cmd += _supported(matcher, "SequentialMatching.overlap", "20", "SequentialMatching.quadratic_overlap", "1")
+    elif matcher == "vocab_tree_matcher":
+        # 사진마다 비슷한 사진 상위 N장과만 매칭. 전체의 약 1/4 (최소 50장)
+        num_images = str(max(50, n_images // 4))
+        match_cmd += ["--VocabTreeMatching.vocab_tree_path", vocab_tree,
+                      *_supported(matcher, "VocabTreeMatching.num_images", num_images)]
     run(match_cmd)
 
     # ---- 3. 카메라 포즈 복원 ----
-    ctx.status(STAGE, 0.28, "COLMAP 카메라 위치 계산 중")
-    run(
-        [
-            "colmap", "mapper",
-            "--database_path", str(db),
-            "--image_path", str(layout.frames_dir),
-            "--output_path", str(sparse),
-            # 전역 BA 수렴 기준 완화: 품질 차이는 거의 없고 mapper가 크게 빨라진다
-            *_supported("mapper", "Mapper.ba_global_function_tolerance", "0.000001"),
-        ]
-    )
-    models = [d for d in sparse.iterdir() if (d / "images.bin").exists()]
-    if not models:
-        raise PipelineError("COLMAP이 카메라 위치를 하나도 계산하지 못했습니다. 이미지끼리 충분히 겹치게 촬영하세요.")
+    mapper = _run_mapper(ctx, db, sparse, n_images)
+    models = _models(sparse)
     best = max(models, key=_num_registered)
     registered = _num_registered(best)
-    log(f"[INFO] sparse 모델 {len(models)}개, 선택: {best.name} ({registered}장)")
+    log(f"[INFO] mapper={mapper}, sparse 모델 {len(models)}개, 선택: {best.name} ({registered}장)")
 
     # ---- 4. 왜곡 보정 -> scene/ ----
     ctx.status(STAGE, 0.33, "이미지 왜곡 보정 중")
@@ -128,10 +187,16 @@ def run_sfm(ctx: JobContext) -> None:
 
     stats = _analyze(model0)
     ratio = registered / max(n_images, 1)
+    # mapper 는 초반에 실패한 2~6장짜리 조각을 남기기도 한다. 그런 찌꺼기는 빼고,
+    # 가장 큰 조각에 없는 이미지로 이루어진 "의미 있는 크기"의 조각만 끊김으로 본다
+    min_piece = max(10, int(n_images * 0.1))
+    fragments = 1 + sum(1 for m in models if m != best and _num_registered(m) >= min_piece) if registered < n_images else 1
     ctx.report["sfm"] = {
         "gpu": use_gpu,
         "matcher": matcher,
-        "models_found": len(models),
+        "mapper": mapper,
+        "models_found": fragments,
+        "models_raw": len(models),
         "registered_images": registered,
         "total_images": n_images,
         "registered_ratio": round(ratio, 3),
@@ -142,8 +207,8 @@ def run_sfm(ctx: JobContext) -> None:
         raise PipelineError(f"위치 계산에 성공한 이미지가 {registered}장뿐입니다. 촬영을 다시 해주세요.")
     if ratio < 0.8:
         ctx.warn(f"{n_images}장 중 {registered}장만 위치 계산 성공. 인접 사진끼리 60% 이상 겹치게 촬영하세요.")
-    if len(models) > 1:
-        ctx.warn(f"장면이 {len(models)}조각으로 나뉘어 가장 큰 조각만 사용했습니다. 끊김 없이 이어서 촬영하세요.")
+    if fragments > 1:
+        ctx.warn(f"장면이 {fragments}조각으로 나뉘어 가장 큰 조각만 사용했습니다. 끊김 없이 이어서 촬영하세요.")
     if stats.get("points", 0) < 3000:
         ctx.warn("특징점이 적습니다. 흰 벽/유리/거울처럼 무늬 없는 면이 많으면 품질이 떨어집니다.")
     if stats.get("mean_reprojection_error_px", 0) > 1.5:

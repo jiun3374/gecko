@@ -27,9 +27,12 @@ def train(ctx: JobContext) -> TrainResult:
     iterations = max(500, cfg.iterations)
     scaler = (iterations + 0.5) / BASE_STEPS
     test_every = "8" if cfg.evaluate else NEVER
+    if cfg.strategy not in ("default", "mcmc"):
+        raise PipelineError(f"지원하지 않는 strategy: {cfg.strategy} (default, mcmc)")
 
+    # mcmc 프리셋은 simple_trainer 안에 권장값(init_opa 0.5, opacity/scale_reg 0.01 등)이 이미 들어 있다
     cmd = [
-        sys.executable, str(GSPLAT_EXAMPLES / "simple_trainer.py"), "default",
+        sys.executable, str(GSPLAT_EXAMPLES / "simple_trainer.py"), cfg.strategy,
         "--data_dir", str(layout.scene_dir),
         "--data_factor", "1",  # 해상도는 전처리에서 이미 max_image_size 로 맞췄다
         "--result_dir", str(out),
@@ -43,11 +46,19 @@ def train(ctx: JobContext) -> TrainResult:
         "--disable_viewer",
         "--disable_video",
     ]
+    if cfg.strategy == "mcmc":
+        cmd += ["--strategy.cap-max", str(cfg.cap_max)]
+    if cfg.depth_loss:
+        cmd += ["--depth_loss"]
+    if cfg.exposure_fix:
+        # 밝기 보정은 학습 사진마다 색을 따로 맞추므로, 평가 때는 색 보정 후 점수(cc_psnr)도 같이 남긴다
+        cmd += ["--post_processing", "bilateral_grid", "--use_color_correction_metric"]
 
     def on_progress(done: int, total: int) -> None:
         ctx.status("training", 0.35 + 0.55 * done / max(total, 1), f"gsplat 학습 중 ({done}/{total})", throttle=2.0)
 
-    ctx.status("training", 0.35, f"gsplat 학습 시작 ({iterations} steps)")
+    extras = [name for name, on in (("depth", cfg.depth_loss), ("exposure", cfg.exposure_fix)) if on]
+    ctx.status("training", 0.35, f"gsplat 학습 시작 ({iterations} steps, {'+'.join([cfg.strategy, *extras])})")
     run_with_progress(cmd, on_progress)
 
     plys = sorted((out / "ply").glob("point_cloud_*.ply"), key=_step_of)

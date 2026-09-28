@@ -10,6 +10,7 @@ import shutil
 import numpy as np
 from plyfile import PlyData, PlyElement
 
+from .cleanup import clean_splats
 from .context import JobContext, log
 from .mobile_bins import write_mobile_bins
 from .trainers import CameraPose, TrainResult
@@ -27,6 +28,13 @@ def run_export(ctx: JobContext, result: TrainResult) -> None:
     shutil.move(str(result.ply), layout.raw_ply)
     ply = PlyData.read(str(layout.raw_ply))
     vertex = ply["vertex"].data
+
+    if ctx.cfg.clean:  # 원본(point_cloud.ply)은 그대로 두고, 앱에 나가는 centered/bytes 에만 적용
+        ctx.status("exporting", 0.92, "잡티 정리 중")
+        keep, stats = clean_splats(vertex, result.cameras)
+        vertex = vertex[keep]
+        ctx.report["cleanup"] = stats
+        log(f"[INFO] 잡티 정리: {stats}")
 
     # 중심 정렬: 평균은 멀리 떨어진 floater 에 끌려가므로 중앙값 사용
     xyz = np.stack([vertex["x"], vertex["y"], vertex["z"]], axis=1).astype(np.float64)

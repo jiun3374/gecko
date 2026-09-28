@@ -5,7 +5,7 @@ set -euo pipefail
 BASE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 docker build \
-  -t "${GS_IMAGE:-gs-pipeline:2}" \
+  -t "${GS_IMAGE:-gs-pipeline:4}" \
   --build-arg CUDA_ARCH="${CUDA_ARCH:-8.9}" \
   -f "$BASE_DIR/docker/Dockerfile" \
   "$BASE_DIR/docker"

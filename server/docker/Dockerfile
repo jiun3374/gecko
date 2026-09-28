@@ -76,6 +76,32 @@ RUN colmap -h | grep -q "with CUDA" \
     && ffmpeg -version > /dev/null \
     && python -c "import gsplat, cv2, plyfile, pycolmap, fused_ssim, pillow_heif; print('ok')"
 
+# ---------------------------------------------------------------- GLOMAP (전역 SfM mapper)
+# COLMAP mapper(점진적 방식) 대신 카메라 위치 계산만 담당한다. 특징점 추출/매칭은 위 COLMAP 을 그대로 쓴다.
+# 앞 단계 캐시를 살리려고 맨 뒤에 둔다. GLOMAP 은 자기 버전에 맞는 COLMAP/PoseLib 를 직접 받아 정적 링크한다.
+# GLOMAP 은 CMake 3.28+ 가 필요한데 Ubuntu 22.04 기본은 3.22 -> pip 로 받은 cmake 를 이 단계에서만 쓴다
+ARG GLOMAP_VERSION=1.0.0
+RUN pip install --no-cache-dir "cmake>=3.28,<4" \
+    && git clone --depth 1 --branch ${GLOMAP_VERSION} https://github.com/colmap/glomap.git /src/glomap \
+    && cmake -S /src/glomap -B /src/glomap/build -GNinja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_CUDA_ARCHITECTURES=$(echo ${CUDA_ARCH} | tr -d .) \
+        -DCMAKE_INSTALL_PREFIX=/opt/glomap \
+    && cmake --build /src/glomap/build --target install \
+    && rm -rf /src/glomap \
+    && /opt/glomap/bin/glomap -h > /dev/null
+ENV PATH=/opt/glomap/bin:$PATH
+
+# ---------------------------------------------------------------- 품질/속도 옵션 (맨 뒤: 앞 단계 캐시 유지)
+# tensorly: gsplat 밝기 보정(post_processing=bilateral_grid, lib_bilagrid) 의존성
+# vocab tree: 사진이 많을 때 모든 쌍 대신 비슷한 사진끼리만 매칭 (COLMAP 3.11 공식 릴리스 파일)
+RUN pip install --no-cache-dir tensorly \
+    && mkdir -p /opt/colmap/share \
+    && python -c "import urllib.request as u; u.urlretrieve('https://github.com/colmap/colmap/releases/download/3.11.1/vocab_tree_flickr100K_words32K.bin', '/opt/colmap/share/vocab_tree_flickr100K_words32K.bin')" \
+    && test $(stat -c %s /opt/colmap/share/vocab_tree_flickr100K_words32K.bin) -eq 15229678 \
+    && python -c "import tensorly, sys; sys.path.insert(0, '/opt/gsplat/examples'); import lib_bilagrid; print('bilagrid ok')"
+ENV VOCAB_TREE_PATH=/opt/colmap/share/vocab_tree_flickr100K_words32K.bin
+
 # 파이프라인 코드는 실행 시 -v 로 /opt/gs_docker 에 마운트한다 (코드 수정 시 재빌드 불필요)
 ENV PYTHONPATH=/opt/gs_docker \
     PYTHONUNBUFFERED=1 \

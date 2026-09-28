@@ -22,7 +22,7 @@ sys.path.insert(0, str(BASE_DIR))
 from pipeline.layout import JobLayout, read_json, write_status  # noqa: E402
 
 JOBS_DIR = BASE_DIR / "jobs"
-IMAGE = os.environ.get("GS_IMAGE", "gs-pipeline:2")
+IMAGE = os.environ.get("GS_IMAGE", "gs-pipeline:4")
 GPUS = os.environ.get("GS_GPUS", "all")
 
 
