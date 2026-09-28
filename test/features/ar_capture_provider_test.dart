@@ -1,5 +1,6 @@
 // test/features/ar_capture_provider_test.dart
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -10,7 +11,9 @@ import 'dart:typed_data';
 
 import 'package:gecko/services/ar_capture/ar_capture_channel.dart';
 import 'package:gecko/services/ar_capture/coverage_event.dart';
+import 'package:gecko/services/ar_capture/room_model.dart';
 import 'package:gecko/services/ar_capture/ar_pose_event.dart';
+import 'package:gecko/services/ar_capture/capture_plan.dart';
 import 'package:gecko/services/ar_capture/shot_trigger.dart';
 import 'package:gecko/services/local_storage_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -44,6 +47,9 @@ class FakeArApi implements ArCaptureApi {
   Stream<String> get sessionErrors => errors.stream;
   @override
   Stream<CoverageFrame> get coverageEvents => coverage.stream;
+  final planes = StreamController<ArPlaneSet>.broadcast();
+  @override
+  Stream<ArPlaneSet> get planeEvents => planes.stream;
 
   @override
   Future<ArCaptureResult> capture(String path, {int burst = 3}) async {
@@ -71,12 +77,14 @@ class FakeArApi implements ArCaptureApi {
 
   /// [tSec]부터 0.3초 동안 30Hz로 같은 자세를 보낸다(멈춰 있는 사람).
   Future<void> emit(double tSec,
-      {List<double> pos = const [0, 0, 0], bool tracking = true}) async {
+      {List<double> pos = const [0, 0, 0],
+      List<double> rot = const [0, 0, 0, 1],
+      bool tracking = true}) async {
     for (var i = 0; i <= 9; i++) {
       current = ArPoseEvent(
         tracking: tracking ? ArTracking.tracking : ArTracking.paused,
         position: pos,
-        rotation: const [0, 0, 0, 1],
+        rotation: rot,
         lightIntensity: 0.5,
         timestampNs: ((tSec + i / 30) * 1e9).round(),
         featureCount: 200,
@@ -103,8 +111,116 @@ void main() {
   });
   tearDown(() => root.delete(recursive: true));
 
-  ArCaptureProvider make() =>
+  /// 기존 동작(자유 촬영) 테스트용
+  ArCaptureProvider make() => ArCaptureProvider(
+      api: api, storage: storage, trigger: ShotTrigger(), guidedCapture: false);
+
+  ArCaptureProvider makeGuided() =>
       ArCaptureProvider(api: api, storage: storage, trigger: ShotTrigger());
+
+  /// 바닥(y=0) 4×3m 방 + 벽 점
+  Future<void> scanRoom() async {
+    api.planes.add(ArPlaneSet([
+      ArPlane(
+        id: 1,
+        kind: 'floor',
+        center: const [0, 0, 0],
+        normal: const [0, 1, 0],
+        polygon: Float32List.fromList([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1]),
+      ),
+    ], 1, 0));
+    final pts = <double>[];
+    for (var i = 0; i < 40; i++) {
+      final s = -1 + 2 * i / 39;
+      pts..addAll([2 * s, 1, -1.5])..addAll([2 * s, 1, 1.5])..addAll([-2, 1, 1.5 * s])..addAll([2, 1, 1.5 * s]);
+    }
+    api.coverage.add(CoverageFrame(
+      mode: 'depth',
+      cols: pts.length ~/ 3,
+      rows: 1,
+      world: Float32List.fromList(pts),
+      screen: Float32List(pts.length ~/ 3 * 2),
+      position: const [0, 1.4, 0],
+      rotation: const [0, 0, 0, 1],
+      timestampNs: 1,
+      segment: 0,
+    ));
+    await FakeArApi.settle();
+  }
+
+  /// yaw·pitch → GL 카메라 쿼터니언
+  List<double> quat(double yaw, double pitch) {
+    final cy = math.cos(yaw / 2), sy = math.sin(yaw / 2);
+    final cp = math.cos(pitch / 2), sp = math.sin(pitch / 2);
+    return [cy * sp, sy * cp, -sy * sp, cy * cp];
+  }
+
+  group('계획 촬영', () {
+    test('공간 인식 단계에서는 멈춰 있어도 찍지 않는다', () async {
+      final p = makeGuided();
+      await p.start('s1');
+      await api.emit(0);
+      await api.emit(1, pos: [0.5, 0, 0]);
+      expect(p.stage, CaptureStage.scanning);
+      expect(p.photoCount, 0);
+    });
+
+    test('바닥·벽을 인식하면 방 크기와 준비 완료', () async {
+      final p = makeGuided();
+      await p.start('s1');
+      await api.emit(0, pos: [0, 1.4, 0]);
+      expect(p.floorFound, isFalse);
+      await scanRoom();
+      expect(p.floorFound, isTrue);
+      expect(p.roomReady, isTrue);
+      expect(p.roomOutline!.width, closeTo(4, 0.2));
+      expect(p.roomOutline!.depth, closeTo(3, 0.2));
+    });
+
+    test('계획 시작 → 표적 자리에서 방향을 맞추고 멈추면 찍히고 다음 표적', () async {
+      final p = makeGuided();
+      await p.start('s1');
+      await api.emit(0, pos: [0, 1.4, 0]);
+      await scanRoom();
+      p.startGuided();
+      expect(p.stage, CaptureStage.guided);
+      expect(p.guideTotal, greaterThan(20));
+      final t0 = p.guideStatus?.target ?? p.currentTarget!;
+      // 엉뚱한 방향으로 멈춰 있으면 안 찍힘
+      await api.emit(1, pos: [t0.position[0], 1.4, t0.position[1]], rot: quat(t0.yaw + 1.0, 0));
+      expect(p.photoCount, 0);
+      expect(p.guideStatus!.state, GuideState.aim);
+      // 표적 방향으로 맞추고 멈춤
+      await api.emit(2, pos: [t0.position[0], 1.4, t0.position[1]], rot: quat(t0.yaw, t0.pitch));
+      expect(p.photoCount, 1);
+      expect(p.guideDone, 1);
+      expect(p.currentTarget!.id, isNot(t0.id));
+    });
+
+    test('건너뛰기와 자유 촬영 전환', () async {
+      final p = makeGuided();
+      await p.start('s1');
+      await api.emit(0, pos: [0, 1.4, 0]);
+      await scanRoom();
+      p.startGuided();
+      final first = p.currentTarget!.id;
+      p.skipTarget();
+      expect(p.currentTarget!.id, isNot(first));
+      p.switchToFree();
+      expect(p.stage, CaptureStage.free);
+      await api.emit(3, pos: [0, 1.4, 0]);
+      expect(p.photoCount, 1, reason: '자유 촬영은 멈추면 찍힘');
+    });
+
+    test('방을 못 찾아도 계획 시작 가능(현재 위치 기준 3×3m 가정)', () async {
+      final p = makeGuided();
+      await p.start('s1');
+      await api.emit(0, pos: [0, 1.4, 0]);
+      p.startGuided();
+      expect(p.stage, CaptureStage.guided);
+      expect(p.guideTotal, greaterThan(0));
+    });
+  });
 
   test('미지원 기기면 unsupported', () async {
     api.availability = ArAvailability.unsupported;

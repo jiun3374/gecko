@@ -279,3 +279,23 @@ class RoomModel {
     return (q(x) << 42) | (q(y) << 21) | q(z);
   }
 }
+
+/// 네이티브 'planes' 이벤트(약 2Hz): 지금 추적 중인 평면 전체.
+class ArPlaneSet {
+  final List<ArPlane> planes;
+  final int timestampNs;
+  final int segment;
+
+  const ArPlaneSet(this.planes, this.timestampNs, this.segment);
+
+  ArPlaneSet withSegment(int value) => ArPlaneSet(planes, timestampNs, value);
+
+  factory ArPlaneSet.fromMap(Map<dynamic, dynamic> m) => ArPlaneSet(
+        [
+          for (final p in (m['planes'] as List? ?? const []))
+            ArPlane.fromMap(p as Map),
+        ],
+        (m['timestampNs'] as num?)?.toInt() ?? 0,
+        (m['segment'] as num?)?.toInt() ?? 0,
+      );
+}

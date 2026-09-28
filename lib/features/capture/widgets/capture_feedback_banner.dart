@@ -57,15 +57,36 @@ Color _tone(CaptureFeedback f) {
 
 /// 촬영 피드백 한 줄. 한 번에 하나만 보여준다.
 class CaptureFeedbackBanner extends StatelessWidget {
-  const CaptureFeedbackBanner({super.key, required this.feedback, this.error});
+  const CaptureFeedbackBanner({
+    super.key,
+    required this.feedback,
+    this.error,
+    this.message,
+  });
 
   final CaptureFeedback feedback;
   final String? error;
 
+  /// 단계 안내(공간 인식·계획 촬영). 위험 피드백(트래킹·어두움·속도)이 없을 때만 보인다.
+  final String? message;
+
+  static const _blocking = {
+    CaptureFeedback.trackingLost,
+    CaptureFeedback.trackingLostLong,
+    CaptureFeedback.tooDark,
+    CaptureFeedback.tooFast,
+    CaptureFeedback.blurry,
+  };
+
   @override
   Widget build(BuildContext context) {
-    final text = error ?? feedbackMessage(feedback);
-    final tone = error != null ? GeckoColors.error : _tone(feedback);
+    final useMessage = error == null && message != null && !_blocking.contains(feedback);
+    final text = error ?? (useMessage ? message! : feedbackMessage(feedback));
+    final tone = error != null
+        ? GeckoColors.error
+        : useMessage
+            ? GeckoColors.info
+            : _tone(feedback);
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 200),
       child: Container(

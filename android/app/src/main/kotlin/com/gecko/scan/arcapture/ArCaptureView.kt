@@ -15,6 +15,7 @@ import com.google.ar.core.Config
 import com.google.ar.core.Coordinates2d
 import com.google.ar.core.Frame
 import com.google.ar.core.LightEstimate
+import com.google.ar.core.Plane
 import com.google.ar.core.Session
 import com.google.ar.core.TrackingFailureReason
 import com.google.ar.core.TrackingState
@@ -90,6 +91,7 @@ class ArCaptureView(
     private var collecting: Burst? = null
     private var depthSupported = false
     private var lastCoverageNs = 0L
+    private var lastPlanesNs = 0L
 
     companion object {
         // 커버리지 격자(깊이 이미지를 이 칸 수로 샘플) — 설계: docs/superpowers/specs/2026-09-28-coverage-overlay-design.md
@@ -98,6 +100,8 @@ class ArCaptureView(
         private const val COV_INTERVAL_NS = 200_000_000L // 약 5Hz
         private const val MAX_DEPTH_MM = 8000
         private const val MAX_POINTS = 400
+        private const val PLANES_INTERVAL_NS = 500_000_000L // 2Hz
+        private const val MAX_PLANE_VERTICES = 48
     }
 
     init {
@@ -167,7 +171,8 @@ class ArCaptureView(
             // 120Hz 화면에서 불필요한 갱신·재그리기로 발열이 나는 것을 막는다.
             updateMode = Config.UpdateMode.BLOCKING
             lightEstimationMode = Config.LightEstimationMode.AMBIENT_INTENSITY
-            planeFindingMode = Config.PlaneFindingMode.DISABLED
+            // 공간 인식(바닥·벽) — 설계: docs/superpowers/specs/2026-09-28-guided-room-capture-design.md
+            planeFindingMode = Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL
             // 촬영 커버리지용 깊이(동작 기반 추정). 미지원 기기는 특징점으로 대체.
             if (s.isDepthModeSupported(Config.DepthMode.AUTOMATIC)) {
                 depthMode = Config.DepthMode.AUTOMATIC
@@ -214,6 +219,7 @@ class ArCaptureView(
         handleCapture(frame, camera)
         maybeSendPose(frame, camera)
         maybeSendCoverage(frame, camera)
+        maybeSendPlanes(frame, camera, s)
     }
 
     // ── 촬영 커버리지 ─────────────────────────────────────────
@@ -405,6 +411,74 @@ class ArCaptureView(
                 "timestampNs" to ts,
                 "segment" to segment,
                 "featureCount" to featureCount(frame),
+                "viewProj" to viewProjection(camera),
+            ),
+        )
+    }
+
+    /** 화면 투영 행렬(projection × view, 열 우선 16개). Flutter가 3D 점을 화면에 그릴 때 쓴다. */
+    private fun viewProjection(camera: Camera): FloatArray {
+        val view = FloatArray(16)
+        val proj = FloatArray(16)
+        val vp = FloatArray(16)
+        camera.getViewMatrix(view, 0)
+        camera.getProjectionMatrix(proj, 0, 0.05f, 50f)
+        Matrix.multiplyMM(vp, 0, proj, 0, view, 0)
+        return vp
+    }
+
+    // ── 공간 인식: 평면 ─────────────────────────────────────────
+    private fun maybeSendPlanes(frame: Frame, camera: Camera, s: Session) {
+        if (camera.trackingState != TrackingState.TRACKING) return
+        val ts = frame.timestamp
+        if (ts - lastPlanesNs < PLANES_INTERVAL_NS) return
+        lastPlanesNs = ts
+        val list = ArrayList<Map<String, Any?>>()
+        try {
+            for (plane in s.getAllTrackables(Plane::class.java)) {
+                if (plane.trackingState != TrackingState.TRACKING || plane.subsumedBy != null) continue
+                val kind = when (plane.type) {
+                    Plane.Type.HORIZONTAL_UPWARD_FACING -> "floor"
+                    Plane.Type.HORIZONTAL_DOWNWARD_FACING -> "ceiling"
+                    Plane.Type.VERTICAL -> "wall"
+                    else -> "other"
+                }
+                val pose = plane.centerPose
+                val local = plane.polygon // x,z 쌍(평면 좌표)
+                val count = local.remaining() / 2
+                if (count < 3) continue
+                val stride = maxOf(1, count / MAX_PLANE_VERTICES)
+                val out = ArrayList<Float>()
+                val tmp = FloatArray(3)
+                var i = 0
+                while (i < count) {
+                    tmp[0] = local.get(i * 2)
+                    tmp[1] = 0f
+                    tmp[2] = local.get(i * 2 + 1)
+                    val w = pose.transformPoint(tmp)
+                    out.add(w[0]); out.add(w[1]); out.add(w[2])
+                    i += stride
+                }
+                val normal = pose.getTransformedAxis(1, 1f) // 평면 y축 = 법선
+                list.add(
+                    mapOf(
+                        "id" to System.identityHashCode(plane),
+                        "kind" to kind,
+                        "center" to listOf(pose.tx().toDouble(), pose.ty().toDouble(), pose.tz().toDouble()),
+                        "normal" to normal.map { it.toDouble() },
+                        "polygon" to out.toFloatArray(),
+                    ),
+                )
+            }
+        } catch (e: Exception) {
+            return
+        }
+        plugin.sendEvent(
+            mapOf(
+                "type" to "planes",
+                "planes" to list,
+                "timestampNs" to ts,
+                "segment" to segment,
             ),
         )
     }

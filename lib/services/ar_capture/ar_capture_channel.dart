@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'ar_pose_event.dart';
 import 'coverage_event.dart';
+import 'room_model.dart';
 
 enum ArAvailability { supported, needsInstall, unsupported, checking }
 
@@ -25,6 +26,9 @@ abstract class ArCaptureApi {
 
   /// 촬영 커버리지 샘플(약 5Hz) — 화면 격자 칸의 월드 좌표·깊이.
   Stream<CoverageFrame> get coverageEvents;
+
+  /// 공간 인식 평면(약 2Hz) — 바닥·벽·천장.
+  Stream<ArPlaneSet> get planeEvents;
 }
 
 class MethodChannelArCaptureApi implements ArCaptureApi {
@@ -76,6 +80,11 @@ class MethodChannelArCaptureApi implements ArCaptureApi {
   Stream<ArPoseEvent> get poseEvents => _rawEvents
       .where((e) => e is Map && e['type'] == 'pose')
       .map((e) => ArPoseEvent.fromMap(e as Map));
+
+  @override
+  Stream<ArPlaneSet> get planeEvents => _rawEvents
+      .where((e) => e is Map && e['type'] == 'planes')
+      .map((e) => ArPlaneSet.fromMap(e as Map));
 
   @override
   Stream<CoverageFrame> get coverageEvents => _rawEvents

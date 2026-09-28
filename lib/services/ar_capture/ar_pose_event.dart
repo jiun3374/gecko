@@ -1,6 +1,16 @@
 // lib/services/ar_capture/ar_pose_event.dart
 
+import 'dart:typed_data';
+
 enum ArTracking { tracking, paused, stopped }
+
+Float32List? _floats16(dynamic v) {
+  if (v is Float32List && v.length == 16) return v;
+  if (v is List && v.length == 16) {
+    return Float32List.fromList(v.map((e) => (e as num).toDouble()).toList());
+  }
+  return null;
+}
 
 List<double> _doubles(dynamic v, List<double> fallback) =>
     v is List ? v.map((e) => (e as num).toDouble()).toList() : fallback;
@@ -19,6 +29,9 @@ class ArPoseEvent {
   /// ARCore가 지금 추적 중인 특징점 수. 적으면 무늬 없는 면(흰 벽·유리)을 보고 있다는 뜻.
   final int? featureCount;
 
+  /// 화면 투영 행렬(projection × view, 열 우선 16개). 3D 안내 표시용.
+  final Float32List? viewProj;
+
   const ArPoseEvent({
     required this.tracking,
     this.failureReason = 'none',
@@ -28,6 +41,7 @@ class ArPoseEvent {
     required this.timestampNs,
     this.segment = 0,
     this.featureCount,
+    this.viewProj,
   });
 
   bool get isTracking => tracking == ArTracking.tracking;
@@ -41,6 +55,7 @@ class ArPoseEvent {
         timestampNs: timestampNs,
         segment: value,
         featureCount: featureCount,
+        viewProj: viewProj,
       );
 
   factory ArPoseEvent.fromMap(Map<dynamic, dynamic> m) => ArPoseEvent(
@@ -55,6 +70,7 @@ class ArPoseEvent {
         timestampNs: (m['timestampNs'] as num?)?.toInt() ?? 0,
         segment: (m['segment'] as num?)?.toInt() ?? 0,
         featureCount: (m['featureCount'] as num?)?.toInt(),
+        viewProj: _floats16(m['viewProj']),
       );
 }
 

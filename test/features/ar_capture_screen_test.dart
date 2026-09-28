@@ -12,6 +12,7 @@ import 'package:gecko/models/photo.dart';
 import 'package:gecko/services/ar_capture/ar_capture_channel.dart';
 import 'package:gecko/services/ar_capture/ar_pose_event.dart';
 import 'package:gecko/services/ar_capture/coverage_event.dart';
+import 'package:gecko/services/ar_capture/room_model.dart';
 import 'package:gecko/services/local_storage_service.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -37,6 +38,9 @@ class FakeArApi implements ArCaptureApi {
   final coverage = StreamController<CoverageFrame>.broadcast();
   @override
   Stream<CoverageFrame> get coverageEvents => coverage.stream;
+  final planes = StreamController<ArPlaneSet>.broadcast();
+  @override
+  Stream<ArPlaneSet> get planeEvents => planes.stream;
   int captureCalls = 0;
   @override
   Future<ArCaptureResult> capture(String path, {int burst = 3}) {
@@ -54,7 +58,9 @@ void main() {
     SharedPreferences.setMockInitialValues({'ar_capture_intro_seen': true});
     root = Directory.systemTemp.createTempSync('arscreen');
     api = FakeArApi();
-    provider = ArCaptureProvider(api: api, storage: TestStorage(root));
+    // 기존 테스트는 자유 촬영 화면 기준. 계획 촬영은 아래 그룹에서 따로.
+    provider = ArCaptureProvider(
+        api: api, storage: TestStorage(root), guidedCapture: false);
   });
   tearDown(() => root.deleteSync(recursive: true));
 
@@ -191,6 +197,24 @@ void main() {
     expect(find.textContaining('채움 0%'), findsOneWidget);
     expect(find.byKey(const ValueKey('coverage-overlay')), findsOneWidget);
     expect(provider.coverageLevels, [0, 0]);
+  });
+
+  testWidgets('계획 촬영: 공간 인식 안내 → 이대로 시작 → 표적 안내·건너뛰기', (tester) async {
+    provider = ArCaptureProvider(api: api, storage: TestStorage(root));
+    await pumpScreen(tester);
+    await emit(tester);
+    expect(find.textContaining('바닥을 천천히 비춰 주세요'), findsOneWidget);
+    expect(find.textContaining('공간 인식'), findsWidgets);
+    expect(find.text('이대로 시작'), findsOneWidget);
+    await tester.tap(find.text('이대로 시작'));
+    await tester.pump();
+    expect(provider.stage, CaptureStage.guided);
+    expect(find.text('건너뛰기'), findsOneWidget);
+    expect(find.textContaining('/ ${provider.guideTotal}'), findsOneWidget);
+    final before = provider.currentTarget!.id;
+    await tester.tap(find.text('건너뛰기'));
+    await tester.pump();
+    expect(provider.currentTarget!.id, isNot(before));
   });
 
   testWidgets('공간 인식 안내가 먼저 보인다', (tester) async {
