@@ -61,6 +61,7 @@ class ArCaptureView(
         val segment: Int,
         val camToWorld: FloatArray,
         val depth: SurfacePaint.DepthSample?,
+        val exifOrientation: Int,
     )
 
     /** GL 스레드에서만 다루는 진행 중 연속 촬영. */
@@ -97,6 +98,7 @@ class ArCaptureView(
     private var disposed = false
     private var collecting: Burst? = null
     private var depthSupported = false
+    private var sensorOrientation = 90 // 대부분의 후면 카메라. configure()에서 실제 값으로
     private var lastCoverageNs = 0L
     private var lastPlanesNs = 0L
 
@@ -195,6 +197,13 @@ class ArCaptureView(
             }
         }
         s.configure(config)
+        sensorOrientation = try {
+            val cm = activity.getSystemService(android.content.Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager
+            cm.getCameraCharacteristics(s.cameraConfig.cameraId)
+                .get(android.hardware.camera2.CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+        } catch (e: Exception) {
+            90
+        }
     }
 
     // ── GL 렌더 루프 ─────────────────────────────────────────
@@ -628,6 +637,8 @@ class ArCaptureView(
         pose.getRotationQuaternion(q, 0)
         val camToWorld = FloatArray(16)
         pose.toMatrix(camToWorld, 0)
+        @Suppress("DEPRECATION")
+        val displayRotation = activity.windowManager.defaultDisplay.rotation
         burst.candidates.add(
             Candidate(
                 yuv = yuv,
@@ -641,6 +652,7 @@ class ArCaptureView(
                 segment = segment,
                 camToWorld = camToWorld,
                 depth = lastDepth,
+                exifOrientation = FrameGrabber.exifOrientationFor(sensorOrientation, displayRotation),
             ),
         )
         if (burst.candidates.size >= burst.request.burst) finishBurst(burst)
@@ -656,7 +668,7 @@ class ArCaptureView(
                     val scores = candidates.map { grabber.sharpness(it.yuv) }
                     val bestIndex = scores.indices.maxByOrNull { scores[it] } ?: 0
                     val best = candidates[bestIndex]
-                    grabber.writeJpeg(best.yuv, req.path, 92)
+                    grabber.writeJpeg(best.yuv, req.path, 92, best.exifOrientation)
                     val paintView = SurfacePaint.View(
                         best.camToWorld,
                         best.fx.toFloat(), best.fy.toFloat(), best.cx.toFloat(), best.cy.toFloat(),
