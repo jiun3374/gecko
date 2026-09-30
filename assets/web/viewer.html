@@ -5,34 +5,32 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Gecko 3D Viewer</title>
   <style>
+    /* 앱 테마(lib/core/constants/app_colors.dart)와 같은 값. Flutter가 setTheme()로 라이트/다크를 고른다. */
+    :root {
+      --bg-top: #F5F5F5; --bg-bottom: #E3E3E3;
+      --card: rgba(255, 255, 255, 0.96); --border: #E2E2E2;
+      --ink: #222222; --muted: #888888; --accent: #3B5BFF; --button: #2E2C2A; --error: #DC2626;
+    }
+    :root[data-theme="dark"] {
+      --bg-top: #141C2B; --bg-bottom: #0D1320;
+      --card: rgba(20, 28, 43, 0.92); --border: #2A3547;
+      --ink: #E6EAF0; --muted: #93A0B2; --accent: #6E86FF; --button: #3B5BFF; --error: #F87171;
+    }
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #1a1a2e;
-      color: #ffffff;
-      font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+      background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
+      color: var(--ink);
+      font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       touch-action: none;
       user-select: none;
       -webkit-user-select: none;
     }
-    #status {
-      position: absolute;
-      top: 12px;
-      left: 12px;
-      right: 12px;
-      padding: 10px 12px;
-      background: rgba(0, 0, 0, 0.55);
-      border-radius: 8px;
-      font-size: 12px;
-      line-height: 1.5;
-      z-index: 10;
-      pointer-events: none;
-      white-space: pre-line;
-    }
-    #status.hidden { display: none; }
+    /* 상태는 Flutter 카드가 보여준다. 여기서는 콘솔 기록용으로만 남긴다. */
+    #status { display: none; }
     #fallback {
       position: absolute;
       inset: 0;
@@ -41,36 +39,40 @@
       align-items: center;
       justify-content: center;
       gap: 12px;
-      color: #ff8080;
+      color: var(--error);
       padding: 20px;
       text-align: center;
       font-size: 14px;
+      line-height: 1.5;
     }
     #fallback.shown { display: flex; }
     #flipbar {
-      position: fixed; top: 170px; left: 50%; transform: translateX(-50%); z-index: 30;
-      display: none; gap: 8px; align-items: center; background: rgba(0,0,0,0.6);
-      padding: 8px 12px; border-radius: 10px; font: 13px -apple-system,'Segoe UI',Roboto,sans-serif;
+      position: fixed; top: 120px; left: 50%; transform: translateX(-50%); z-index: 30;
+      display: none; gap: 8px; align-items: center;
+      background: var(--card); border: 1px solid var(--border); color: var(--muted);
+      padding: 8px 12px; border-radius: 999px; font-size: 13px;
     }
     #flipbar.shown { display: flex; }
     #flipbar button {
-      background: #2b3340; color: #fff; border: 1px solid #3a4452; border-radius: 8px;
-      padding: 9px 15px; font-size: 14px;
+      background: var(--button); color: #fff; border: none; border-radius: 999px;
+      padding: 8px 16px; font-size: 14px; font-weight: 600;
     }
     /* 걷기 모드 가상 조이스틱 (왼쪽 절반 터치 위치에 나타남) */
     #joy {
       position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px;
-      border-radius: 50%; border: 2px solid rgba(255,255,255,0.35);
-      background: rgba(255,255,255,0.08); display: none; z-index: 20; pointer-events: none;
+      border-radius: 50%; border: 2px solid var(--accent);
+      background: var(--card); opacity: 0.85; display: none; z-index: 20; pointer-events: none;
     }
     #joyKnob {
       position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px;
-      border-radius: 50%; background: rgba(255,255,255,0.55);
+      border-radius: 50%; background: var(--accent);
     }
     #walkHint {
-      position: fixed; left: 0; right: 0; bottom: 150px; text-align: center; z-index: 15;
-      font-size: 13px; color: rgba(255,255,255,0.8); pointer-events: none;
-      text-shadow: 0 1px 3px rgba(0,0,0,0.8); transition: opacity 0.6s;
+      position: fixed; left: 50%; transform: translateX(-50%); bottom: 132px; z-index: 15;
+      padding: 8px 14px; border-radius: 999px;
+      background: var(--card); border: 1px solid var(--border);
+      font-size: 13px; color: var(--ink); pointer-events: none; white-space: nowrap;
+      transition: opacity 0.6s;
     }
   </style>
 </head>
@@ -129,11 +131,21 @@
     let mode = 'walk';
     let moving = false; // 웨이포인트 이동 애니메이션 중이면 조이스틱 입력 무시
 
+    // ───── 테마 ─────
+    const THEME_BG = { light: 0xececec, dark: 0x101827 };
+    let themeName = 'light';
+    window.setTheme = function (name) {
+      themeName = name === 'dark' ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', themeName);
+      if (viewer && viewer.renderer && THREE_ref) {
+        viewer.renderer.setClearColor(new THREE_ref.Color(THEME_BG[themeName]), 1);
+      }
+    };
+
     // ───── 상태 전달 ─────
     function setStatus(msg, isError = false) {
       console.log('[viewer]', msg);
       statusEl.textContent = msg;
-      statusEl.style.color = isError ? '#ff8080' : '#ffffff';
       if (window.flutter_inappwebview && window.flutter_inappwebview.callHandler) {
         window.flutter_inappwebview.callHandler('viewerStatus', { message: msg, isError });
       }
@@ -420,7 +432,12 @@
           webXRMode: GS.WebXRMode.None,
         });
         await viewer.addSplatScene(plyPath, {
-          showLoadingUI: true,
+          // 로딩 표시는 Flutter 상태 카드가 맡는다(라이브러리 기본 UI는 앱 테마와 안 맞음)
+          showLoadingUI: false,
+          onProgress: (percent, label, stage) => {
+            const p = Math.round(percent || 0);
+            setStatus(p >= 100 ? '모델 준비 중...' : '모델 로드 중 ' + p + '%');
+          },
           format: GS.SceneFormat.Ply,
           scale: f,
           rotation: frame.quaternion,
@@ -428,6 +445,7 @@
           splatAlphaRemovalThreshold: 20,
         });
         viewer.start();
+        window.setTheme(themeName);
 
         const points = sampleSplatCenters();
         // 서버가 모델(PLY)만 평균 위치로 옮기고(centered) cameras.json은 그대로 두면
