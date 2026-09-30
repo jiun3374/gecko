@@ -201,3 +201,13 @@ test('buildSceneFrame: offset을 빼서 카메라 위치를 모델 좌표에 맞
   // 정렬(위아래 180°) 후 y=1.5, offset(정렬 좌표) 0.5를 빼면 1.0
   close(f.eyeY, 1.0, 1e-6);
 });
+
+test('buildSceneFrame: cameras.json 의 img_name 을 유지한다 (views.json start/path 매칭용)', () => {
+  const cams = [
+    { ...uprightCam(0, [0, -1.5, 0]), img_name: 'photo_001' },
+    { ...uprightCam(90, [1, -1.5, 0]), img_name: 'photo_002' },
+    { position: [9, 9, 9] }, // rotation 없음 → 빠짐
+  ];
+  const f = buildSceneFrame(cams);
+  assert.deepEqual(f.cams.map((c) => c.name), ['photo_001', 'photo_002']);
+});

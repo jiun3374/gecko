@@ -312,7 +312,7 @@ class LocalStorageService {
     'sh.bytes',
   ];
   static const String camerasFileName = 'cameras.json';
-  static const String viewpointsFileName = 'viewpoints.json';
+  static const String viewsFileName = 'views.json';
 
   /// PLY 단일 모델 파일 경로. WebView (GaussianSplats3D) 가 이 경로를 직접 로드.
   Future<String> getModelPath(String scanId) async {
@@ -325,10 +325,10 @@ class LocalStorageService {
     return '${dir.path}/$camerasFileName';
   }
 
-  /// viewpoints.json — cameras.json 옆에 둔다(뷰어가 모델 폴더에서 찾음).
-  Future<String> getViewpointsPath(String scanId) async {
+  /// views.json — cameras.json 옆에 둔다(뷰어가 모델 폴더에서 찾음).
+  Future<String> getViewsPath(String scanId) async {
     final dir = await getScanDirectory(scanId);
-    return '${dir.path}/$viewpointsFileName';
+    return '${dir.path}/$viewsFileName';
   }
 
   /// scanId의 GS 번들 디렉토리 ({app_docs}/gecko_scans/{scanId}).

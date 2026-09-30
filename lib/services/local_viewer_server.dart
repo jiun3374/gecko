@@ -11,7 +11,7 @@ import 'package:shelf/shelf_io.dart' as shelf_io;
 ///  - GET /lib/<name>    → assets/web/lib/<name>
 ///  - GET /model.ply     → 현재 [plyPath] 파일 stream
 ///  - GET /cameras.json  → 현재 [camerasPath] 파일 stream (없으면 404)
-///  - GET /viewpoints.json → cameras.json 옆의 viewpoints.json (없으면 404)
+///  - GET /views.json    → cameras.json 옆의 views.json (없으면 404)
 ///
 /// base64 data URL로 통째 IPC 전달하던 옛 방식 대비:
 ///  • 큰 PLY (수백 MB) 도 메모리에 안 띄움 (stream)
@@ -64,9 +64,9 @@ class LocalViewerServer {
     if (p == 'cameras.json') {
       return _serveFile(camerasPath, 'application/json; charset=utf-8');
     }
-    if (p == 'viewpoints.json') {
+    if (p == 'views.json') {
       final c = camerasPath;
-      final vp = c == null ? null : '${c.substring(0, c.lastIndexOf('/') + 1)}viewpoints.json';
+      final vp = c == null ? null : '${c.substring(0, c.lastIndexOf('/') + 1)}views.json';
       return _serveFile(vp, 'application/json; charset=utf-8');
     }
     return shelf.Response.notFound('not found: $p');

@@ -117,8 +117,8 @@ export function buildSceneFrame(cams, flip = [1, 1, 1], offset = [0, 0, 0]) {
   const out = flipped.map((c, i) => ({
     position: sub(rotateVec(quaternion, c.position), offset),
     forward: normalize(rotateVec(quaternion, col(c.rotation, 2))),
-    // 정렬 전 원본 좌표(cameras.json 그대로) — viewpoints.json 과 맞출 때 쓴다
-    raw: valid[i].position,
+    // cameras.json 의 사진 이름 — views.json(start/path 의 name) 과 맞출 때 쓴다
+    name: valid[i].img_name,
   }));
 
   if (out.length === 0) {
