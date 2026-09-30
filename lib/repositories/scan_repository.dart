@@ -116,6 +116,7 @@ class ScanRepository {
           camerasPath = await downloadCameras(status.camerasUrl!, scanId);
         } catch (_) {}
       }
+      await downloadViewpointsIfAny(status.viewpointsUrl, scanId);
       return ScanResolveResult(
           completed: true, modelPath: modelPath, camerasPath: camerasPath);
     }
@@ -141,6 +142,17 @@ class ScanRepository {
       savePath: savePath,
     );
     return savePath;
+  }
+
+  /// viewpoints.json(선택) — 있으면 모델 폴더에 저장, 없거나 실패해도 무시.
+  Future<void> downloadViewpointsIfAny(String? url, String scanId) async {
+    if (url == null) return;
+    try {
+      await _api.downloadModel(
+        modelUrl: url,
+        savePath: await _storage.getViewpointsPath(scanId),
+      );
+    } catch (_) {}
   }
 
   /// Gaussian Splatting 번들(5개 .bytes) 다운로드.

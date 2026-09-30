@@ -88,6 +88,9 @@ class ProcessingProvider extends ChangeNotifier {
           if (!_isFailed && status.camerasUrl != null) {
             await _downloadCameras(status.camerasUrl!, scanId);
           }
+          if (!_isFailed) {
+            await _repository.downloadViewpointsIfAny(status.viewpointsUrl, scanId);
+          }
         } else if (status.hasGsBundle) {
           await _downloadGsBundle(status, scanId);
           if (!_isFailed && status.camerasUrl != null) {

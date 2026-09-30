@@ -114,9 +114,11 @@ export function buildSceneFrame(cams, flip = [1, 1, 1], offset = [0, 0, 0]) {
   }));
   const up = estimateUp(flipped);
   const quaternion = up ? quatFromTo(up, [0, 1, 0]) : [0, 0, 0, 1];
-  const out = flipped.map((c) => ({
+  const out = flipped.map((c, i) => ({
     position: sub(rotateVec(quaternion, c.position), offset),
     forward: normalize(rotateVec(quaternion, col(c.rotation, 2))),
+    // 정렬 전 원본 좌표(cameras.json 그대로) — viewpoints.json 과 맞출 때 쓴다
+    raw: valid[i].position,
   }));
 
   if (out.length === 0) {

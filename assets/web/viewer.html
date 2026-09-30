@@ -123,6 +123,8 @@
     let viewer = null;
     let lastPlyPath = null;
     let lastCamerasData = null;
+    /** 서버가 고른 이동 시점(viewpoints.json). 있으면 촬영 지점 대신 쓴다. */
+    let serverViewpoints = null;
     const flip = { x: 1, y: 1, z: 1 };
 
     /** 정렬된 장면 정보(scene_math.buildSceneFrame 결과 + 바닥 높이). */
@@ -573,7 +575,23 @@
     // 촬영 지점 = 웨이포인트. 이동하면 걷기 모드로 그 자리·방향에 선다.
     window.getWaypoints = function () {
       if (!frame) return [];
-      return frame.cams.map((c, i) => ({ id: i, index: i, position: c.position, hasRotation: true }));
+      const all = frame.cams.map((c, i) => ({ id: i, index: i, position: c.position, hasRotation: true }));
+      const vps = serverViewpoints && Array.isArray(serverViewpoints.viewpoints) ? serverViewpoints.viewpoints : null;
+      if (!vps || !vps.length) return all;
+      // viewpoints.json 의 위치(cameras.json 과 같은 좌표계)에 가장 가까운 촬영 카메라로 매핑
+      const picked = [];
+      const used = new Set();
+      for (const v of vps) {
+        const p = v.position || [];
+        let best = -1;
+        let bestD = Infinity;
+        frame.cams.forEach((c, i) => {
+          const d = Math.hypot((c.raw ? c.raw[0] : c.position[0]) - p[0], (c.raw ? c.raw[1] : c.position[1]) - p[1], (c.raw ? c.raw[2] : c.position[2]) - p[2]);
+          if (d < bestD) { bestD = d; best = i; }
+        });
+        if (best >= 0 && !used.has(best)) { used.add(best); picked.push(all[best]); }
+      }
+      return picked.length ? picked : all;
     };
 
     window.moveToWaypointIndex = function (index, durationMs = 900) {
@@ -622,6 +640,10 @@
       try {
         const res = await fetch('/cameras.json');
         if (res.ok) cameras = await res.json();
+      } catch (_) {}
+      try {
+        const res = await fetch('/viewpoints.json');
+        if (res.ok) serverViewpoints = await res.json();
       } catch (_) {}
       window.loadModel('/model.ply', cameras);
     })();

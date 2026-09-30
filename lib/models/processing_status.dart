@@ -15,6 +15,9 @@ class ProcessingStatusResponse {
   /// 카메라 메타데이터 JSON URL
   final String? camerasUrl;
 
+  /// 촬영 경로에서 고른 이동 시점(viewpoints.json) URL. 서버가 주면 받아 둔다.
+  final String? viewpointsUrl;
+
   /// (legacy) 단일 PLY/바이너리 URL — gs 번들 도입 전 호환용.
   final String? modelUrl;
 
@@ -35,6 +38,7 @@ class ProcessingStatusResponse {
     this.posUrl,
     this.shUrl,
     this.camerasUrl,
+    this.viewpointsUrl,
     this.modelUrl,
     this.estimatedRemainingSeconds,
     this.errorMessage,
@@ -70,6 +74,10 @@ class ProcessingStatusResponse {
         posUrl: json['pos_url'] as String?,
         shUrl: json['sh_url'] as String?,
         camerasUrl: json['cameras_url'] as String?,
+        viewpointsUrl: json['viewpoints_url'] as String? ??
+            (json['mobile_bins_url'] is String
+                ? '${json['mobile_bins_url']}/viewpoints.json'
+                : null),
         modelUrl: json['model_url'] as String? ??
             json['result_url'] as String?,
         estimatedRemainingSeconds:
