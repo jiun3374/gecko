@@ -80,8 +80,12 @@ class ProcessingStatusResponse {
         estimatedRemainingSeconds:
             json['estimated_remaining_seconds'] as int? ??
                 json['eta'] as int?,
+        // 실패 이유: error_message > error > (실패 상태일 때) message — gs_docker는 message에 담아 준다
         errorMessage: json['error_message'] as String? ??
-            json['error'] as String?,
+            json['error'] as String? ??
+            (json['status'] == 'failed' || json['status'] == 'error'
+                ? json['message'] as String?
+                : null),
         message: (json['message'] as String?)?.trim().isEmpty ?? true
             ? null
             : json['message'] as String,

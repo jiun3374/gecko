@@ -17,4 +17,16 @@ void main() {
     expect(c.viewsUrl, isNull);
     expect(c.message, isNull);
   });
+
+  test('실패 상태면 message를 실패 이유로 쓴다 (gs_docker 형식)', () {
+    final f = ProcessingStatusResponse.fromJson({
+      'job_id': 'j4',
+      'status': 'failed',
+      'message': '위치 계산에 성공한 이미지가 2장뿐입니다.',
+    });
+    expect(f.isFailed, isTrue);
+    expect(f.errorMessage, '위치 계산에 성공한 이미지가 2장뿐입니다.');
+    final ok = ProcessingStatusResponse.fromJson({'job_id': 'j5', 'status': 'running', 'message': '학습 중'});
+    expect(ok.errorMessage, isNull);
+  });
 }
