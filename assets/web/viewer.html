@@ -381,6 +381,36 @@
       }
     }
 
+    /** 자유 시점: 제한 없이 돌리고(한 손가락) 확대·이동(두 손가락). 지금 보던 자리에서 시작한다. */
+    function enterFree(overview = false) {
+      const wasWalk = mode === 'walk';
+      if (overview || !viewer.controls) enterDrone();
+      mode = 'free';
+      joyEl.style.display = 'none';
+      input.joyId = null; input.lookId = null; input.joyVec = [0, 0];
+      const c = viewer.controls;
+      if (!c) return;
+      if (wasWalk && !overview) {
+        // 걷기에서 넘어오면 보던 방향 2m 앞을 회전 중심으로
+        const look = new THREE_ref.Vector3();
+        viewer.camera.getWorldDirection(look);
+        c.target.copy(viewer.camera.position).add(look.multiplyScalar(Math.max(frame.step * 6, 1.5)));
+      }
+      c.enabled = true;
+      if ('enableDamping' in c) { c.enableDamping = true; c.dampingFactor = 0.1; }
+      if ('minDistance' in c) c.minDistance = Math.max(frame.step * 0.2, 0.05);
+      if ('maxDistance' in c) c.maxDistance = Infinity;
+      if ('minPolarAngle' in c) c.minPolarAngle = 0;
+      if ('maxPolarAngle' in c) c.maxPolarAngle = Math.PI;
+      if ('enablePan' in c) c.enablePan = true;
+      if ('zoomSpeed' in c) c.zoomSpeed = 1.2;
+      if (c.update) c.update();
+      walkHintEl.textContent = '한 손가락 회전 · 두 손가락 확대/이동';
+      walkHintEl.style.opacity = '1';
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(hideWalkHint, 4000);
+    }
+
     function goToStart() {
       if (!frame) return;
       if (frame.cams.length) {
@@ -496,11 +526,13 @@
     };
 
     // ───── Flutter API ─────
-    /** 'walk' | 'drone' */
+    /** 'walk' | 'drone' | 'free' */
     window.setViewMode = function (m) {
       if (!viewer || !frame) return;
       if (m === 'drone') {
         enterDrone();
+      } else if (m === 'free') {
+        enterFree();
       } else {
         // 드론에서 걷기로: 지금 보던 방향을 유지하고, 가장 가까운 촬영 지점에서 시작
         const look = new THREE_ref.Vector3();
@@ -529,7 +561,9 @@
 
     window.resetCamera = function () {
       if (!viewer || !frame) return;
-      if (mode === 'drone') enterDrone(); else goToStart();
+      if (mode === 'drone') enterDrone();
+      else if (mode === 'free') enterFree(true);
+      else goToStart();
     };
 
     window.toggleFlipBar = function () {
