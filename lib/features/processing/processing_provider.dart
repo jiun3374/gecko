@@ -14,6 +14,7 @@ class ProcessingProvider extends ChangeNotifier {
 
   double _progress = 0.0;
   String _stage = '';
+  String? _serverMessage;
   bool _isCompleted = false;
   bool _isFailed = false;
   String? _errorMessage;
@@ -40,6 +41,9 @@ class ProcessingProvider extends ChangeNotifier {
   double get progress => _progress;
   String get stage => _stage;
   String get stageLabel => stageLabels[_stage] ?? _stage;
+
+  /// 서버 안내 문구(대기 순번·처리 PC 꺼짐 등)
+  String? get serverMessage => _serverMessage;
   bool get isCompleted => _isCompleted;
   bool get isFailed => _isFailed;
   String? get errorMessage => _errorMessage;
@@ -73,6 +77,7 @@ class ProcessingProvider extends ChangeNotifier {
 
       _progress = status.progress;
       _stage = status.stage ?? '';
+      _serverMessage = status.message;
 
       if (status.isCompleted) {
         stopPolling();

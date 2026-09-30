@@ -241,6 +241,19 @@ class _ProcessingScreenState extends State<ProcessingScreen>
                         color: GeckoColors.textSecondary,
                       ),
                 ),
+              if (!provider.isCompleted &&
+                  !provider.isFailed &&
+                  provider.serverMessage != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    provider.serverMessage!,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: GeckoColors.warning,
+                        ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
               if (provider.isFailed && provider.errorMessage != null)
                 Text(
                   provider.errorMessage!,

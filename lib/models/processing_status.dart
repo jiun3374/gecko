@@ -21,6 +21,9 @@ class ProcessingStatusResponse {
   final int? estimatedRemainingSeconds;
   final String? errorMessage;
 
+  /// 서버가 주는 사람용 안내(대기 순번, "처리 PC가 꺼져 있어요" 등). 없으면 null.
+  final String? message;
+
   ProcessingStatusResponse({
     required this.serverId,
     required this.status,
@@ -35,6 +38,7 @@ class ProcessingStatusResponse {
     this.modelUrl,
     this.estimatedRemainingSeconds,
     this.errorMessage,
+    this.message,
   });
 
   bool get isQueued => status == 'queued';
@@ -73,6 +77,9 @@ class ProcessingStatusResponse {
                 json['eta'] as int?,
         errorMessage: json['error_message'] as String? ??
             json['error'] as String?,
+        message: (json['message'] as String?)?.trim().isEmpty ?? true
+            ? null
+            : json['message'] as String,
       );
 
   static double _parseProgress(Map<String, dynamic> json) {
