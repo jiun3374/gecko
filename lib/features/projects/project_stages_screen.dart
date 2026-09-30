@@ -21,6 +21,7 @@ import '../../models/record_type.dart';
 import '../../models/scan_status.dart';
 import '../../models/site_record.dart';
 import '../../models/stage.dart';
+import '../../models/photo.dart';
 import '../../models/video.dart';
 import '../../repositories/scan_repository.dart';
 import '../../services/api_service.dart';
@@ -541,6 +542,12 @@ class _StageSection extends StatelessWidget {
                 onTap: () => Navigator.pop(ctx, 'camera'),
               ),
               ListTile(
+                leading: const _SheetLeading(icon: Icons.photo_library_outlined),
+                title: const Text('갤러리 사진'),
+                subtitle: const Text('찍어 둔 사진 여러 장 선택 (30장 이상 권장)'),
+                onTap: () => Navigator.pop(ctx, 'gallery_photos'),
+              ),
+              ListTile(
                 leading: const _SheetLeading(icon: Icons.video_library_outlined),
                 title: const Text('갤러리 영상'),
                 onTap: () => Navigator.pop(ctx, 'gallery'),
@@ -576,6 +583,11 @@ class _StageSection extends StatelessWidget {
         recordPhase: phase.name,
       );
       if (context.mounted) context.push('/capture/$scanId');
+      return;
+    }
+
+    if (source == 'gallery_photos') {
+      await _importGalleryPhotos(context, home, scanName, phase);
       return;
     }
 
@@ -622,6 +634,66 @@ class _StageSection extends StatelessWidget {
     );
     await storage.saveVideo(scanId, video);
     await home.updateSessionVideoPath(scanId, destPath);
+    await home.updateSessionStatus(scanId, ScanStatus.readyToUpload);
+    if (context.mounted) context.push('/upload/$scanId');
+  }
+
+  /// 갤러리 사진 여러 장 → 사진 세션으로 복사 → 업로드 화면 직행.
+  /// 위치 정보(pose)는 없으므로 서버가 COLMAP으로 계산한다.
+  Future<void> _importGalleryPhotos(
+    BuildContext context,
+    HomeProvider home,
+    String scanName,
+    RecordPhase phase,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    FilePickerResult? result;
+    try {
+      result = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+        allowMultiple: true,
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('사진 선택 실패: $e')));
+      return;
+    }
+    if (result == null || result.files.isEmpty) return;
+    final paths = result.files.map((f) => f.path).whereType<String>().toList();
+    if (paths.length < 3) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('사진은 3장 이상 골라 주세요 (30장 이상 권장)')),
+      );
+      return;
+    }
+
+    final scanId = await home.createSession(
+      scanName,
+      CaptureMode.photo,
+      projectId: projectId,
+      stageId: stage.id,
+      recordPhase: phase.name,
+    );
+    final storage = LocalStorageService();
+    final dir = await storage.getScanDirectory(scanId);
+    if (!await dir.exists()) await dir.create(recursive: true);
+    final photos = <Photo>[];
+    for (var i = 0; i < paths.length; i++) {
+      final ext = paths[i].toLowerCase().endsWith('.png') ? 'png' : 'jpg';
+      final dest = '${dir.path}/photo_${(i + 1).toString().padLeft(3, '0')}.$ext';
+      try {
+        await File(paths[i]).copy(dest);
+      } catch (e) {
+        messenger.showSnackBar(SnackBar(content: Text('사진 복사 실패: $e')));
+        return;
+      }
+      photos.add(Photo(
+        id: const Uuid().v4(),
+        scanId: scanId,
+        filePath: dest,
+        capturedAt: DateTime.now(),
+      ));
+    }
+    await storage.savePhotos(scanId, photos);
     await home.updateSessionStatus(scanId, ScanStatus.readyToUpload);
     if (context.mounted) context.push('/upload/$scanId');
   }

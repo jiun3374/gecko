@@ -25,6 +25,7 @@ class UploadScreen extends StatefulWidget {
 
 class _UploadScreenState extends State<UploadScreen> {
   static const int minPhotosRequired = ArCaptureProvider.minPhotos;
+  static const int minImportedPhotos = 3;
 
   @override
   void initState() {
@@ -95,7 +96,11 @@ class _UploadScreenState extends State<UploadScreen> {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<UploadProvider>();
-    final hasEnoughPhotos = provider.photoCount >= minPhotosRequired;
+    // 갤러리에서 가져온 사진(위치 정보 없음)은 장수 제한을 느슨하게 — 서버 테스트용
+    final isImported =
+        provider.photos.isNotEmpty && provider.photos.every((p) => p.pose == null);
+    final minPhotos = isImported ? minImportedPhotos : minPhotosRequired;
+    final hasEnoughPhotos = provider.photoCount >= minPhotos;
     final canUpload =
         (hasEnoughPhotos || provider.hasVideo) && !provider.isUploading;
     final session = context.watch<HomeProvider>().getSession(widget.scanId);
@@ -200,12 +205,12 @@ class _UploadScreenState extends State<UploadScreen> {
                 // 최소 사진 수 경고 (영상이 없을 때만)
                 if (!provider.isUploading &&
                     !provider.hasVideo &&
-                    provider.photoCount < minPhotosRequired &&
+                    provider.photoCount < minPhotos &&
                     provider.photoCount > 0)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
-                      '사진만으로 업로드하려면 최소 $minPhotosRequired장이 필요합니다 (현재 ${provider.photoCount}장)',
+                      '사진만으로 업로드하려면 최소 $minPhotos장이 필요합니다 (현재 ${provider.photoCount}장)',
                       style: const TextStyle(
                         fontSize: 12,
                         color: GeckoColors.warning,
