@@ -5,6 +5,13 @@
 android/unityLibrary/
 android/unityLibrary.old/
 android/unityLibrary.backup_*/
+android/unityLibrary.failed_*/
+
+# 디버그용 샘플 모델 (19.8MB PLY — 커밋 비대화 방지, 로컬에만)
+assets/sample/
+
+# 뷰어 백업본
+assets/web/*.bak_*
 
 # Miscellaneous
 *.class

@@ -84,13 +84,22 @@ class HomeProvider extends ChangeNotifier {
     }
   }
 
-  Future<String> createSession(String name, CaptureMode mode) async {
+  Future<String> createSession(
+    String name,
+    CaptureMode mode, {
+    String? projectId,
+    String? stageId,
+    String? recordPhase,
+  }) async {
     final session = ScanSession(
       id: _uuid.v4(),
       name: name,
       createdAt: DateTime.now(),
       captureMode: mode,
       status: ScanStatus.capturing,
+      projectId: projectId,
+      stageId: stageId,
+      recordPhase: recordPhase,
     );
     _sessions.insert(0, session);
     await _storage.saveSessions(_sessions);
@@ -146,6 +155,24 @@ class HomeProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> updateSessionUploadScanId(
+      String scanId, String uploadScanId) async {
+    final idx = _sessions.indexWhere((s) => s.id == scanId);
+    if (idx == -1) return;
+    _sessions[idx].uploadScanId = uploadScanId;
+    await _storage.saveSessions(_sessions);
+    notifyListeners();
+  }
+
+  /// 처리가 시작되면 이어 올리기용 ID는 더 쓰지 않는다(중단 배너·재처리 요청 방지).
+  Future<void> clearSessionUploadScanId(String scanId) async {
+    final idx = _sessions.indexWhere((s) => s.id == scanId);
+    if (idx == -1) return;
+    _sessions[idx].uploadScanId = null;
+    await _storage.saveSessions(_sessions);
+    notifyListeners();
+  }
+
   Future<void> updateSessionModelPath(
       String scanId, String modelPath) async {
     final idx = _sessions.indexWhere((s) => s.id == scanId);
@@ -167,5 +194,13 @@ class HomeProvider extends ChangeNotifier {
   ScanSession? getSession(String scanId) {
     final idx = _sessions.indexWhere((s) => s.id == scanId);
     return idx == -1 ? null : _sessions[idx];
+  }
+
+  /// 완성된 세션을 통째로 목록에 추가/갱신한다. (디버그용 샘플 모델 주입 등)
+  Future<void> addOrUpdateSession(ScanSession session) async {
+    _sessions.removeWhere((s) => s.id == session.id);
+    _sessions.insert(0, session);
+    await _storage.saveSessions(_sessions);
+    notifyListeners();
   }
 }

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "27979620565",
+    "project_id": "gecko-b6ced",
+    "storage_bucket": "gecko-b6ced.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:27979620565:android:be4e718b9487fbb16ac25c",
+        "android_client_info": {
+          "package_name": "com.gecko.scan"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDEIDLCPFkBDlZH6Mr2QXTVAeqZh7DSLJ4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

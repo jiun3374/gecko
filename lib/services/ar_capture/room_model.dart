@@ -1,0 +1,301 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'coverage_event.dart';
+
+/// ARCore 평면 하나(월드 좌표, y 위, 미터).
+/// kind: 'floor'(위를 향한 수평) | 'wall'(수직) | 'ceiling'(아래를 향한 수평) | 'other'
+class ArPlane {
+  final int id;
+  final String kind;
+  final List<double> center;
+  final List<double> normal;
+
+  /// 테두리 꼭짓점 xyz를 이어 붙인 배열
+  final Float32List polygon;
+
+  const ArPlane({
+    required this.id,
+    required this.kind,
+    required this.center,
+    required this.normal,
+    required this.polygon,
+  });
+
+  int get vertexCount => polygon.length ~/ 3;
+
+  /// 수평면이면 XZ 넓이(㎡)
+  double get horizontalArea {
+    var a = 0.0;
+    final n = vertexCount;
+    for (var i = 0; i < n; i++) {
+      final j = (i + 1) % n;
+      a += polygon[i * 3] * polygon[j * 3 + 2] - polygon[j * 3] * polygon[i * 3 + 2];
+    }
+    return a.abs() / 2;
+  }
+
+  factory ArPlane.fromMap(Map<dynamic, dynamic> m) {
+    final poly = m['polygon'];
+    return ArPlane(
+      id: (m['id'] as num).toInt(),
+      kind: (m['kind'] as String?) ?? 'other',
+      center: (m['center'] as List).map((e) => (e as num).toDouble()).toList(),
+      normal: (m['normal'] as List).map((e) => (e as num).toDouble()).toList(),
+      polygon: poly is Float32List
+          ? poly
+          : Float32List.fromList(
+              (poly as List).map((e) => (e as num).toDouble()).toList()),
+    );
+  }
+}
+
+/// 방 윤곽: XZ 평면의 회전된 직사각형.
+/// u = (cos angle, sin angle), v = (−sin angle, cos angle) — [x, z] 순서.
+class RoomOutline {
+  final List<double> center;
+  final double angle;
+  final double halfU;
+  final double halfV;
+
+  /// 네 변 중 벽이 인식된 변 수(0~4)
+  final int wallSides;
+
+  const RoomOutline({
+    required this.center,
+    required this.angle,
+    required this.halfU,
+    required this.halfV,
+    required this.wallSides,
+  });
+
+  double get width => halfU * 2;
+  double get depth => halfV * 2;
+  double get area => width * depth;
+  List<double> get u => [math.cos(angle), math.sin(angle)];
+  List<double> get v => [-math.sin(angle), math.cos(angle)];
+
+  /// 방 좌표(s: u축, t: v축) → 월드 [x, z]
+  List<double> toWorld(double s, double t) => [
+        center[0] + u[0] * s + v[0] * t,
+        center[1] + u[1] * s + v[1] * t,
+      ];
+
+  /// 월드 [x, z] → 방 좌표 [s, t]
+  List<double> toLocal(List<double> xz) {
+    final dx = xz[0] - center[0];
+    final dz = xz[1] - center[1];
+    return [dx * u[0] + dz * u[1], dx * v[0] + dz * v[1]];
+  }
+
+  List<List<double>> corners() => [
+        toWorld(-halfU, -halfV),
+        toWorld(halfU, -halfV),
+        toWorld(halfU, halfV),
+        toWorld(-halfU, halfV),
+      ];
+}
+
+/// 공간 인식: ARCore 평면 + 깊이 점 → 바닥 높이와 방 윤곽.
+/// 설계: docs/superpowers/specs/2026-09-28-guided-room-capture-design.md
+class RoomModel {
+  RoomModel({this.cell = 0.1, this.maxVoxels = 60000});
+
+  final double cell;
+  final int maxVoxels;
+
+  static const double _minFloorArea = 0.3;
+  static const double _wallBandLow = 0.3;
+  static const double _wallBandHigh = 1.8;
+  static const int _minWallCellsForExtent = 30;
+  static const double _sideBand = 0.25;
+  static const int _minCellsPerSide = 8;
+
+  List<ArPlane> _planes = const [];
+  final Map<int, List<double>> _voxels = {};
+  RoomOutline? _outline;
+  bool _dirty = true;
+
+  List<ArPlane> get planes => _planes;
+
+  void updatePlanes(List<ArPlane> planes) {
+    _planes = planes;
+    _dirty = true;
+  }
+
+  /// 깊이 샘플(커버리지 격자)을 10cm 칸으로 모은다.
+  void addDepthPoints(CoverageFrame f) {
+    for (var i = 0; i < f.length; i++) {
+      if (_voxels.length >= maxVoxels) break;
+      final p = f.pointAt(i);
+      if (p == null) continue;
+      _voxels.putIfAbsent(_key(p[0], p[1], p[2]), () => p);
+    }
+    _dirty = true;
+  }
+
+  /// 위를 향한 수평면 중 넓이 0.3㎡ 이상에서 가장 낮은 것(탁자보다 바닥이 낮다).
+  double? get floorY {
+    double? best;
+    for (final p in _planes) {
+      if (p.kind != 'floor' || p.horizontalArea < _minFloorArea) continue;
+      final y = p.center[1];
+      if (best == null || y < best) best = y;
+    }
+    return best;
+  }
+
+  /// 벽 높이대(바닥+0.3~1.8m)의 XZ 칸 중심들
+  List<List<double>> get _wallCells {
+    final fy = floorY;
+    if (fy == null) return const [];
+    final seen = <int>{};
+    final out = <List<double>>[];
+    for (final p in _voxels.values) {
+      final h = p[1] - fy;
+      if (h < _wallBandLow || h > _wallBandHigh) continue;
+      final ix = (p[0] / cell).floor();
+      final iz = (p[2] / cell).floor();
+      if (!seen.add(ix * 1000003 + iz)) continue;
+      out.add([(ix + 0.5) * cell, (iz + 0.5) * cell]);
+    }
+    return out;
+  }
+
+  int get wallCellCount => _wallCells.length;
+
+  RoomOutline? get outline {
+    if (_dirty) {
+      _outline = _computeOutline();
+      _dirty = false;
+    }
+    return _outline;
+  }
+
+  /// 바닥 인식 + 넓이 2㎡ 이상 + 벽 2변 이상
+  bool get ready {
+    final o = outline;
+    return floorY != null && o != null && o.area >= 2 && o.wallSides >= 2;
+  }
+
+  RoomOutline? _computeOutline() {
+    final fy = floorY;
+    if (fy == null) return null;
+    final walls = _wallCells;
+    final angle = _angleFromPlanes() ?? _angleFromPoints(walls) ?? 0.0;
+    final u = [math.cos(angle), math.sin(angle)];
+    final v = [-math.sin(angle), math.cos(angle)];
+
+    List<List<double>> source;
+    double loP;
+    double hiP;
+    if (walls.length >= _minWallCellsForExtent) {
+      source = walls;
+      loP = 0.02;
+      hiP = 0.98;
+    } else {
+      source = [
+        for (final p in _planes)
+          if (p.kind == 'floor' && p.horizontalArea >= _minFloorArea)
+            for (var i = 0; i < p.vertexCount; i++)
+              [p.polygon[i * 3], p.polygon[i * 3 + 2]],
+      ];
+      loP = 0;
+      hiP = 1;
+    }
+    if (source.isEmpty) return null;
+    final us = source.map((q) => q[0] * u[0] + q[1] * u[1]).toList()..sort();
+    final vs = source.map((q) => q[0] * v[0] + q[1] * v[1]).toList()..sort();
+    double pick(List<double> s, double p) =>
+        s[(p * (s.length - 1)).round().clamp(0, s.length - 1)];
+    final u0 = pick(us, loP), u1 = pick(us, hiP);
+    final v0 = pick(vs, loP), v1 = pick(vs, hiP);
+    final mu = (u0 + u1) / 2, mv = (v0 + v1) / 2;
+    final center = [u[0] * mu + v[0] * mv, u[1] * mu + v[1] * mv];
+    final halfU = math.max((u1 - u0) / 2, 0.05);
+    final halfV = math.max((v1 - v0) / 2, 0.05);
+
+    var sides = 0;
+    if (walls.isNotEmpty) {
+      final counts = [0, 0, 0, 0];
+      for (final q in walls) {
+        final s = q[0] * u[0] + q[1] * u[1] - mu;
+        final t = q[0] * v[0] + q[1] * v[1] - mv;
+        if ((s + halfU).abs() < _sideBand) counts[0]++;
+        if ((s - halfU).abs() < _sideBand) counts[1]++;
+        if ((t + halfV).abs() < _sideBand) counts[2]++;
+        if ((t - halfV).abs() < _sideBand) counts[3]++;
+      }
+      sides = counts.where((c) => c >= _minCellsPerSide).length;
+    }
+    return RoomOutline(
+      center: center,
+      angle: angle,
+      halfU: halfU,
+      halfV: halfV,
+      wallSides: sides,
+    );
+  }
+
+  /// 수직 평면 법선 각도 ×4의 원형 평균 ÷4 (직각 방: 네 벽이 같은 값을 낸다).
+  double? _angleFromPlanes() {
+    var sx = 0.0, sy = 0.0;
+    var n = 0;
+    for (final p in _planes) {
+      if (p.kind != 'wall') continue;
+      final nx = p.normal[0], nz = p.normal[2];
+      if (nx * nx + nz * nz < 1e-6) continue;
+      final a = math.atan2(nz, nx) * 4;
+      sx += math.cos(a);
+      sy += math.sin(a);
+      n++;
+    }
+    if (n == 0) return null;
+    return math.atan2(sy, sx) / 4;
+  }
+
+  /// 벽 점 분포의 주축 방향
+  double? _angleFromPoints(List<List<double>> pts) {
+    if (pts.length < 10) return null;
+    var mx = 0.0, mz = 0.0;
+    for (final p in pts) {
+      mx += p[0];
+      mz += p[1];
+    }
+    mx /= pts.length;
+    mz /= pts.length;
+    var sxx = 0.0, szz = 0.0, sxz = 0.0;
+    for (final p in pts) {
+      final dx = p[0] - mx, dz = p[1] - mz;
+      sxx += dx * dx;
+      szz += dz * dz;
+      sxz += dx * dz;
+    }
+    return 0.5 * math.atan2(2 * sxz, sxx - szz);
+  }
+
+  int _key(double x, double y, double z) {
+    int q(double v) => (v / cell).floor() & 0x1FFFFF;
+    return (q(x) << 42) | (q(y) << 21) | q(z);
+  }
+}
+
+/// 네이티브 'planes' 이벤트(약 2Hz): 지금 추적 중인 평면 전체.
+class ArPlaneSet {
+  final List<ArPlane> planes;
+  final int timestampNs;
+  final int segment;
+
+  const ArPlaneSet(this.planes, this.timestampNs, this.segment);
+
+  ArPlaneSet withSegment(int value) => ArPlaneSet(planes, timestampNs, value);
+
+  factory ArPlaneSet.fromMap(Map<dynamic, dynamic> m) => ArPlaneSet(
+        [
+          for (final p in (m['planes'] as List? ?? const []))
+            ArPlane.fromMap(p as Map),
+        ],
+        (m['timestampNs'] as num?)?.toInt() ?? 0,
+        (m['segment'] as num?)?.toInt() ?? 0,
+      );
+}

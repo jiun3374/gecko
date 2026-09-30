@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -8,13 +6,9 @@ import 'package:provider/provider.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
-import '../../models/capture_mode.dart';
 import '../home/home_provider.dart';
 import 'capture_provider.dart';
 import 'widgets/camera_overlay.dart';
-import 'widgets/capture_button.dart';
-import 'widgets/photo_counter.dart';
-import 'widgets/shutter_mode_toggle.dart';
 
 class CaptureScreen extends StatefulWidget {
   final String scanId;
@@ -40,14 +34,6 @@ class _CaptureScreenState extends State<CaptureScreen>
     super.dispose();
   }
 
-  /// 현재 세션의 captureMode를 HomeProvider에서 조회.
-  /// 못 찾으면 photo로 기본.
-  CaptureMode _resolveMode() {
-    final session =
-        context.read<HomeProvider>().getSession(widget.scanId);
-    return session?.captureMode ?? CaptureMode.photo;
-  }
-
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!mounted) return;
@@ -55,25 +41,18 @@ class _CaptureScreenState extends State<CaptureScreen>
     if (state == AppLifecycleState.inactive) {
       provider.disposeCamera();
     } else if (state == AppLifecycleState.resumed) {
-      provider.initialize(widget.scanId, mode: _resolveMode());
+      provider.initialize(widget.scanId);
     }
   }
 
   Future<void> _requestPermissions() async {
     final cameraPerm = await Permission.camera.request();
     if (!mounted) return;
-
-    // 영상 모드면 마이크 권한도 같이 요청
-    final mode = _resolveMode();
-    if (mode == CaptureMode.video) {
-      await Permission.microphone.request();
-      if (!mounted) return;
-    }
+    await Permission.microphone.request();
+    if (!mounted) return;
 
     if (cameraPerm.isGranted) {
-      context
-          .read<CaptureProvider>()
-          .initialize(widget.scanId, mode: mode);
+      context.read<CaptureProvider>().initialize(widget.scanId);
     } else if (cameraPerm.isPermanentlyDenied) {
       _showPermissionDeniedDialog();
     }
@@ -111,37 +90,14 @@ class _CaptureScreenState extends State<CaptureScreen>
 
   void _onNextPressed() {
     final provider = context.read<CaptureProvider>();
-    final homeProvider = context.read<HomeProvider>();
-    if (provider.captureMode == CaptureMode.video && provider.hasVideo) {
-      homeProvider.updateSessionVideoPath(
-          widget.scanId, provider.video!.filePath);
-    } else {
-      homeProvider.updateSessionPhotos(
-        widget.scanId,
-        provider.photoCount,
-        provider.lastPhotoPath,
-      );
-    }
+    if (!provider.hasVideo) return;
+    context
+        .read<HomeProvider>()
+        .updateSessionVideoPath(widget.scanId, provider.video!.filePath);
     context.push('/upload/${widget.scanId}');
   }
 
-  void _onClosePressed() {
-    final provider = context.read<CaptureProvider>();
-    if (provider.photoCount > 0) {
-      context.read<HomeProvider>().updateSessionPhotos(
-        widget.scanId,
-        provider.photoCount,
-        provider.lastPhotoPath,
-      );
-    }
-    context.pop();
-  }
-
-  void _onCapturePressed() {
-    final provider = context.read<CaptureProvider>();
-    if (provider.isAutoMode) return;
-    provider.capturePhoto();
-  }
+  void _onClosePressed() => context.pop();
 
   @override
   Widget build(BuildContext context) {
@@ -162,26 +118,6 @@ class _CaptureScreenState extends State<CaptureScreen>
               ),
             _buildTopBar(provider),
             _buildBottomControls(provider),
-            if (provider.hasReachedMax)
-              Positioned(
-                top: 100,
-                left: GeckoDimensions.md,
-                right: GeckoDimensions.md,
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: GeckoColors.warning.withValues(alpha: 0.9),
-                    borderRadius: BorderRadius.circular(
-                      GeckoDimensions.radiusSm,
-                    ),
-                  ),
-                  child: Text(
-                    '최대 ${CaptureProvider.maxPhotos}장에 도달했습니다. 다음 단계로 이동하세요.',
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              ),
           ],
         ),
       ),
@@ -249,10 +185,13 @@ class _CaptureScreenState extends State<CaptureScreen>
               icon: const Icon(Icons.close, color: Colors.white),
               onPressed: _onClosePressed,
             ),
-            PhotoCounter(
-              count: provider.photoCount,
-              min: CaptureProvider.minPhotos,
-              max: CaptureProvider.maxPhotos,
+            const Text(
+              '영상 촬영',
+              style: TextStyle(
+                color: GeckoColors.glassText,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             IconButton(
               icon: const Icon(Icons.help_outline, color: Colors.white),
@@ -266,7 +205,6 @@ class _CaptureScreenState extends State<CaptureScreen>
   }
 
   Widget _buildBottomControls(CaptureProvider provider) {
-    final isVideo = provider.captureMode == CaptureMode.video;
     return Positioned(
       bottom: 0,
       left: 0,
@@ -280,60 +218,8 @@ class _CaptureScreenState extends State<CaptureScreen>
             colors: [Colors.black.withValues(alpha: 0.6), Colors.transparent],
           ),
         ),
-        child: isVideo
-            ? _buildVideoControls(provider)
-            : _buildPhotoControls(provider),
+        child: _buildVideoControls(provider),
       ),
-    );
-  }
-
-  Widget _buildPhotoControls(CaptureProvider provider) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ShutterModeToggle(
-          mode: provider.shutterMode,
-          enabled: provider.isInitialized && !provider.hasReachedMax,
-          onChanged: provider.setShutterMode,
-        ),
-        const SizedBox(height: 10),
-        if (provider.isAutoMode && !provider.hasReachedMax)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              '폰을 천천히 돌리면 자동으로 촬영됩니다',
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.75),
-                fontSize: 12,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ),
-        if (!provider.hasReachedMin)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              '업로드하려면 최소 ${CaptureProvider.minPhotos}장이 필요합니다 (${provider.photoCount}/${CaptureProvider.minPhotos})',
-              style: const TextStyle(
-                color: GeckoColors.warning,
-                fontSize: 12,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            _buildThumbnail(provider),
-            CaptureButton(
-              enabled: provider.canCapture,
-              autoMode: provider.isAutoMode,
-              onPressed: _onCapturePressed,
-            ),
-            _buildNextButton(provider.canProceed),
-          ],
-        ),
-      ],
     );
   }
 
@@ -434,47 +320,5 @@ class _CaptureScreenState extends State<CaptureScreen>
     final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
     final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
     return '● $m:$s';
-  }
-
-  Widget _buildThumbnail(CaptureProvider provider) {
-    final path = provider.lastPhotoPath;
-    if (path != null && File(path).existsSync()) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: Image.file(
-          File(path),
-          width: 48,
-          height: 48,
-          fit: BoxFit.cover,
-          cacheWidth: 96,
-          errorBuilder:
-              (_, __, ___) => Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
-                  color: Colors.white.withValues(alpha: 0.1),
-                ),
-                child: const Icon(
-                  Icons.broken_image,
-                  color: Colors.white54,
-                  size: 24,
-                ),
-              ),
-        ),
-      );
-    }
-
-    return Container(
-      width: 48,
-      height: 48,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.3),
-          width: 2,
-        ),
-      ),
-    );
   }
 }

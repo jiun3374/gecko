@@ -17,6 +17,13 @@ import 'package:shelf/shelf_io.dart' as shelf_io;
 ///  • UI 쓰레드 freeze 없음
 ///  • WebView origin이 http://localhost이라 importmap/fetch가 file:// 제약 무관
 class LocalViewerServer {
+  /// 교차 출처 격리(crossOriginIsolated) — 뷰어의 splat 정렬 워커가 SharedArrayBuffer로
+  /// 메모리를 공유해 매 프레임 복사를 줄인다. 모든 자원이 같은 localhost라 영향 없음.
+  static const _isolationHeaders = {
+    'cross-origin-opener-policy': 'same-origin',
+    'cross-origin-embedder-policy': 'require-corp',
+  };
+
   HttpServer? _server;
   String? plyPath;
   String? camerasPath;
@@ -67,6 +74,7 @@ class LocalViewerServer {
         headers: {
           'content-type': contentType,
           'cache-control': 'no-cache',
+          ..._isolationHeaders,
         },
       );
     } catch (e) {
@@ -86,6 +94,7 @@ class LocalViewerServer {
         'content-length': size.toString(),
         'cache-control': 'no-cache',
         'accept-ranges': 'bytes',
+        ..._isolationHeaders,
       },
     );
   }

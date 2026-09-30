@@ -4,15 +4,165 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/annotation.dart';
+import '../models/app_user.dart';
+import '../models/chat_message.dart';
 import '../models/photo.dart';
+import '../models/project.dart';
 import '../models/scan_session.dart';
 import '../models/video.dart';
 
 class LocalStorageService {
   static const _sessionsKey = 'scan_sessions';
+  static const _projectsKey = 'projects';
   static const _serverUrlKey = 'server_url';
+  static const _serverTargetKey = 'server_target'; // 'team' | 'ours'
+  static const _ourServerUrlKey = 'our_server_url';
+  static const _themeModeKey = 'theme_mode';
+  static const _onboardingSeenKey = 'onboarding_seen';
+  static const _arIntroSeenKey = 'ar_capture_intro_seen';
+  static const _currentUserKey = 'current_user';
+  static const _loggedInKey = 'logged_in';
+  static const _annotationsKey = 'annotations';
+  static const _chatKey = 'chat_messages';
   static String _photosKey(String scanId) => 'photos_$scanId';
   static String _videoKey(String scanId) => 'video_$scanId';
+
+  // ── Projects (현장/공정/기록 — 새 데이터 계층) ──
+
+  Future<List<Project>> loadProjects() async {
+    final prefs = await SharedPreferences.getInstance();
+    final jsonStr = prefs.getString(_projectsKey);
+    if (jsonStr == null) return [];
+    try {
+      final list = jsonDecode(jsonStr) as List;
+      return list
+          .map((e) => Project.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveProjects(List<Project> projects) async {
+    final prefs = await SharedPreferences.getInstance();
+    final jsonStr = jsonEncode(projects.map((p) => p.toJson()).toList());
+    await prefs.setString(_projectsKey, jsonStr);
+  }
+
+  // ── Current user (로컬/목업 인증) ──
+
+  Future<AppUser?> loadCurrentUser() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_currentUserKey);
+    if (raw == null) return null;
+    try {
+      return AppUser.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveCurrentUser(AppUser user) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_currentUserKey, jsonEncode(user.toJson()));
+  }
+
+  Future<void> clearCurrentUser() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_currentUserKey);
+    await prefs.remove(_loggedInKey);
+  }
+
+  /// 세션 플래그 — 계정(저장된 사용자)과 별개. 로그아웃해도 계정은 남고
+  /// 이 플래그만 false가 되어, 재시작 후에도 로그아웃이 유지된다.
+  Future<bool> isLoggedIn() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_loggedInKey) ?? false;
+  }
+
+  Future<void> setLoggedIn(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_loggedInKey, value);
+  }
+
+  // ── Onboarding ──
+
+  /// 온보딩을 한 번이라도 끝까지 봤는지. 최초 실행 게이트에 사용.
+  Future<bool> isOnboardingSeen() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_onboardingSeenKey) ?? false;
+  }
+
+  Future<void> setOnboardingSeen() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_onboardingSeenKey, true);
+  }
+
+  Future<bool> isArIntroSeen() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_arIntroSeenKey) ?? false;
+  }
+
+  Future<void> setArIntroSeen() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_arIntroSeenKey, true);
+  }
+
+  // ── Annotations ──
+
+  Future<List<Annotation>> loadAnnotations() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_annotationsKey);
+    if (raw == null) return [];
+    try {
+      return (jsonDecode(raw) as List)
+          .map((e) => Annotation.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveAnnotations(List<Annotation> items) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+        _annotationsKey, jsonEncode(items.map((e) => e.toJson()).toList()));
+  }
+
+  // ── Chat ──
+
+  Future<List<ChatMessage>> loadChatMessages() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_chatKey);
+    if (raw == null) return [];
+    try {
+      return (jsonDecode(raw) as List)
+          .map((e) => ChatMessage.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveChatMessages(List<ChatMessage> items) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+        _chatKey, jsonEncode(items.map((e) => e.toJson()).toList()));
+  }
+
+  // ── Theme ──
+
+  /// 저장된 테마 모드 문자열 ('light' | 'dark' | 'system'). 없으면 null.
+  Future<String?> loadThemeMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_themeModeKey);
+  }
+
+  Future<void> saveThemeMode(String mode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_themeModeKey, mode);
+  }
 
   // ── Server URL ──
 
@@ -24,6 +174,28 @@ class LocalStorageService {
   Future<void> saveServerUrl(String url) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_serverUrlKey, url);
+  }
+
+  /// 테스트용 서버 선택: 'team'(서버팀 api.9ecko.com) | 'ours'(우리 서버). 기본 'team'.
+  Future<String> loadServerTarget() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_serverTargetKey) ?? 'team';
+  }
+
+  Future<void> saveServerTarget(String target) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_serverTargetKey, target);
+  }
+
+  /// 우리 서버 주소(오라클/노트북). 아직 없으면 null.
+  Future<String?> loadOurServerUrl() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_ourServerUrlKey);
+  }
+
+  Future<void> saveOurServerUrl(String url) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_ourServerUrlKey, url);
   }
 
   // ── Sessions ──
@@ -110,6 +282,21 @@ class LocalStorageService {
   Future<Directory> getScanDirectory(String scanId) async {
     final docsDir = await getApplicationDocumentsDirectory();
     return Directory('${docsDir.path}/gecko_scans/$scanId');
+  }
+
+  /// 현장(프로젝트)별 파일 저장 디렉토리.
+  /// 사진/영상 등 기록 파일이 여기에 복사된다.
+  Future<Directory> getProjectDirectory(String projectId) async {
+    final docsDir = await getApplicationDocumentsDirectory();
+    return Directory('${docsDir.path}/gecko_projects/$projectId');
+  }
+
+  /// 현장 디렉토리 통째 삭제 (현장 삭제 시).
+  Future<void> deleteProjectFiles(String projectId) async {
+    final dir = await getProjectDirectory(projectId);
+    if (await dir.exists()) {
+      await dir.delete(recursive: true);
+    }
   }
 
   Future<Directory> getPhotosDirectory(String scanId) async {

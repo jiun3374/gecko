@@ -7,6 +7,7 @@ import '../../models/scan_session.dart';
 import '../../models/video.dart';
 import '../../repositories/scan_repository.dart';
 import '../../services/local_storage_service.dart';
+import '../../services/video_compress_service.dart';
 
 class UploadProvider extends ChangeNotifier {
   final LocalStorageService _storage = LocalStorageService();
@@ -21,6 +22,12 @@ class UploadProvider extends ChangeNotifier {
   bool _isUploading = false;
   double _uploadProgress = 0.0;
   String? _uploadError;
+  String _phaseLabel = '업로드 중'; // '영상 압축 중' | '업로드 중'
+  int _uploadedPhotos = 0;
+  int _totalPhotos = 0;
+
+  /// 압축 임계값 — 이보다 큰 영상만 압축(작은 건 재인코딩 불필요).
+  static const int _compressThresholdBytes = 80 * 1024 * 1024;
 
   UploadProvider({ScanRepository? repository}) : _repository = repository;
 
@@ -34,6 +41,14 @@ class UploadProvider extends ChangeNotifier {
   bool get isUploading => _isUploading;
   double get uploadProgress => _uploadProgress;
   String? get uploadError => _uploadError;
+  String get phaseLabel => _phaseLabel;
+  int get uploadedPhotos => _uploadedPhotos;
+  int get totalPhotos => _totalPhotos;
+
+  /// 진행 문구: 사진이면 "업로드 45/120장", 영상이면 "업로드 중 37%".
+  String get progressLabel => _totalPhotos > 0 && _phaseLabel == '업로드 중'
+      ? '업로드 $_uploadedPhotos/$_totalPhotos장'
+      : '$_phaseLabel ${(_uploadProgress * 100).toInt()}%';
 
   String get formattedSize {
     if (_totalSizeBytes < 1024 * 1024) {
@@ -100,7 +115,10 @@ class UploadProvider extends ChangeNotifier {
 
   /// 서버에 업로드. 성공 시 serverId 반환, 실패 시 null.
   Future<String?> uploadToServer(
-      String scanId, ScanSession session) async {
+    String scanId,
+    ScanSession session, {
+    void Function(String uploadScanId)? onUploadScanCreated,
+  }) async {
     if (_repository == null) {
       _uploadError = '서버 연결이 설정되지 않았습니다';
       notifyListeners();
@@ -110,17 +128,57 @@ class UploadProvider extends ChangeNotifier {
     _isUploading = true;
     _uploadProgress = 0.0;
     _uploadError = null;
+    _phaseLabel = '업로드 중';
+    _uploadedPhotos = 0;
+    _totalPhotos = _video == null ? _photos.length : 0;
     notifyListeners();
 
     try {
+      // 대용량 영상이면 업로드 전에 압축(600MB → 수십 MB).
+      var uploadVideo = _video;
+      if (_video != null) {
+        final f = File(_video!.filePath);
+        final size = await f.exists() ? await f.length() : 0;
+        if (size > _compressThresholdBytes) {
+          _phaseLabel = '영상 압축 중';
+          _uploadProgress = 0.0;
+          notifyListeners();
+          final compressed = await VideoCompressService.compress(
+            _video!.filePath,
+            onProgress: (p) {
+              _uploadProgress = p;
+              notifyListeners();
+            },
+          );
+          if (compressed != null) {
+            uploadVideo = Video(
+              id: _video!.id,
+              scanId: _video!.scanId,
+              filePath: compressed,
+              capturedAt: _video!.capturedAt,
+              durationMs: _video!.durationMs,
+            );
+          }
+        }
+      }
+
+      _phaseLabel = '업로드 중';
+      _uploadProgress = 0.0;
+      notifyListeners();
       final serverId = await _repository.createAndUploadScan(
         session: session,
         photos: _photos,
-        video: _video,
+        video: uploadVideo,
         onProgress: (progress) {
           _uploadProgress = progress;
           notifyListeners();
         },
+        onPhotoProgress: (done, total) {
+          _uploadedPhotos = done;
+          _totalPhotos = total;
+          notifyListeners();
+        },
+        onScanCreated: onUploadScanCreated,
       );
       _isUploading = false;
       notifyListeners();

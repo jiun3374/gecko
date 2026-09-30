@@ -1,5 +1,8 @@
 plugins {
     id("com.android.application")
+    // START: FlutterFire Configuration
+    id("com.google.gms.google-services")
+    // END: FlutterFire Configuration
     id("kotlin-android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
@@ -38,8 +41,6 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
-            // R8/dex shrinker가 reflection으로만 호출되는 UnityPlayerUtils 같은 클래스를
-            // dead code로 잘못 판정해 제거하지 않도록 keep rule 적용.
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -50,7 +51,9 @@ android {
 }
 
 dependencies {
-    implementation(project(":unityLibrary"))
+    // ARCore — 사진 모드 포즈 기반 자동 촬영 (AR Optional)
+    implementation("com.google.ar:core:1.56.0")
+    testImplementation("junit:junit:4.13.2")
 }
 
 flutter {

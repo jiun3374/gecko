@@ -6,9 +6,15 @@ import 'package:provider/provider.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
+import '../../core/widgets/fade_slide_in.dart';
 import '../../core/widgets/gecko_button.dart';
+import '../../core/widgets/glass_card.dart';
+import '../../core/widgets/soft_card.dart';
+import '../../models/scan_session.dart';
 import '../../models/scan_status.dart';
+import '../../repositories/storage_repository.dart';
 import '../home/home_provider.dart';
+import '../projects/project_provider.dart';
 import 'processing_provider.dart';
 
 class ProcessingScreen extends StatefulWidget {
@@ -73,10 +79,49 @@ class _ProcessingScreenState extends State<ProcessingScreen>
         homeProvider.updateSessionCamerasPath(
             widget.scanId, provider.camerasPath!);
       }
+      // 현장에서 시작된 스캔이면: 그 공정의 3D 기록으로 자동 등록 + 현장 복귀.
+      // (modelPath/camerasPath는 위에서 같은 세션 객체에 이미 반영됨)
+      if (session.isProjectScan) {
+        _finishProjectScan(session);
+      }
     } else if (provider.isFailed &&
         session.status != ScanStatus.failed) {
       homeProvider.updateSessionStatus(
           widget.scanId, ScanStatus.failed);
+    }
+  }
+
+  /// 현장 스캔 완료 처리: 기록 등록 → 홈/현장 복귀 → 모델을 Storage에 업로드
+  /// (업로드 완료 시 기록에 URL이 저장돼 고객도 다운로드해서 볼 수 있음).
+  Future<void> _finishProjectScan(ScanSession session) async {
+    final projectProvider = context.read<ProjectProvider>();
+    await projectProvider.importScan(session);
+    if (mounted) {
+      // 홈(셸)을 스택 루트로 두고 그 위에 현장 상세를 push → 뒤로가기 정상.
+      context.go('/shell');
+      context.push('/project/${session.projectId}');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('3D 스캔이 현장에 추가되었습니다. 모델 업로드 중…')),
+      );
+    }
+    // 모델/카메라를 클라우드에 업로드(백그라운드) → 고객 공유.
+    final projectId = session.projectId;
+    final modelPath = session.modelPath;
+    if (projectId == null || modelPath == null) return;
+    try {
+      final storage = StorageRepository();
+      final modelUrl =
+          await storage.uploadModel(projectId, session.id, File(modelPath));
+      String? camerasUrl;
+      final cp = session.camerasPath;
+      if (cp != null && File(cp).existsSync()) {
+        camerasUrl =
+            await storage.uploadCameras(projectId, session.id, File(cp));
+      }
+      await projectProvider.setRecordModelUrls(projectId, session.id,
+          modelUrl: modelUrl, camerasUrl: camerasUrl);
+    } catch (e) {
+      debugPrint('모델 클라우드 업로드 실패: $e');
     }
   }
 
@@ -101,16 +146,54 @@ class _ProcessingScreenState extends State<ProcessingScreen>
           title: const Text('처리 중'),
           leading: IconButton(
             icon: const Icon(Icons.close),
-            onPressed: () => context.go('/home'),
+            onPressed: () => context.go('/shell'),
           ),
         ),
-        body: const Center(
-          child: Padding(
-            padding: EdgeInsets.all(32),
-            child: Text(
-              '서버 ID를 찾을 수 없습니다.\n업로드가 정상적으로 완료되었는지 확인해주세요.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 16, color: GeckoColors.textSecondary),
+        body: GeckoBackdrop(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(GeckoDimensions.xl),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 96,
+                    height: 96,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        colors: [
+                          GeckoColors.error.withValues(alpha: 0.16),
+                          GeckoColors.error.withValues(alpha: 0.0),
+                        ],
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.cloud_off_outlined,
+                      size: 44,
+                      color: GeckoColors.error.withValues(alpha: 0.85),
+                    ),
+                  ),
+                  const SizedBox(height: GeckoDimensions.lg),
+                  Text(
+                    '서버 ID를 찾을 수 없습니다',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: GeckoDimensions.sm),
+                  Text(
+                    '업로드가 정상적으로 완료되었는지 확인해주세요.',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: GeckoColors.textSecondary,
+                          height: 1.5,
+                        ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -122,148 +205,151 @@ class _ProcessingScreenState extends State<ProcessingScreen>
         title: const Text('처리 중'),
         leading: IconButton(
           icon: const Icon(Icons.close),
-          onPressed: () => context.go('/home'),
+          onPressed: () => context.go('/shell'),
         ),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(GeckoDimensions.lg),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // 진행률 원형
-            SizedBox(
-              width: 160,
-              height: 160,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  SizedBox(
-                    width: 160,
-                    height: 160,
-                    child: CircularProgressIndicator(
-                      value: provider.progress,
-                      strokeWidth: 8,
-                      backgroundColor:
-                          GeckoColors.primary.withValues(alpha: 0.15),
-                      color: provider.isFailed
-                          ? GeckoColors.error
-                          : GeckoColors.primary,
-                    ),
+      body: GeckoBackdrop(
+        child: Padding(
+          padding: const EdgeInsets.all(GeckoDimensions.lg),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              // 진행률 원형 (프리미엄 헤일로)
+              _ProgressHalo(
+                progress: provider.progress,
+                isFailed: provider.isFailed,
+                isProcessing: !provider.isCompleted && !provider.isFailed,
+              ),
+              const SizedBox(height: GeckoDimensions.xl),
+
+              Text(
+                provider.isCompleted
+                    ? '3D 모델 생성 완료!'
+                    : provider.isFailed
+                        ? '처리 실패'
+                        : '3D 모델 생성 중',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              if (!provider.isCompleted && !provider.isFailed)
+                Text(
+                  provider.stageLabel,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: GeckoColors.textSecondary,
+                      ),
+                ),
+              if (!provider.isCompleted &&
+                  !provider.isFailed &&
+                  provider.serverMessage != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    provider.serverMessage!,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: GeckoColors.warning,
+                        ),
+                    textAlign: TextAlign.center,
                   ),
-                  Text(
-                    '${(provider.progress * 100).toInt()}%',
-                    style: TextStyle(
-                      fontSize: 36,
-                      fontWeight: FontWeight.w700,
-                      color: provider.isFailed
-                          ? GeckoColors.error
-                          : GeckoColors.primary,
-                    ),
+                ),
+              if (provider.isFailed && provider.errorMessage != null)
+                Text(
+                  provider.errorMessage!,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: GeckoColors.error,
+                      ),
+                  textAlign: TextAlign.center,
+                ),
+              const SizedBox(height: GeckoDimensions.lg),
+
+              // 처리 단계 목록 (queued 제외)
+              FadeSlideIn(
+                index: 1,
+                child: SoftCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: GeckoDimensions.md,
+                    vertical: GeckoDimensions.sm,
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: GeckoDimensions.xl),
-
-            Text(
-              provider.isCompleted
-                  ? '3D 모델 생성 완료!'
-                  : provider.isFailed
-                      ? '처리 실패'
-                      : '3D 모델 생성 중',
-              style:
-                  const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 8),
-            if (!provider.isCompleted && !provider.isFailed)
-              Text(
-                provider.stageLabel,
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: GeckoColors.textSecondary,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (int i = 1;
+                          i < ProcessingProvider.stages.length;
+                          i++)
+                        _buildStep(
+                          context,
+                          ProcessingProvider.stageLabels[
+                                  ProcessingProvider.stages[i]] ??
+                              ProcessingProvider.stages[i],
+                          provider.isStageCompleted(i),
+                          isCurrent: provider.isCurrentStage(i),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            if (provider.isFailed && provider.errorMessage != null)
-              Text(
-                provider.errorMessage!,
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: GeckoColors.error,
+
+              const Spacer(),
+
+              if (provider.isCompleted && provider.modelPath != null)
+                _DownloadInfoCard(
+                  modelPath: provider.modelPath!,
+                  camerasPath: provider.camerasPath,
                 ),
-                textAlign: TextAlign.center,
-              ),
-            const SizedBox(height: GeckoDimensions.lg),
 
-            // 처리 단계 목록 (queued 제외)
-            for (int i = 1;
-                i < ProcessingProvider.stages.length;
-                i++)
-              _buildStep(
-                ProcessingProvider.stageLabels[
-                        ProcessingProvider.stages[i]] ??
-                    ProcessingProvider.stages[i],
-                provider.isStageCompleted(i),
-                isCurrent: provider.isCurrentStage(i),
-              ),
-
-            const Spacer(),
-
-            if (provider.isCompleted && provider.modelPath != null)
-              _DownloadInfoCard(
-                modelPath: provider.modelPath!,
-                camerasPath: provider.camerasPath,
-              ),
-
-            if (provider.isCompleted)
-              GeckoPrimaryButton(
-                text: '3D 모델 보기',
-                icon: Icons.view_in_ar,
-                onPressed: () {
-                  // 다운로드 경로들을 세션에 저장
-                  if (provider.modelPath != null) {
-                    context.read<HomeProvider>().updateSessionModelPath(
-                          widget.scanId,
-                          provider.modelPath!,
-                        );
-                  }
-                  if (provider.camerasPath != null) {
-                    context.read<HomeProvider>().updateSessionCamerasPath(
-                          widget.scanId,
-                          provider.camerasPath!,
-                        );
-                  }
-                  context.push('/viewer/${widget.scanId}');
-                },
-              )
-            else if (provider.isFailed)
-              GeckoPrimaryButton(
-                text: '재시도',
-                icon: Icons.refresh,
-                onPressed: _serverId != null
-                    ? () => provider.retry(_serverId!, widget.scanId)
-                    : null,
-              )
-            else ...[
-              Text(
-                '처리가 완료되면 알려드릴게요.\n앱을 닫아도 서버에서 계속 처리됩니다.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: GeckoColors.textSecondary,
-                  height: 1.5,
+              if (provider.isCompleted)
+                GeckoPrimaryButton(
+                  text: '3D 모델 보기',
+                  icon: Icons.view_in_ar,
+                  onPressed: () {
+                    // 다운로드 경로들을 세션에 저장
+                    if (provider.modelPath != null) {
+                      context.read<HomeProvider>().updateSessionModelPath(
+                            widget.scanId,
+                            provider.modelPath!,
+                          );
+                    }
+                    if (provider.camerasPath != null) {
+                      context.read<HomeProvider>().updateSessionCamerasPath(
+                            widget.scanId,
+                            provider.camerasPath!,
+                          );
+                    }
+                    context.push('/viewer/${widget.scanId}');
+                  },
+                )
+              else if (provider.isFailed)
+                GeckoPrimaryButton(
+                  text: '재시도',
+                  icon: Icons.refresh,
+                  onPressed: _serverId != null
+                      ? () => provider.retry(_serverId!, widget.scanId)
+                      : null,
+                )
+              else ...[
+                Text(
+                  '처리가 완료되면 알려드릴게요.\n앱을 닫아도 서버에서 계속 처리됩니다.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: GeckoColors.textSecondary,
+                        height: 1.5,
+                      ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildStep(String label, bool completed,
+  Widget _buildStep(BuildContext context, String label, bool completed,
       {bool isCurrent = false}) {
+    final cs = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
           Icon(
@@ -277,18 +363,17 @@ class _ProcessingScreenState extends State<ProcessingScreen>
                 ? GeckoColors.success
                 : isCurrent
                     ? GeckoColors.primary
-                    : GeckoColors.textSecondary.withValues(alpha: 0.3),
+                    : cs.onSurface.withValues(alpha: 0.25),
           ),
           const SizedBox(width: 12),
           Text(
             label,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w400,
-              color: completed || isCurrent
-                  ? null
-                  : GeckoColors.textSecondary.withValues(alpha: 0.5),
-            ),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w400,
+                  color: completed || isCurrent
+                      ? null
+                      : cs.onSurface.withValues(alpha: 0.45),
+                ),
           ),
           if (isCurrent) ...[
             const SizedBox(width: 8),
@@ -298,6 +383,77 @@ class _ProcessingScreenState extends State<ProcessingScreen>
               child: CircularProgressIndicator(strokeWidth: 2),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 진행률 원형 + 은은한 컬러 헤일로(글로우). 처리 중에는 글로우가 살짝 강해진다.
+class _ProgressHalo extends StatelessWidget {
+  final double progress;
+  final bool isFailed;
+  final bool isProcessing;
+
+  const _ProgressHalo({
+    required this.progress,
+    required this.isFailed,
+    required this.isProcessing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = isFailed ? GeckoColors.error : GeckoColors.primary;
+    final glowAlpha = isProcessing ? 0.32 : 0.18;
+
+    return SizedBox(
+      width: 200,
+      height: 200,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // 뒤에 깔리는 헤일로(글로우 링)
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 400),
+            width: 176,
+            height: 176,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [
+                  GeckoColors.roseGold.withValues(alpha: glowAlpha * 0.5),
+                  accent.withValues(alpha: glowAlpha),
+                  accent.withValues(alpha: 0.0),
+                ],
+                stops: const [0.0, 0.7, 1.0],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: accent.withValues(alpha: glowAlpha * 0.6),
+                  blurRadius: isProcessing ? 36 : 22,
+                  spreadRadius: 2,
+                ),
+              ],
+            ),
+          ),
+          SizedBox(
+            width: 160,
+            height: 160,
+            child: CircularProgressIndicator(
+              value: progress,
+              strokeWidth: 8,
+              strokeCap: StrokeCap.round,
+              backgroundColor: GeckoColors.primary.withValues(alpha: 0.15),
+              color: accent,
+            ),
+          ),
+          Text(
+            '${(progress * 100).toInt()}%',
+            style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: accent,
+                ),
+          ),
         ],
       ),
     );
@@ -320,8 +476,9 @@ class _DownloadInfoCard extends StatelessWidget {
       padding: const EdgeInsets.all(GeckoDimensions.md),
       decoration: BoxDecoration(
         color: GeckoColors.success.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
+        borderRadius: BorderRadius.circular(GeckoDimensions.radiusLg),
         border: Border.all(color: GeckoColors.success.withValues(alpha: 0.3)),
+        boxShadow: GeckoColors.softShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

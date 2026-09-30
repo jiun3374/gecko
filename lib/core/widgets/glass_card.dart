@@ -123,3 +123,59 @@ class GlassBackdrop extends StatelessWidget {
     );
   }
 }
+
+/// 테마 적응형 배경. 라이트=웜 화이트 + 로즈/골드 코너 글로우,
+/// 다크=네이비 그라데이션 + 블루 글로우. Scaffold를 투명으로 두고
+/// body를 이 위젯으로 감싸면 모든 화면이 은은한 깊이감을 얻는다.
+class GeckoBackdrop extends StatelessWidget {
+  final Widget child;
+  final bool showGlows;
+
+  const GeckoBackdrop({
+    super.key,
+    required this.child,
+    this.showGlows = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (isDark) {
+      return GlassBackdrop(showGlows: showGlows, child: child);
+    }
+    return DecoratedBox(
+      decoration: const BoxDecoration(gradient: GeckoColors.lightBackdrop),
+      child: Stack(
+        children: [
+          if (showGlows) ...[
+            Positioned(
+              top: -140,
+              right: -120,
+              child: Container(
+                width: 380,
+                height: 380,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: GeckoColors.lightGlowRose,
+                ),
+              ),
+            ),
+            Positioned(
+              bottom: -180,
+              left: -120,
+              child: Container(
+                width: 420,
+                height: 420,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: GeckoColors.lightGlowGold,
+                ),
+              ),
+            ),
+          ],
+          Positioned.fill(child: child),
+        ],
+      ),
+    );
+  }
+}
