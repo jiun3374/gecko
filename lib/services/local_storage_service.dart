@@ -16,6 +16,8 @@ class LocalStorageService {
   static const _sessionsKey = 'scan_sessions';
   static const _projectsKey = 'projects';
   static const _serverUrlKey = 'server_url';
+  static const _serverTargetKey = 'server_target'; // 'team' | 'ours'
+  static const _ourServerUrlKey = 'our_server_url';
   static const _themeModeKey = 'theme_mode';
   static const _onboardingSeenKey = 'onboarding_seen';
   static const _arIntroSeenKey = 'ar_capture_intro_seen';
@@ -172,6 +174,28 @@ class LocalStorageService {
   Future<void> saveServerUrl(String url) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_serverUrlKey, url);
+  }
+
+  /// 테스트용 서버 선택: 'team'(서버팀 api.9ecko.com) | 'ours'(우리 서버). 기본 'team'.
+  Future<String> loadServerTarget() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_serverTargetKey) ?? 'team';
+  }
+
+  Future<void> saveServerTarget(String target) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_serverTargetKey, target);
+  }
+
+  /// 우리 서버 주소(오라클/노트북). 아직 없으면 null.
+  Future<String?> loadOurServerUrl() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_ourServerUrlKey);
+  }
+
+  Future<void> saveOurServerUrl(String url) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_ourServerUrlKey, url);
   }
 
   // ── Sessions ──

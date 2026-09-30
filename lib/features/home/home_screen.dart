@@ -51,33 +51,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.view_in_ar,
-                color: GeckoColors.glassText),
-            // standalone Unity 풀스크린 진입. MainActivity.kt의 launchUnity 핸들러가
-            // UnityPlayerActivity를 :Unity 별도 프로세스로 띄우면서, 가장 최근에 완성된
-            // 모델 디렉토리 경로(loadPath)를 Intent extras로 전달.
-            // UnityPlayerActivity가 3초 후 UnityPlayer.UnitySendMessage로
-            // GeckoManager.OnMessage("LOAD_PATH:" + path) 호출 → 모델 로드.
-            onPressed: () async {
-              // 최신 정렬된 sessions에서 첫 번째 completed + modelPath 있는 항목
-              String? loadPath;
-              for (final s in provider.sessions) {
-                if (s.status == ScanStatus.completed && s.modelPath != null) {
-                  loadPath = s.modelPath;
-                  break;
-                }
-              }
-              try {
-                await const MethodChannel('gecko/unity').invokeMethod(
-                  'launchUnity',
-                  loadPath != null ? {'loadPath': loadPath} : null,
-                );
-              } catch (e) {
-                debugPrint('launchUnity 실패: $e');
-              }
-            },
-          ),
           if (kDebugMode)
             IconButton(
               icon: const Icon(Icons.science_outlined,

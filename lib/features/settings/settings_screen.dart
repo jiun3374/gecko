@@ -27,6 +27,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final LocalStorageService _storage = LocalStorageService();
   String _serverUrl = ApiConstants.baseUrl;
 
+  /// 테스트용 토글: 서버팀(api.9ecko.com) ↔ 우리 서버(오라클/노트북)
+  String _serverTarget = 'team';
+  String? _ourServerUrl;
+
   @override
   void initState() {
     super.initState();
@@ -35,9 +39,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadServerUrl() async {
     final saved = await _storage.loadServerUrl();
-    if (saved != null && mounted) {
-      setState(() => _serverUrl = saved);
+    final target = await _storage.loadServerTarget();
+    final ours = await _storage.loadOurServerUrl();
+    if (!mounted) return;
+    setState(() {
+      if (saved != null) _serverUrl = saved;
+      _serverTarget = target;
+      _ourServerUrl = ours;
+    });
+  }
+
+  /// 토글 선택 → 그 서버 주소를 실제 사용 주소로 저장.
+  Future<void> _selectServer(String target) async {
+    if (target == 'ours' && (_ourServerUrl == null || _ourServerUrl!.isEmpty)) {
+      _showServerUrlDialog(forOurs: true);
+      return;
     }
+    final url = target == 'ours' ? _ourServerUrl! : ApiConstants.prodBaseUrl;
+    await _storage.saveServerTarget(target);
+    await _applyUrl(url);
+    if (mounted) setState(() => _serverTarget = target);
+  }
+
+  Future<void> _applyUrl(String url) async {
+    await _storage.saveServerUrl(url);
+    if (!mounted) return;
+    context.read<ApiService>().updateBaseUrl(url);
+    setState(() => _serverUrl = url);
   }
 
   /// URL 정규화: https:// 추가, 후행 / 제거, /v1 제거
@@ -60,13 +88,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return url;
   }
 
-  void _showServerUrlDialog() {
-    final controller = TextEditingController(text: _serverUrl);
+  void _showServerUrlDialog({bool forOurs = false}) {
+    final controller =
+        TextEditingController(text: forOurs ? (_ourServerUrl ?? '') : _serverUrl);
 
     showGeckoDialog(
       context: context,
       builder: (ctx) => GeckoDialog(
-        title: '서버 주소 변경',
+        title: forOurs ? '우리 서버 주소' : '서버 주소 변경',
         icon: Icons.dns_outlined,
         iconColor: GeckoColors.roseGold,
         content: Column(
@@ -74,7 +103,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '서버팀에게 받은 IP 주소와 포트를 입력하세요.',
+              forOurs
+                  ? '오라클 서버 주소 또는 같은 와이파이의 노트북 IP:포트를 입력하세요.'
+                  : '서버팀에게 받은 IP 주소와 포트를 입력하세요.',
               style: TextStyle(
                 fontSize: 13,
                 color:
@@ -86,11 +117,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               controller: controller,
               autofocus: true,
               keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                hintText: 'https://xxx.trycloudflare.com',
-                prefixIcon: Icon(Icons.dns_outlined),
+              decoration: InputDecoration(
+                hintText: forOurs
+                    ? 'http://192.168.0.10:8000'
+                    : 'https://xxx.trycloudflare.com',
+                prefixIcon: const Icon(Icons.dns_outlined),
               ),
-              onSubmitted: (_) => _saveUrl(ctx, controller),
+              onSubmitted: (_) => _saveUrl(ctx, controller, forOurs: forOurs),
             ),
           ],
         ),
@@ -100,7 +133,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: const Text('취소'),
           ),
           FilledButton(
-            onPressed: () => _saveUrl(ctx, controller),
+            onPressed: () => _saveUrl(ctx, controller, forOurs: forOurs),
             child: const Text('저장'),
           ),
         ],
@@ -110,19 +143,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _saveUrl(
     BuildContext dialogContext,
-    TextEditingController controller,
-  ) async {
+    TextEditingController controller, {
+    bool forOurs = false,
+  }) async {
     final normalized = _normalizeUrl(controller.text);
     Navigator.pop(dialogContext);
 
-    await _storage.saveServerUrl(normalized);
+    if (forOurs) {
+      await _storage.saveOurServerUrl(normalized);
+      await _storage.saveServerTarget('ours');
+      if (mounted) {
+        setState(() {
+          _ourServerUrl = normalized;
+          _serverTarget = 'ours';
+        });
+      }
+    }
+    await _applyUrl(normalized);
     if (mounted) {
-      context.read<ApiService>().updateBaseUrl(normalized);
-      setState(() => _serverUrl = normalized);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('서버 주소가 변경되었습니다')),
       );
     }
+  }
+
+  /// 서버팀 ↔ 우리 서버 토글 (테스트용)
+  Widget _buildServerToggle() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          GeckoDimensions.md, GeckoDimensions.sm, GeckoDimensions.md, GeckoDimensions.sm),
+      child: SegmentedButton<String>(
+        segments: const [
+          ButtonSegment(
+            value: 'team',
+            label: Text('서버팀'),
+            icon: Icon(Icons.cloud_outlined),
+          ),
+          ButtonSegment(
+            value: 'ours',
+            label: Text('우리 서버'),
+            icon: Icon(Icons.computer_outlined),
+          ),
+        ],
+        selected: {_serverTarget},
+        showSelectedIcon: false,
+        onSelectionChanged: (s) => _selectServer(s.first),
+      ),
+    );
   }
 
   String _themeModeLabel(ThemeMode mode) {
@@ -186,11 +253,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             FadeSlideIn(
               index: 1,
               child: _buildSection('서버', [
+                _buildServerToggle(),
                 _buildSettingTile(
                   icon: Icons.dns_outlined,
-                  title: '서버 주소',
+                  title: _serverTarget == 'ours' ? '우리 서버 주소' : '서버팀 주소',
                   subtitle: _serverUrl,
-                  onTap: _showServerUrlDialog,
+                  onTap: () => _showServerUrlDialog(forOurs: _serverTarget == 'ours'),
                 ),
               ]),
             ),

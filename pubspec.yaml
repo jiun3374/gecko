@@ -36,8 +36,6 @@ dependencies:
   path_provider: ^2.1.2
   shared_preferences: ^2.2.2
 
-  # Unity 3D Viewer (Unity 6000.x 호환 fork) — 모바일 호환성 문제로 보류, viewer는 WebView로 대체
-  flutter_unity_widget_2: ^6000.1.0+1
 
   # WebView 기반 3D 뷰어 (mkkellogg/GaussianSplats3D + Three.js)
   flutter_inappwebview: ^6.1.5
