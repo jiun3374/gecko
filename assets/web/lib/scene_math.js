@@ -97,13 +97,14 @@ export function yawPitchFromForward(f) {
  * @param cams cameras.json 배열
  * @param flip 축 반전 [sx, sy, sz] — 장면에 먼저 적용되는 스케일(수동 보정용)
  * @param offset 정렬 좌표에서 카메라 위치에서 뺄 값(서버가 모델만 옮긴 경우 보정, estimateCameraOffset)
+ * @param up 서버 좌표의 '위쪽' 벡터를 알 때(예: COLMAP은 [0,-1,0]) 추정 대신 고정 사용. null이면 카메라로 추정
  * @returns {
  *   aligned, quaternion,             // 장면에 줄 회전(flip 다음에 적용)
  *   cams: [{position, forward}],     // 정렬된 월드 좌표
  *   eyeY, center, radius, step       // 눈높이, 방 중심(눈높이), 카메라 퍼짐 반경(90%), 인접 간격
  * }
  */
-export function buildSceneFrame(cams, flip = [1, 1, 1], offset = [0, 0, 0]) {
+export function buildSceneFrame(cams, flip = [1, 1, 1], offset = [0, 0, 0], up = null) {
   const S = (v) => [v[0] * flip[0], v[1] * flip[1], v[2] * flip[2]];
   const valid = (cams || []).filter(
     (c) => c && Array.isArray(c.position) && Array.isArray(c.rotation),
@@ -112,8 +113,8 @@ export function buildSceneFrame(cams, flip = [1, 1, 1], offset = [0, 0, 0]) {
     position: S(c.position),
     rotation: c.rotation.map((row, i) => row.map((x) => x * flip[i])),
   }));
-  const up = estimateUp(flipped);
-  const quaternion = up ? quatFromTo(up, [0, 1, 0]) : [0, 0, 0, 1];
+  const upVec = up ? normalize([up[0] * flip[0], up[1] * flip[1], up[2] * flip[2]]) : estimateUp(flipped);
+  const quaternion = upVec ? quatFromTo(upVec, [0, 1, 0]) : [0, 0, 0, 1];
   const out = flipped.map((c, i) => ({
     position: sub(rotateVec(quaternion, c.position), offset),
     forward: normalize(rotateVec(quaternion, col(c.rotation, 2))),
@@ -139,7 +140,7 @@ export function buildSceneFrame(cams, flip = [1, 1, 1], offset = [0, 0, 0]) {
   }
   const radius = Math.max(percentile(horiz, 0.9) || 0, 1e-3);
   const step = median(steps.filter((s) => s > 1e-6)) || radius / 4;
-  return { aligned: up !== null, quaternion, cams: out, eyeY, center, radius, step };
+  return { aligned: upVec !== null, quaternion, cams: out, eyeY, center, radius, step };
 }
 
 /**

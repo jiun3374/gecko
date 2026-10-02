@@ -119,6 +119,9 @@
       }
     })();
 
+    // 서버(COLMAP) 좌표의 위쪽. 추정하지 않고 PC 뷰어와 같은 고정 규칙(y·z 뒤집기)으로 세운다.
+    // 카메라 정보가 없을 때만 조각 분포로 추정한다. 틀리면 축 보정 버튼으로.
+    const SERVER_UP = [0, -1, 0];
     let THREE_ref = null;
     let viewer = null;
     let lastPlyPath = null;
@@ -447,7 +450,7 @@
 
         const cams = normalizeCameras(lastCamerasData);
         const f = [flip.x, flip.y, flip.z];
-        frame = buildSceneFrame(cams, f);
+        frame = buildSceneFrame(cams, f, undefined, SERVER_UP);
         window.nameToIndex = {};
         frame.cams.forEach((c, i) => { if (c.name != null) window.nameToIndex[c.name] = i; });
         // 정렬 실패(카메라 없음/위쪽 불명)면 수동 보정 버튼을 보여준다.
@@ -498,7 +501,7 @@
           }));
           const est = estimateCameraOffset(asCams, points);
           console.log('[viewer] camera offset', est);
-          if (est.offset.some((v) => v !== 0)) frame = buildSceneFrame(cams, f, est.offset);
+          if (est.offset.some((v) => v !== 0)) frame = buildSceneFrame(cams, f, est.offset, SERVER_UP);
           camsApprox = !est.ok;
         } else {
           frame = frameFromSplats(points);
@@ -535,13 +538,11 @@
     };
 
     // ───── Flutter API ─────
-    /** 'walk' | 'drone' | 'free' */
+    /** 'walk' | 'free' ('drone'은 free로 취급 — 버튼 없음, 내부 전체 보기용으로만 남김) */
     window.setViewMode = function (m) {
       if (!viewer || !frame) return;
-      if (m === 'drone') {
-        enterDrone();
-      } else if (m === 'free') {
-        enterFree();
+      if (m === 'drone' || m === 'free') {
+        enterFree(m === 'drone');
       } else {
         // 드론에서 걷기로: 지금 보던 방향을 유지하고, 가장 가까운 촬영 지점에서 시작
         const look = new THREE_ref.Vector3();

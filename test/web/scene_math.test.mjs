@@ -211,3 +211,15 @@ test('buildSceneFrame: cameras.json 의 img_name 을 유지한다 (views.json st
   const f = buildSceneFrame(cams);
   assert.deepEqual(f.cams.map((c) => c.name), ['photo_001', 'photo_002']);
 });
+
+test('buildSceneFrame: up을 주면 추정이 안 되는 장면도 그 축을 +y로 세운다 (COLMAP [0,-1,0])', () => {
+  // 카메라 방향이 제각각이라 추정은 null → 정렬 실패. 서버 규칙(−y가 위)을 주면 정렬된다.
+  const cams = [
+    uprightCam(0, [0, -1.5, 0], [0, 1, 0]),
+    uprightCam(0, [1, -1.5, 0], [0, -1, 0]),
+  ];
+  assert.equal(buildSceneFrame(cams).aligned, false);
+  const fixed = buildSceneFrame(cams, [1, 1, 1], [0, 0, 0], [0, -1, 0]);
+  assert.equal(fixed.aligned, true);
+  close(fixed.eyeY, 1.5, 1e-6);
+});

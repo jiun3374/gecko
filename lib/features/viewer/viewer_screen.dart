@@ -45,7 +45,7 @@ class _ViewerBodyState extends State<_ViewerBody> {
   int _currentWaypoint = -1;
   bool _waypointsFetched = false;
 
-  /// 'walk'(걷기) | 'drone'(드론) | 'free'(자유 시점: 제한 없이 회전·확대·이동). 로드 후 뷰어가 고른 모드로 맞춘다.
+  /// 'walk'(걷기, 서버 views.start 사진 자리에서 시작) | 'free'(자유 시점: 제한 없이 회전·확대·이동).
   String _viewMode = 'walk';
 
   /// 284개를 _waypointTargetCount 개로 균일 간격(stride) 추림.
@@ -155,7 +155,7 @@ class _ViewerBodyState extends State<_ViewerBody> {
       source: 'window.getViewMode ? window.getViewMode() : "walk"',
     );
     if (!mounted || mode is! String) return;
-    setState(() => _viewMode = mode);
+    setState(() => _viewMode = mode == 'drone' ? 'free' : mode);
   }
 
   void _setViewMode(String mode) {
@@ -461,7 +461,7 @@ class _ModeToggle extends StatelessWidget {
         onTap: selected ? null : () => onChanged(value),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: BoxDecoration(
             color: selected ? fill : Colors.transparent,
             borderRadius: BorderRadius.circular(GeckoDimensions.radiusFull),
@@ -484,7 +484,6 @@ class _ModeToggle extends StatelessWidget {
       decoration: _cardDecoration(context, radius: GeckoDimensions.radiusFull),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         item('walk', Icons.directions_walk, '걷기'),
-        item('drone', Icons.flight_outlined, '드론'),
         item('free', Icons.threed_rotation, '자유'),
       ]),
     );
