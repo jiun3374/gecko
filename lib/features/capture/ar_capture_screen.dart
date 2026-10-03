@@ -319,6 +319,7 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
                     current: p.currentXZ,
                     heading: p.headingXZ,
                     roomCorners: p.roomOutline?.corners(),
+                    planes: p.planes?.planes ?? const [],
                   ),
                 ),
               ),
