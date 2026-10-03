@@ -19,6 +19,7 @@ import '../../models/project.dart';
 import '../../models/project_status.dart';
 import '../../models/record_phase.dart';
 import '../../models/record_type.dart';
+import '../../models/scan_session.dart';
 import '../../models/scan_status.dart';
 import '../../models/site_record.dart';
 import '../../models/stage.dart';
@@ -321,6 +322,8 @@ class _StageSection extends StatelessWidget {
                   GeckoDimensions.md, GeckoDimensions.sm),
               child: _RecordGrid(records: stage.records, projectId: projectId),
             ),
+          // 진행 중인 3D 스캔(업로드 대기·업로드 중·처리 중·실패) — 나갔다 와도 여기서 다시 진행 화면으로
+          _PendingScans(projectId: projectId, stageId: stage.id),
           // 이 공정의 3D 모델 바로 보기 (스캔 결과가 있으면)
           Builder(builder: (context) {
             final models = stage.records
@@ -963,6 +966,77 @@ class _StatusChip extends StatelessWidget {
 // ══════════════════════════════════════════════════════════════════════
 // 현장 진입 시 처리 중이던 스캔 자동 이어붙이기 (렌더 없음)
 // ══════════════════════════════════════════════════════════════════════
+
+/// 이 공정에서 아직 끝나지 않은 3D 스캔 목록. 누르면 처리 화면(진행 상황·미리보기) 또는 업로드 화면으로.
+class _PendingScans extends StatelessWidget {
+  const _PendingScans({required this.projectId, required this.stageId});
+
+  final String projectId;
+  final String stageId;
+
+  @override
+  Widget build(BuildContext context) {
+    final sessions = context
+        .watch<HomeProvider>()
+        .sessions
+        .where((s) =>
+            s.projectId == projectId &&
+            s.stageId == stageId &&
+            (s.status == ScanStatus.processing ||
+                s.status == ScanStatus.uploading ||
+                s.status == ScanStatus.readyToUpload ||
+                s.status == ScanStatus.failed))
+        .toList();
+    if (sessions.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          GeckoDimensions.md, 0, GeckoDimensions.md, GeckoDimensions.sm),
+      child: Column(children: [
+        for (final s in sessions) _PendingScanTile(session: s),
+      ]),
+    );
+  }
+}
+
+class _PendingScanTile extends StatelessWidget {
+  const _PendingScanTile({required this.session});
+
+  final ScanSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    final processing = session.status == ScanStatus.processing;
+    final (IconData icon, Color color, String title, String sub) = switch (session.status) {
+      ScanStatus.processing => (Icons.auto_awesome, GeckoColors.secondary, '3D 모델 만드는 중', '눌러서 진행 상황·미리보기 보기'),
+      ScanStatus.uploading => (Icons.cloud_upload_outlined, GeckoColors.secondary, '업로드 중이던 스캔', '눌러서 이어서 올리기'),
+      ScanStatus.failed => (Icons.error_outline, GeckoColors.error, '3D 처리 실패', '눌러서 다시 올리기'),
+      _ => (Icons.cloud_upload_outlined, GeckoColors.warning, '업로드 전 스캔', '눌러서 업로드하기'),
+    };
+    return Container(
+      margin: const EdgeInsets.only(top: GeckoDimensions.xs),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: ListTile(
+        dense: true,
+        leading: processing
+            ? SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.5, color: color),
+              )
+            : Icon(icon, color: color),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text(sub),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => context.push(
+            processing ? '/processing/${session.id}' : '/upload/${session.id}'),
+      ),
+    );
+  }
+}
 
 class _ResumeOnEnter extends StatefulWidget {
   final String projectId;

@@ -81,8 +81,10 @@
       padding: 8px 14px; border-radius: 999px;
       background: var(--card); border: 1px solid var(--border);
       font-size: 13px; color: var(--ink); pointer-events: none; white-space: nowrap;
-      transition: opacity 0.6s;
+      opacity: 0; transition: opacity 0.6s;
     }
+    /* 글자가 없으면 아예 숨긴다(빈 말풍선이 흰 타원으로 보였음) */
+    #walkHint:empty { display: none; }
   </style>
 </head>
 <body>
@@ -716,6 +718,7 @@
 
     async function loadPreview(plyUrl) {
       mode = 'preview';
+      walkHintEl.remove(); // 미리보기에는 조작 안내가 없다
       let V = null;
       try { const r = await fetch('/views.json'); if (r.ok) V = await r.json(); } catch (_) {}
       let GS;
