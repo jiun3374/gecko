@@ -8,7 +8,7 @@ import java.nio.FloatBuffer
 /** [SurfacePaint] 칸을 카메라 화면 위에 반투명 타일로 그린다(GL 스레드). */
 class PaintRenderer(private val paint: SurfacePaint) {
 
-    private val vertices = FloatArray(paint.maxCells * SurfacePaint.FLOATS_PER_CELL)
+    private val vertices = FloatArray(paint.capacity * SurfacePaint.FLOATS_PER_CELL)
     private val buffer: FloatBuffer = ByteBuffer
         .allocateDirect(vertices.size * 4)
         .order(ByteOrder.nativeOrder())

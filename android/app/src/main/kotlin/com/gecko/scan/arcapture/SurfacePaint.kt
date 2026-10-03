@@ -22,6 +22,7 @@ import kotlin.math.sqrt
 class SurfacePaint(
     val cell: Float = 0.1f,
     val maxCells: Int = 12000,
+    val maxSurfels: Int = 14000,
 ) {
     companion object {
         const val FLOOR = 0
@@ -49,6 +50,12 @@ class SurfacePaint(
         private const val MIN_WALL_WIDTH_FOR_EXTEND = 0.4f
         private const val SURFACE_LIFT = 0.01f
         private const val TILE_INSET = 0.86f
+
+        // 표면 조각(surfel): 깊이 센서로 본 모든 표면(흰 벽·바닥 구석·가구)을 10cm 칸으로 칠한다.
+        private const val SURFEL_VOXEL = 0.1f
+        private const val SURFEL_HALF = 0.055f
+        private const val SURFEL_MIN_DEPTH = 0.3f
+        private const val SURFEL_MAX_DEPTH = 4.5f
     }
 
     /** ARCore 평면 1개. polygon은 월드 xyz를 이어 붙인 배열. */
@@ -97,6 +104,9 @@ class SurfacePaint(
 
         /** 늘린 칸이 한 번이라도 실제 표면으로 확인됐는지(채움 % 분모). */
         var confirmed = true
+
+        /** 깊이로 만든 표면 조각(평면이 아닌 곳) */
+        var surfel = false
         val dirs = ArrayList<FloatArray>(CAP)
         val level get() = min(2, dirs.size)
 
@@ -134,6 +144,14 @@ class SurfacePaint(
 
     private val cache = HashMap<Long, Cell>()
     private val active = ArrayList<Cell>()
+
+    /** 표면 조각: 10cm 복셀 키 → 칸. 평면 칸이 있는 복셀은 그리지 않는다(겹침 방지). */
+    private val surfels = HashMap<Long, Cell>()
+    private val planeVoxels = HashSet<Long>()
+
+    /** 정점 버퍼에 필요한 최대 칸 수 */
+    val capacity get() = maxCells + maxSurfels
+    val surfelCount get() = surfels.size
     private val views = ArrayList<View>()
 
     /** 그릴 칸이 바뀌었으면 true — 정점 버퍼를 다시 만든다. */
@@ -149,6 +167,8 @@ class SurfacePaint(
     fun clear() {
         cache.clear()
         active.clear()
+        surfels.clear()
+        planeVoxels.clear()
         views.clear()
         floorY = null
         dirty = true
@@ -169,7 +189,113 @@ class SurfacePaint(
             }
         }
         if (cache.size > maxCells * 3) cache.keys.retainAll(seen)
+        planeVoxels.clear()
+        for (c in active) planeVoxels.add(voxelKey(c.center[0], c.center[1], c.center[2]))
         dirty = true
+    }
+
+    // ── 깊이 → 표면 조각 ──────────────────────────────────────
+    /**
+     * 깊이 격자의 월드 점들(cols×rows, 없으면 NaN)로 표면 조각을 더한다.
+     * 이웃 점으로 법선을 구하고(카메라 쪽으로), 깊이가 끊기는 곳(물체 경계)은 건너뛴다.
+     * 이미 평면 칸이 있는 복셀은 건너뛴다.
+     * @return 새로 만든 조각 수
+     */
+    fun addSurfels(world: FloatArray, cols: Int, rows: Int, camPos: FloatArray): Int {
+        if (surfels.size >= maxSurfels) return 0
+        var added = 0
+        val p = FloatArray(3)
+        loop@ for (r in 1 until rows - 1) {
+            for (c in 1 until cols - 1) {
+                if (surfels.size >= maxSurfels) break@loop
+                val i = r * cols + c
+                val l = i - 1
+                val rt = i + 1
+                val up = i - cols
+                val dn = i + cols
+                if (!valid(world, i) || !valid(world, l) || !valid(world, rt) ||
+                    !valid(world, up) || !valid(world, dn)
+                ) continue
+                p.set(world[i * 3], world[i * 3 + 1], world[i * 3 + 2])
+                val depth = dist(p, camPos)
+                if (depth < SURFEL_MIN_DEPTH || depth > SURFEL_MAX_DEPTH) continue
+                val ux = world[rt * 3] - world[l * 3]
+                val uy = world[rt * 3 + 1] - world[l * 3 + 1]
+                val uz = world[rt * 3 + 2] - world[l * 3 + 2]
+                val vx = world[dn * 3] - world[up * 3]
+                val vy = world[dn * 3 + 1] - world[up * 3 + 1]
+                val vz = world[dn * 3 + 2] - world[up * 3 + 2]
+                val lu = sqrt(ux * ux + uy * uy + uz * uz)
+                val lv = sqrt(vx * vx + vy * vy + vz * vz)
+                // 이웃 두 칸 사이가 너무 멀면 물체 경계(깊이 끊김)
+                if (lu > depth * 0.3f || lv > depth * 0.3f || lu < 1e-4f || lv < 1e-4f) continue
+                var nx = uy * vz - uz * vy
+                var ny = uz * vx - ux * vz
+                var nz = ux * vy - uy * vx
+                val ln = sqrt(nx * nx + ny * ny + nz * nz)
+                if (ln < 1e-8f) continue
+                nx /= ln
+                ny /= ln
+                nz /= ln
+                if (nx * (camPos[0] - p[0]) + ny * (camPos[1] - p[1]) + nz * (camPos[2] - p[2]) < 0) {
+                    nx = -nx
+                    ny = -ny
+                    nz = -nz
+                }
+                val vk = voxelKey(p[0], p[1], p[2])
+                if (surfels.containsKey(vk) || planeVoxels.contains(vk)) continue
+                // 평면 칸 바로 앞뒤(5cm)도 평면으로 본다
+                if (planeVoxels.contains(voxelKey(p[0] - nx * 0.05f, p[1] - ny * 0.05f, p[2] - nz * 0.05f)) ||
+                    planeVoxels.contains(voxelKey(p[0] + nx * 0.05f, p[1] + ny * 0.05f, p[2] + nz * 0.05f))
+                ) continue
+                surfels[vk] = makeSurfel(vk, p, nx, ny, nz)
+                pendingRecount.add(surfels[vk]!!)
+                added++
+            }
+        }
+        if (added > 0) dirty = true
+        return added
+    }
+
+    private fun makeSurfel(vk: Long, p: FloatArray, nx: Float, ny: Float, nz: Float): Cell = Cell(vk).apply {
+        surfel = true
+        center.set(p[0] + nx * SURFACE_LIFT, p[1] + ny * SURFACE_LIFT, p[2] + nz * SURFACE_LIFT)
+        normal.set(nx, ny, nz)
+        // 법선에 수직인 두 축(수평 축을 먼저 잡아 타일이 가지런하게). 바닥·천장은 x축
+        var ax = -nz
+        var ay = 0f
+        var az = nx
+        var la = sqrt(ax * ax + az * az)
+        if (la < 0.2f) {
+            ax = 1f; ay = 0f; az = 0f; la = 1f
+        }
+        ax /= la; ay /= la; az /= la
+        val bx = ny * az - nz * ay
+        val by = nz * ax - nx * az
+        val bz = nx * ay - ny * ax
+        axisU.set(ax * SURFEL_HALF, ay * SURFEL_HALF, az * SURFEL_HALF)
+        axisV.set(bx * SURFEL_HALF, by * SURFEL_HALF, bz * SURFEL_HALF)
+        extended = false
+        confirmed = true
+        visible = true
+    }
+
+    /** 평면 칸에 덮이지 않은 표면 조각 */
+    private fun drawableSurfels(): Sequence<Cell> =
+        surfels.values.asSequence().filter { !planeVoxels.contains(it.key) }
+
+    private fun valid(w: FloatArray, i: Int) = !w[i * 3].isNaN()
+
+    private fun dist(a: FloatArray, b: FloatArray): Float {
+        val dx = a[0] - b[0]
+        val dy = a[1] - b[1]
+        val dz = a[2] - b[2]
+        return sqrt(dx * dx + dy * dy + dz * dz)
+    }
+
+    private fun voxelKey(x: Float, y: Float, z: Float): Long {
+        fun q(v: Float) = floor(v / SURFEL_VOXEL).toLong() and 0x1FFFFFL
+        return (q(x) shl 42) or (q(y) shl 21) or q(z)
     }
 
     private fun addFloorCells(p: PlaneInput, seen: HashSet<Long>) {
@@ -288,6 +414,9 @@ class SurfacePaint(
         for (c in cache.values) {
             if (c.dirs.size < CAP) addDirection(c, v)
         }
+        for (c in surfels.values) {
+            if (c.dirs.size < CAP) addDirection(c, v)
+        }
         dirty = true
     }
 
@@ -349,7 +478,7 @@ class SurfacePaint(
      * 격자 밖이거나 측정이 없으면 이전 상태를 유지한다.
      */
     fun updateVisibility(g: DepthSample) {
-        for (c in active) {
+        for (c in active.asSequence() + surfels.values.asSequence()) {
             val s = sampleDepth(g, c.center) ?: continue
             val z = s.first
             val d = s.second
@@ -374,7 +503,7 @@ class SurfacePaint(
         dirty = false
         if (mode == MODE_OFF) return 0
         var o = 0
-        for (c in active) {
+        for (c in active.asSequence() + drawableSurfels()) {
             if (!c.visible) continue
             val color = if (mode == MODE_SCAN) colors[2] else when (c.level) {
                 0 -> colors[0]
@@ -404,7 +533,7 @@ class SurfacePaint(
         flushRecount()
         var total = 0
         var done = 0
-        for (c in active) {
+        for (c in active.asSequence() + drawableSurfels()) {
             if (!c.confirmed) continue
             total++
             if (c.level >= 2) done++

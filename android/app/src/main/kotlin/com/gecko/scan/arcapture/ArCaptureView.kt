@@ -342,6 +342,8 @@ class ArCaptureView(
             )
             lastDepth = sample
             paint.updateVisibility(sample)
+            // 본 표면을 모두 칠한다(평면으로 안 잡히는 흰 벽·구석·가구까지)
+            paint.addSurfels(world, COV_COLS, COV_ROWS, floatArrayOf(m[12], m[13], m[14]))
             val screen = FloatArray(n * 2)
             frame.transformCoordinates2d(
                 Coordinates2d.TEXTURE_NORMALIZED, texCoords,

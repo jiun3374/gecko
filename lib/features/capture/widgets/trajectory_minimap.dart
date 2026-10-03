@@ -8,7 +8,8 @@ import '../../../core/constants/app_dimensions.dart';
 import '../../../services/ar_capture/room_model.dart';
 
 /// 위에서 내려다본 실시간 청사진(XZ 평면).
-/// 채운 면=인식된 바닥, 굵은 선=인식된 벽, 옅은 선=방 윤곽, 점=샷, 삼각형=현재 위치·방향, 링=시작점.
+/// 파란 칸=깊이로 본 바닥(비출수록 채워짐), 흰 칸=실제 벽 라인, 굵은 선=ARCore가 잡은 벽 평면,
+/// 점=샷, 삼각형=현재 위치·방향, 링=시작점. (방을 네모로 가정해 그리지 않는다)
 class TrajectoryMinimap extends StatelessWidget {
   const TrajectoryMinimap({
     super.key,
@@ -16,8 +17,9 @@ class TrajectoryMinimap extends StatelessWidget {
     this.current,
     this.heading,
     this.size = 136,
-    this.roomCorners,
     this.planes = const [],
+    this.floorCells = const [],
+    this.wallCells = const [],
   });
 
   final List<List<double>> shots;
@@ -25,8 +27,9 @@ class TrajectoryMinimap extends StatelessWidget {
   final List<double>? heading;
   final double size;
 
-  /// 방 윤곽 네 꼭짓점 [x, z] (공간 인식 후)
-  final List<List<double>>? roomCorners;
+  /// 깊이로 본 바닥 칸·벽 칸 중심 [x, z] (10cm)
+  final List<List<double>> floorCells;
+  final List<List<double>> wallCells;
 
   /// ARCore 평면(바닥·벽) — 바닥은 채우고 벽은 선으로
   final List<ArPlane> planes;
@@ -52,7 +55,7 @@ class TrajectoryMinimap extends StatelessWidget {
         border: Border.all(color: GeckoColors.glassBorderStrong),
       ),
       child: CustomPaint(
-        painter: _MinimapPainter(shots, current, heading, roomCorners,
+        painter: _MinimapPainter(shots, current, heading, floorCells, wallCells,
             floorPolygons(planes), wallSegments(planes)),
       ),
     );
@@ -60,12 +63,14 @@ class TrajectoryMinimap extends StatelessWidget {
 }
 
 class _MinimapPainter extends CustomPainter {
-  _MinimapPainter(this.shots, this.current, this.heading, this.room, this.floors, this.walls);
+  _MinimapPainter(this.shots, this.current, this.heading, this.floorCells, this.wallCells,
+      this.floors, this.walls);
 
   final List<List<double>> shots;
   final List<double>? current;
   final List<double>? heading;
-  final List<List<double>>? room;
+  final List<List<double>> floorCells;
+  final List<List<double>> wallCells;
   final List<List<List<double>>> floors;
   final List<List<List<double>>> walls;
 
@@ -77,7 +82,8 @@ class _MinimapPainter extends CustomPainter {
     final pts = [
       ...shots,
       if (current != null) current!,
-      ...?room,
+      ...floorCells,
+      ...wallCells,
       for (final f in floors) ...f,
       for (final w in walls) ...w,
     ];
@@ -99,8 +105,15 @@ class _MinimapPainter extends CustomPainter {
           size.height / 2 + (p[1] - cz) * scale,
         );
 
-    // 인식된 바닥(채움) — 비출수록 넓어진다
-    final floorFill = Paint()..color = GeckoColors.secondary.withValues(alpha: 0.28);
+    // 깊이로 본 바닥 칸(10cm) — 비출수록 채워진다
+    final cellPx = math.max(1.5, 0.1 * scale + 0.6);
+    final cellFill = Paint()..color = GeckoColors.secondary.withValues(alpha: 0.45);
+    for (final c in floorCells) {
+      canvas.drawRect(Rect.fromCenter(center: map(c), width: cellPx, height: cellPx), cellFill);
+    }
+
+    // ARCore 바닥 평면(채움)
+    final floorFill = Paint()..color = GeckoColors.secondary.withValues(alpha: 0.22);
     for (final f in floors) {
       final path = Path()..moveTo(map(f[0]).dx, map(f[0]).dy);
       for (final q in f.skip(1)) {
@@ -109,24 +122,15 @@ class _MinimapPainter extends CustomPainter {
       canvas.drawPath(path..close(), floorFill);
     }
 
-    final r = room;
-    if (r != null && r.length == 4) {
-      final path = Path()..moveTo(map(r[0]).dx, map(r[0]).dy);
-      for (final c in r.skip(1)) {
-        path.lineTo(map(c).dx, map(c).dy);
-      }
-      path.close();
-      canvas.drawPath(
-          path,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1
-            ..color = GeckoColors.glassTextMuted.withValues(alpha: 0.6));
+    // 실제 벽 라인: 벽 높이대에서 본 칸(10cm)
+    final wallCellPaint = Paint()..color = GeckoColors.glassText.withValues(alpha: 0.75);
+    for (final c in wallCells) {
+      canvas.drawRect(Rect.fromCenter(center: map(c), width: cellPx, height: cellPx), wallCellPaint);
     }
 
     // 인식된 벽(굵은 선)
     final wallPaint = Paint()
-      ..strokeWidth = 3
+      ..strokeWidth = 2.5
       ..strokeCap = StrokeCap.round
       ..color = GeckoColors.glassText;
     for (final w in walls) {
@@ -166,7 +170,8 @@ class _MinimapPainter extends CustomPainter {
   @override
   bool shouldRepaint(_MinimapPainter old) =>
       old.shots.length != shots.length ||
-      old.room != room ||
+      !identical(old.floorCells, floorCells) ||
+      !identical(old.wallCells, wallCells) ||
       old.floors.length != floors.length ||
       old.walls.length != walls.length ||
       old.current != current ||

@@ -117,6 +117,10 @@ class ArCaptureProvider extends ChangeNotifier {
   bool get floorFound => _room.floorY != null;
   double? get floorY => _room.floorY;
   RoomOutline? get roomOutline => _room.outline;
+
+  /// 청사진용: 깊이로 본 바닥 칸·벽 칸 [x, z]
+  List<List<double>> get floorCellsXZ => _room.floorCellsXZ;
+  List<List<double>> get wallCellsXZ => _room.wallCellsXZ;
   bool get roomReady => _room.ready;
   int get wallSides => _room.outline?.wallSides ?? 0;
 

@@ -119,4 +119,54 @@ class SurfacePaintTest {
         assertTrue(shown.isNotEmpty())
         assertTrue(shown.all { it.confirmed })
     }
+
+    /** z = -2 에 선 흰 벽을 카메라(원점)가 정면으로 본 깊이 격자: cols×rows, 10cm 간격 */
+    private fun wallGrid(cols: Int, rows: Int, z: Float = -2f) = FloatArray(cols * rows * 3).also { w ->
+        for (r in 0 until rows) for (c in 0 until cols) {
+            val i = (r * cols + c) * 3
+            w[i] = (c - cols / 2) * 0.1f
+            w[i + 1] = 1.5f - (r - rows / 2) * 0.1f
+            w[i + 2] = z
+        }
+    }
+
+    @Test
+    fun depthSurfacesBecomeTilesFacingCamera() {
+        val p = SurfacePaint().apply { mode = SurfacePaint.MODE_SCAN }
+        val added = p.addSurfels(wallGrid(10, 8), 10, 8, floatArrayOf(0f, 1.5f, 0f))
+        assertTrue(added >= 30)
+        assertEquals(added, p.surfelCount)
+        val out = FloatArray(p.capacity * SurfacePaint.FLOATS_PER_CELL)
+        assertEquals(added * 6, p.buildVertices(out))
+        // 같은 곳을 다시 봐도 늘어나지 않는다
+        assertEquals(0, p.addSurfels(wallGrid(10, 8), 10, 8, floatArrayOf(0f, 1.5f, 0f)))
+    }
+
+    @Test
+    fun depthEdgesAndMissingPointsAreSkipped() {
+        val p = SurfacePaint()
+        val w = wallGrid(10, 8)
+        for (k in 0 until 3) w[(3 * 10 + 4) * 3 + k] = Float.NaN // 측정 없는 칸
+        val n = p.addSurfels(w, 10, 8, floatArrayOf(0f, 1.5f, 0f))
+        val full = SurfacePaint().addSurfels(wallGrid(10, 8), 10, 8, floatArrayOf(0f, 1.5f, 0f))
+        assertTrue(n < full)
+    }
+
+    @Test
+    fun surfelsUnderPlaneTilesAreNotDrawnTwice() {
+        // 같은 자리에 인식된 벽 평면이 있으면 조각은 그리지 않는다
+        val wall = SurfacePaint.PlaneInput(
+            kind = SurfacePaint.WALL,
+            center = floatArrayOf(0f, 1.5f, -2f),
+            normal = floatArrayOf(0f, 0f, 1f),
+            polygon = floatArrayOf(-1f, 1f, -2f, 1f, 1f, -2f, 1f, 2f, -2f, -1f, 2f, -2f),
+        )
+        val p = SurfacePaint().apply { mode = SurfacePaint.MODE_SCAN }
+        p.updatePlanes(listOf(wall))
+        val planeTiles = p.activeCells.count { it.visible }
+        p.addSurfels(wallGrid(10, 8), 10, 8, floatArrayOf(0f, 1.5f, 0f))
+        val out = FloatArray(p.capacity * SurfacePaint.FLOATS_PER_CELL)
+        val drawn = p.buildVertices(out) / 6
+        assertTrue("plane=$planeTiles drawn=$drawn", drawn < planeTiles + 15)
+    }
 }

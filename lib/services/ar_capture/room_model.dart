@@ -130,6 +130,7 @@ class RoomModel {
   final int maxVoxels;
 
   static const double _minFloorArea = 0.3;
+  static const double _floorBand = 0.08;
   static const double _wallBandLow = 0.3;
   static const double _wallBandHigh = 1.8;
   static const int _minWallCellsForExtent = 30;
@@ -146,6 +147,44 @@ class RoomModel {
   void updatePlanes(List<ArPlane> planes) {
     _planes = planes;
     _dirty = true;
+    _cellsDirty = true;
+  }
+
+  bool _cellsDirty = true;
+  List<List<double>> _floorCells = const [];
+  List<List<double>> _wallCellsCache = const [];
+
+  /// 깊이로 본 바닥 칸 중심 [x, z] (10cm). 비출수록 채워진다 — 청사진 표시용. 바닥 전엔 빈 목록.
+  List<List<double>> get floorCellsXZ {
+    _refreshCells();
+    return _floorCells;
+  }
+
+  /// 깊이로 본 벽 높이대 칸 중심 [x, z] (10cm) — 실제 벽 라인을 따라 찍힌다.
+  List<List<double>> get wallCellsXZ {
+    _refreshCells();
+    return _wallCellsCache;
+  }
+
+  void _refreshCells() {
+    if (!_cellsDirty) return;
+    _cellsDirty = false;
+    _wallCellsCache = _wallCells;
+    final fy = floorY;
+    if (fy == null) {
+      _floorCells = const [];
+      return;
+    }
+    final seen = <int>{};
+    final out = <List<double>>[];
+    for (final p in _voxels.values) {
+      if ((p[1] - fy).abs() > _floorBand) continue;
+      final ix = (p[0] / cell).floor();
+      final iz = (p[2] / cell).floor();
+      if (!seen.add(ix * 1000003 + iz)) continue;
+      out.add([(ix + 0.5) * cell, (iz + 0.5) * cell]);
+    }
+    _floorCells = out;
   }
 
   /// 깊이 샘플(커버리지 격자)을 10cm 칸으로 모은다.
@@ -157,6 +196,7 @@ class RoomModel {
       _voxels.putIfAbsent(_key(p[0], p[1], p[2]), () => p);
     }
     _dirty = true;
+    _cellsDirty = true;
   }
 
   /// 위를 향한 수평면 중 넓이 0.3㎡ 이상에서 가장 낮은 것(탁자보다 바닥이 낮다).
@@ -212,7 +252,7 @@ class RoomModel {
       for (final s in wallSegmentsOf(_planes)) [s[0][0], s[0][1], s[1][0], s[1][1]],
     ];
     final o = outline;
-    if (o != null && o.wallSides >= 2) {
+    if (o != null && o.wallSides >= 3) {
       final c = o.corners();
       for (var i = 0; i < 4; i++) {
         final a = c[i], b = c[(i + 1) % 4];

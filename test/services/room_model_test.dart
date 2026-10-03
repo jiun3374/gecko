@@ -165,4 +165,31 @@ void main() {
     expect(walls.first[1], closeTo(-1.5, 1e-6));
     expect(walls.first[3], closeTo(-1.5, 1e-6));
   });
+
+  test('청사진: 깊이로 본 바닥 칸과 벽 칸 (바닥 인식 전엔 바닥 칸 없음)', () {
+    final m = RoomModel();
+    final floorPts = <double>[];
+    for (var i = 0; i < 20; i++) {
+      for (var j = 0; j < 10; j++) {
+        floorPts.addAll([-1 + i * 0.1, 0.02, -0.5 + j * 0.1]);
+      }
+    }
+    m.addDepthPoints(CoverageFrame(
+      mode: 'depth',
+      cols: floorPts.length ~/ 3,
+      rows: 1,
+      world: Float32List.fromList(floorPts),
+      screen: Float32List(floorPts.length ~/ 3 * 2),
+      position: const [0, 1.4, 0],
+      rotation: const [0, 0, 0, 1],
+      timestampNs: 1,
+      segment: 0,
+    ));
+    expect(m.floorCellsXZ, isEmpty);
+    m.updatePlanes([horizontal(1, 0, -1, -1, 1, 1)]);
+    m.addDepthPoints(wallPoints());
+    expect(m.floorCellsXZ.length, greaterThanOrEqualTo(120)); // 200점 → 10cm 칸(경계 반올림으로 일부 겹침)
+    expect(m.wallCellsXZ, isNotEmpty);
+    expect(identical(m.floorCellsXZ, m.floorCellsXZ), isTrue, reason: '바뀌기 전엔 같은 목록(다시 그리기 줄임)');
+  });
 }
