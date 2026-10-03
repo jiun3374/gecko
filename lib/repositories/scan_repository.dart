@@ -101,6 +101,10 @@ class ScanRepository {
     return jobId;
   }
 
+  /// 서버 상대 경로(/jobs/..)를 전체 URL로. 이미 http(s)면 그대로.
+  String absoluteUrl(String path) =>
+      path.startsWith('http') ? path : '${_api.baseUrl}$path';
+
   /// 처리 상태 조회
   Future<ProcessingStatusResponse> checkStatus(String serverId) async {
     return _api.getProcessingStatus(serverId: serverId);

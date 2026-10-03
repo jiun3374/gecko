@@ -29,4 +29,15 @@ void main() {
     final ok = ProcessingStatusResponse.fromJson({'job_id': 'j5', 'status': 'running', 'message': '학습 중'});
     expect(ok.errorMessage, isNull);
   });
+
+  test('학습 스냅샷 필드', () {
+    final s = ProcessingStatusResponse.fromJson({
+      'job_id': 'j6',
+      'status': 'running',
+      'snapshot_url': '/jobs/j6/snapshot',
+      'snapshot_iteration': 3000,
+    });
+    expect(s.snapshotUrl, '/jobs/j6/snapshot');
+    expect(s.snapshotIteration, 3000);
+  });
 }

@@ -15,6 +15,10 @@ class ProcessingStatusResponse {
   /// 카메라 메타데이터 JSON URL
   final String? camerasUrl;
 
+  /// 학습 중 미리보기 이미지(서버가 N회마다 렌더) URL과 그때의 학습 횟수. 없으면 null.
+  final String? snapshotUrl;
+  final int? snapshotIteration;
+
   /// 서버가 고른 시작 사진·이동 경로(views.json: {start:{name}, path:[{name}]}) URL.
   final String? viewsUrl;
 
@@ -39,6 +43,8 @@ class ProcessingStatusResponse {
     this.shUrl,
     this.camerasUrl,
     this.viewsUrl,
+    this.snapshotUrl,
+    this.snapshotIteration,
     this.modelUrl,
     this.estimatedRemainingSeconds,
     this.errorMessage,
@@ -75,6 +81,8 @@ class ProcessingStatusResponse {
         shUrl: json['sh_url'] as String?,
         camerasUrl: json['cameras_url'] as String?,
         viewsUrl: json['views_url'] as String?,
+        snapshotUrl: json['snapshot_url'] as String?,
+        snapshotIteration: (json['snapshot_iteration'] as num?)?.toInt(),
         modelUrl: json['model_url'] as String? ??
             json['result_url'] as String?,
         estimatedRemainingSeconds:
