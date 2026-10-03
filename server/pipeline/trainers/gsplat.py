@@ -7,9 +7,14 @@ import os
 import re
 import shutil
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 
+import numpy as np
+
 from ..context import JobContext, PipelineError, log, run_with_progress
+from ..frame import compute_frame
+from ..preview import LivePreview, preview_steps
 from .base import CameraPose, TrainResult
 
 GSPLAT_EXAMPLES = Path(os.environ.get("GSPLAT_EXAMPLES", "/opt/gsplat/examples"))
@@ -26,9 +31,16 @@ def train(ctx: JobContext) -> TrainResult:
     # steps_scaler 로 전체 스케줄을 같은 비율로 줄인다. (+0.5 는 int() 내림 오차 보정)
     iterations = max(500, cfg.iterations)
     scaler = (iterations + 0.5) / BASE_STEPS
+    total = int(BASE_STEPS * scaler)  # simple_trainer 가 실제로 도는 step 수 (max_steps 와 같은 계산)
     test_every = "8" if cfg.evaluate else NEVER
     if cfg.strategy not in ("default", "mcmc"):
         raise PipelineError(f"지원하지 않는 strategy: {cfg.strategy} (default, mcmc)")
+
+    # 결과물 좌표를 학습 전에 정하고 cameras.json 을 미리 써 둔다 -> 학습 중 미리보기와 /views 가 최종 결과와 같은 좌표
+    cameras, points = _parse_scene(layout.scene_dir, test_every)
+    frame = compute_frame(cameras, points, cfg.align)
+    frame.save(layout)
+    ply_steps = [*preview_steps(BASE_STEPS), BASE_STEPS] if cfg.preview else [BASE_STEPS]
 
     # mcmc 프리셋은 simple_trainer 안에 권장값(init_opa 0.5, opacity/scale_reg 0.01 등)이 이미 들어 있다
     cmd = [
@@ -40,7 +52,7 @@ def train(ctx: JobContext) -> TrainResult:
         "--test_every", test_every,
         "--eval_steps", str(BASE_STEPS) if cfg.evaluate else NEVER,
         "--save_steps", str(BASE_STEPS),
-        "--ply_steps", str(BASE_STEPS),
+        "--ply_steps", *map(str, ply_steps),
         "--save_ply",
         "--antialiased",
         "--disable_viewer",
@@ -59,7 +71,8 @@ def train(ctx: JobContext) -> TrainResult:
 
     extras = [name for name, on in (("depth", cfg.depth_loss), ("exposure", cfg.exposure_fix)) if on]
     ctx.status("training", 0.35, f"gsplat 학습 시작 ({iterations} steps, {'+'.join([cfg.strategy, *extras])})")
-    run_with_progress(cmd, on_progress)
+    with LivePreview(ctx, frame, out / "ply", total) if cfg.preview else nullcontext():
+        run_with_progress(cmd, on_progress)
 
     plys = sorted((out / "ply").glob("point_cloud_*.ply"), key=_step_of)
     if not plys:
@@ -72,7 +85,7 @@ def train(ctx: JobContext) -> TrainResult:
     for old in plys[:-1]:
         old.unlink()
 
-    return TrainResult(ply=ply, cameras=_cameras(layout.scene_dir, test_every), stats=stats)
+    return TrainResult(ply=ply, cameras=cameras, stats=stats, frame=frame)
 
 
 def _step_of(p: Path) -> int:
@@ -90,8 +103,10 @@ def _read_stats(stats_dir: Path) -> dict:
     return result
 
 
-def _cameras(scene_dir: Path, test_every: str) -> list[CameraPose]:
-    """simple_trainer 는 normalize_world_space=True 로 월드 좌표를 회전/스케일/이동한 뒤 학습하고,
+def _parse_scene(scene_dir: Path, test_every: str) -> tuple[list[CameraPose], np.ndarray]:
+    """(카메라, COLMAP 3D 점) - 둘 다 학습기 좌표.
+
+    simple_trainer 는 normalize_world_space=True 로 월드 좌표를 회전/스케일/이동한 뒤 학습하고,
     PLY 도 그 좌표계로 저장한다. COLMAP 원본 포즈가 아니라 같은 Parser 로 변환된 포즈를 써야 PLY와 맞는다."""
     sys.path.insert(0, str(GSPLAT_EXAMPLES))
     from datasets.colmap import Parser  # type: ignore
@@ -114,4 +129,8 @@ def _cameras(scene_dir: Path, test_every: str) -> list[CameraPose]:
                 c2w=parser.camtoworlds[i],
             )
         )
-    return cameras
+    points = getattr(parser, "points", None)
+    points = np.asarray(points if points is not None else [], dtype=np.float64)
+    if points.size < 3:  # 3D 점이 없으면 카메라 위치들의 중앙값을 중심으로
+        points = np.array([c.c2w[:3, 3] for c in cameras])
+    return cameras, points

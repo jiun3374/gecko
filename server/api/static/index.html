@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D Gecko 서버</title>
+<style>
+  :root {
+    --bg: #f6f7f8; --surface: #ffffff; --surface-2: #f0f2f4; --border: #e2e5e9;
+    --text: #1d2125; --muted: #6b737c; --accent: #2e7d5b; --accent-soft: #e5f2ec;
+    --warn: #a15c00; --warn-soft: #fdf1e0; --danger: #b3261e; --danger-soft: #fbe9e7;
+    --radius: 10px; --shadow: 0 1px 2px rgba(16, 24, 40, .05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141618; --surface: #1c1f22; --surface-2: #24282c; --border: #2f3439;
+      --text: #e6e8ea; --muted: #9aa3ab; --accent: #5fb58c; --accent-soft: #1d3329;
+      --warn: #e0a54a; --warn-soft: #3a2c16; --danger: #f08a80; --danger-soft: #3a1f1c;
+      --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  }
+  main { max-width: 880px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+  h1 { font-size: 18px; margin: 0; font-weight: 650; }
+  h2 { font-size: 15px; margin: 0 0 12px; font-weight: 600; }
+  a { color: var(--accent); }
+  .server { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; margin-right: 6px; }
+  .dot.ok { background: var(--accent); } .dot.bad { background: var(--danger); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow); }
+  .card + .card { margin-top: 16px; }
+
+  /* 업로드 */
+  .drop {
+    border: 1.5px dashed var(--border); border-radius: var(--radius); padding: 28px 16px; text-align: center;
+    background: var(--surface-2); cursor: pointer; transition: border-color .15s, background .15s;
+  }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop strong { display: block; font-size: 15px; margin-bottom: 4px; }
+  .drop .hint { color: var(--muted); font-size: 13px; }
+  .drop .pick { margin-top: 12px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .selected { margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .selected .what { font-weight: 600; } .selected .size { color: var(--muted); font-size: 13px; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
+  .label { color: var(--muted); font-size: 13px; min-width: 56px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; background: var(--surface); padding: 7px 14px; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .preset-note { color: var(--muted); font-size: 13px; }
+  details { margin-top: 14px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 13px; user-select: none; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 16px; margin-top: 12px; }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  .field span { color: var(--muted); }
+  .check { flex-direction: row; align-items: center; gap: 8px; }
+  input[type=number], select {
+    font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 8px; width: 100%;
+  }
+  button {
+    font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 12px; cursor: pointer;
+  }
+  button:hover { background: var(--surface-2); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; padding: 8px 18px; }
+  button.primary:hover { filter: brightness(1.05); }
+  button.danger { color: var(--danger); }
+  .actions { display: flex; justify-content: flex-end; gap: 12px; align-items: center; margin-top: 18px; }
+  .notice { font-size: 13px; padding: 8px 10px; border-radius: 8px; margin-top: 12px; }
+  .notice.warn { background: var(--warn-soft); color: var(--warn); }
+  .notice.error { background: var(--danger-soft); color: var(--danger); }
+  .bar { height: 6px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--accent); width: 0; transition: width .4s; }
+  .upload-progress { margin-top: 12px; }
+  .upload-progress .meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+
+  /* 작업 목록 */
+  .jobs-head { display: flex; align-items: baseline; justify-content: space-between; }
+  .job { border-top: 1px solid var(--border); padding: 14px 0; }
+  .job:first-of-type { border-top: 0; padding-top: 4px; }
+  .job-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .job-title { font-weight: 600; }
+  .job-sub { color: var(--muted); font-size: 13px; }
+  .chip { font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--surface-2); color: var(--muted); }
+  .chip.running { background: var(--accent-soft); color: var(--accent); }
+  .chip.completed { background: var(--accent-soft); color: var(--accent); }
+  .chip.failed { background: var(--danger-soft); color: var(--danger); }
+  .job-body { margin-top: 8px; }
+  .job-msg { font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; }
+  .facts { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+  .facts b { color: var(--text); font-weight: 600; }
+  .job-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .job-actions a.button { text-decoration: none; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; }
+  .job-actions a.button:hover { background: var(--surface-2); }
+  .panel { margin-top: 10px; background: var(--surface-2); border-radius: 8px; padding: 12px; font-size: 13px; }
+  .panel table { border-collapse: collapse; width: 100%; }
+  .panel td { padding: 3px 0; vertical-align: top; }
+  .panel td:first-child { color: var(--muted); width: 38%; padding-right: 12px; }
+  .panel ul { margin: 6px 0 0; padding-left: 18px; color: var(--warn); }
+  pre { margin: 0; max-height: 320px; overflow: auto; font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
+  .empty { color: var(--muted); text-align: center; padding: 24px 0; }
+  .hidden { display: none !important; }
+  @media (max-width: 560px) {
+    header { flex-direction: column; align-items: flex-start; }
+    .row { flex-direction: column; align-items: flex-start; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>3D Gecko 서버</h1>
+    <div class="server">
+      <span id="server-state"><span class="dot"></span>확인 중</span>
+      <a href="/docs">API 문서</a>
+    </div>
+  </header>
+
+  <section class="card" aria-labelledby="new-title">
+    <h2 id="new-title">새 작업</h2>
+    <div id="drop" class="drop" tabindex="0" role="button" aria-label="파일 선택">
+      <strong>영상 1개 또는 사진 여러 장을 끌어다 놓으세요</strong>
+      <div class="hint">폴더째 놓아도 됩니다 · 영상 mp4 / mov · 사진 jpg / png / heic</div>
+      <div class="pick">
+        <button type="button" data-pick="files">파일 선택</button>
+        <button type="button" data-pick="folder">사진 폴더 선택</button>
+      </div>
+      <input id="file-input" type="file" multiple class="hidden" accept="video/*,image/*,.heic,.heif">
+      <input id="folder-input" type="file" webkitdirectory multiple class="hidden">
+    </div>
+
+    <div id="selected" class="selected hidden">
+      <div><span class="what" id="sel-what"></span> <span class="size" id="sel-size"></span></div>
+      <button type="button" id="clear">지우기</button>
+    </div>
+    <div id="select-note" class="notice warn hidden"></div>
+
+    <div class="row">
+      <span class="label">품질</span>
+      <div class="seg" id="presets" role="group" aria-label="품질">
+        <button type="button" data-preset="fast">빠르게</button>
+        <button type="button" data-preset="standard" aria-pressed="true">기본</button>
+        <button type="button" data-preset="high">고품질</button>
+      </div>
+      <span class="preset-note" id="preset-note"></span>
+    </div>
+
+    <details id="advanced">
+      <summary>고급 설정</summary>
+      <div class="grid">
+        <label class="field" id="fps-field"><span>영상 fps (초당 프레임)</span><input type="number" name="fps" min="0.1" max="30" step="0.5" value="5"></label>
+        <label class="field"><span>학습 반복 수</span><input type="number" name="iterations" min="500" max="100000" step="500"></label>
+        <label class="field"><span>학습 방식</span>
+          <select name="strategy"><option value="mcmc">MCMC (권장)</option><option value="default">default (옛 방식)</option></select></label>
+        <label class="field"><span>가우시안 최대 개수</span><input type="number" name="cap_max" min="100000" max="3000000" step="100000"></label>
+        <label class="field check"><input type="checkbox" name="clean"> 잡티 정리</label>
+        <label class="field check"><input type="checkbox" name="exposure_fix"> 밝기 보정</label>
+        <label class="field check"><input type="checkbox" name="depth_loss"> 깊이 보조 학습</label>
+        <label class="field check"><input type="checkbox" name="fast_matching"> 빠른 매칭 (사진 150장+)</label>
+        <label class="field check"><input type="checkbox" name="evaluate"> 품질 채점 (PSNR)</label>
+        <label class="field check"><input type="checkbox" name="align"> PLY 똑바로 정렬 (+Y 위)</label>
+      </div>
+    </details>
+
+    <div id="upload-progress" class="upload-progress hidden">
+      <div class="meta"><span id="up-label">업로드 중</span><span id="up-pct">0%</span></div>
+      <div class="bar"><div id="up-bar"></div></div>
+    </div>
+    <div id="submit-error" class="notice error hidden"></div>
+
+    <div class="actions">
+      <button type="button" class="primary" id="submit" disabled>3D 만들기</button>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="jobs-title">
+    <div class="jobs-head">
+      <h2 id="jobs-title">최근 작업</h2>
+      <span class="job-sub" id="jobs-count"></span>
+    </div>
+    <div id="jobs"><div class="empty">불러오는 중…</div></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const PRESETS = {
+  fast:     { label: "약 3~5분 · 미리보기용", iterations: 7000,  cap_max: 500000,  exposure_fix: false },
+  standard: { label: "약 6~10분 · 서버 기본값", iterations: 15000, cap_max: 800000,  exposure_fix: false },
+  high:     { label: "약 15~25분 · 밝기 보정 포함", iterations: 30000, cap_max: 1000000, exposure_fix: true },
+};
+const DEFAULTS = { fps: 5, strategy: "mcmc", clean: true, depth_loss: false, fast_matching: false, evaluate: false, align: true };
+const VIDEO_EXT = /\.(mp4|mov|avi|mkv|m4v|webm)$/i;
+const IMAGE_EXT = /\.(jpe?g|png|heic|heif|webp)$/i;
+const STATUS_LABEL = { queued: "대기", running: "처리 중", completed: "완료", failed: "실패", cancelled: "취소됨" };
+const IS_LOCAL = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+const CF_LIMIT = 100 * 1000 * 1000;
+
+let selection = null;      // { mode: "video"|"images", files: File[] }
+let preset = "standard";
+const openPanels = new Map();  // job_id -> "report" | "log"
+const etaTrack = new Map();    // job_id -> { stage, t0, p0 }
+
+// ---------------------------------------------------------------- 옵션
+const form = $("#advanced");
+function field(name) { return form.querySelector(`[name="${name}"]`); }
+function applyPreset(name) {
+  preset = name;
+  const p = PRESETS[name];
+  document.querySelectorAll("#presets button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.preset === name)));
+  field("iterations").value = p.iterations;
+  field("cap_max").value = p.cap_max;
+  field("exposure_fix").checked = p.exposure_fix;
+  $("#preset-note").textContent = p.label;
+}
+function markCustom() {
+  document.querySelectorAll("#presets button").forEach(b => b.setAttribute("aria-pressed", "false"));
+  $("#preset-note").textContent = "사용자 지정";
+}
+field("fps").value = DEFAULTS.fps;
+field("strategy").value = DEFAULTS.strategy;
+for (const k of ["clean", "depth_loss", "fast_matching", "evaluate", "align"]) field(k).checked = DEFAULTS[k];
+applyPreset("standard");
+document.querySelectorAll("#presets button").forEach(b => b.addEventListener("click", () => applyPreset(b.dataset.preset)));
+for (const name of ["iterations", "cap_max", "exposure_fix"]) field(name).addEventListener("input", markCustom);
+
+// ---------------------------------------------------------------- 파일 선택
+const drop = $("#drop");
+drop.addEventListener("click", e => { if (!e.target.closest("button")) $("#file-input").click(); });
+drop.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#file-input").click(); } });
+document.querySelectorAll("[data-pick]").forEach(b => b.addEventListener("click", () =>
+  (b.dataset.pick === "folder" ? $("#folder-input") : $("#file-input")).click()));
+$("#file-input").addEventListener("change", e => setFiles([...e.target.files]));
+$("#folder-input").addEventListener("change", e => setFiles([...e.target.files]));
+["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", async e => setFiles(await filesFromDrop(e.dataTransfer)));
+$("#clear").addEventListener("click", () => setFiles([]));
+
+async function filesFromDrop(dt) {
+  const entries = [...dt.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (!entries.length) return [...dt.files];
+  const out = [];
+  async function walk(entry) {
+    if (entry.isFile) { out.push(await new Promise((ok, no) => entry.file(ok, no))); return; }
+    const reader = entry.createReader();
+    let batch;
+    do {
+      batch = await new Promise((ok, no) => reader.readEntries(ok, no));
+      for (const child of batch) await walk(child);
+    } while (batch.length);
+  }
+  for (const entry of entries) await walk(entry);
+  return out;
+}
+
+function setFiles(all) {
+  const videos = all.filter(f => VIDEO_EXT.test(f.name));
+  const images = all.filter(f => IMAGE_EXT.test(f.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const skipped = all.length - videos.length - images.length;
+  const note = $("#select-note");
+  note.classList.add("hidden");
+  $("#submit-error").classList.add("hidden");
+
+  if (videos.length && images.length) return showSelection(null, "영상과 사진은 따로 올려주세요.");
+  if (videos.length > 1) return showSelection(null, "영상은 한 번에 1개만 올릴 수 있습니다.");
+  if (!videos.length && images.length && images.length < 3) return showSelection(null, "사진은 3장 이상 필요합니다. (권장 80~200장)");
+
+  selection = videos.length ? { mode: "video", files: videos } : images.length ? { mode: "images", files: images } : null;
+  const notes = [];
+  if (skipped > 0) notes.push(`지원하지 않는 파일 ${skipped}개는 제외했습니다.`);
+  if (selection?.mode === "images" && images.length < 50) notes.push("사진이 적으면 각도에 따라 깨질 수 있습니다. 80장 이상을 권장합니다.");
+  const total = selection ? selection.files.reduce((s, f) => s + f.size, 0) : 0;
+  if (!IS_LOCAL && total > CF_LIMIT * 0.95) notes.push("도메인으로 접속 중이라 100MB를 넘으면 업로드가 막힐 수 있습니다. 서버 PC에서 localhost로 올려주세요.");
+  showSelection(selection, notes.join(" "));
+}
+
+function showSelection(sel, message) {
+  if (!sel) selection = null;
+  $("#selected").classList.toggle("hidden", !sel);
+  $("#fps-field").classList.toggle("hidden", sel?.mode === "images");
+  if (sel) {
+    const total = sel.files.reduce((s, f) => s + f.size, 0);
+    $("#sel-what").textContent = sel.mode === "video" ? `영상 · ${sel.files[0].name}` : `사진 ${sel.files.length}장`;
+    $("#sel-size").textContent = formatBytes(total);
+  }
+  const note = $("#select-note");
+  note.textContent = message || "";
+  note.classList.toggle("hidden", !message);
+  $("#submit").disabled = !selection;
+  $("#file-input").value = ""; $("#folder-input").value = "";
+}
+
+// ---------------------------------------------------------------- 업로드
+$("#submit").addEventListener("click", () => {
+  if (!selection) return;
+  const fd = new FormData();
+  const opts = {
+    iterations: field("iterations").value, cap_max: field("cap_max").value, strategy: field("strategy").value,
+    clean: field("clean").checked, exposure_fix: field("exposure_fix").checked, depth_loss: field("depth_loss").checked,
+    fast_matching: field("fast_matching").checked, evaluate: field("evaluate").checked, align: field("align").checked,
+  };
+  for (const [k, v] of Object.entries(opts)) fd.append(k, String(v));
+  let url;
+  if (selection.mode === "video") { url = "/jobs"; fd.append("fps", field("fps").value); fd.append("file", selection.files[0]); }
+  else { url = "/jobs/images"; for (const f of selection.files) fd.append("files", f, f.name); }
+
+  const xhr = new XMLHttpRequest();
+  const btn = $("#submit"), err = $("#submit-error"), prog = $("#upload-progress");
+  btn.disabled = true; err.classList.add("hidden"); prog.classList.remove("hidden");
+  xhr.upload.onprogress = e => {
+    if (!e.lengthComputable) return;
+    const pct = Math.round(e.loaded / e.total * 100);
+    $("#up-bar").style.width = pct + "%"; $("#up-pct").textContent = pct + "%";
+    $("#up-label").textContent = pct < 100 ? `업로드 중 · ${formatBytes(e.loaded)} / ${formatBytes(e.total)}` : "서버에 저장 중";
+  };
+  xhr.onload = () => {
+    prog.classList.add("hidden"); $("#up-bar").style.width = "0";
+    if (xhr.status >= 200 && xhr.status < 300) { setFiles([]); refresh(); }
+    else { btn.disabled = false; showError(xhr); }
+  };
+  xhr.onerror = () => { prog.classList.add("hidden"); btn.disabled = false; showError(xhr); };
+  xhr.open("POST", url);
+  xhr.send(fd);
+
+  function showError(x) {
+    let msg = "업로드에 실패했습니다.";
+    if (x.status === 413) msg = "파일이 너무 큽니다 (도메인 접속은 100MB 제한). 서버 PC에서 localhost로 올려주세요.";
+    else if (x.status) {
+      try { const d = JSON.parse(x.responseText).detail; msg += " " + (Array.isArray(d) ? d.map(i => i.msg).join(", ") : d); }
+      catch { msg += ` (HTTP ${x.status})`; }
+    } else msg += " 서버에 연결할 수 없습니다.";
+    err.textContent = msg; err.classList.remove("hidden");
+  }
+});
+
+// ---------------------------------------------------------------- 작업 목록
+let timer = null;
+async function refresh() {
+  clearTimeout(timer);
+  let active = false;
+  try {
+    const res = await fetch("/jobs?limit=30", { cache: "no-store" });
+    const data = await res.json();
+    renderServer(data);
+    renderJobs(data.jobs);
+    active = data.jobs.some(j => j.status === "queued" || j.status === "running");
+  } catch {
+    $("#server-state").innerHTML = '<span class="dot bad"></span>서버 연결 안 됨';
+  }
+  if (!document.hidden) timer = setTimeout(refresh, active ? 3000 : 15000);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+
+function renderServer(data) {
+  const el = $("#server-state");
+  const parts = [];
+  if (data.running_job) parts.push("처리 중 1개");
+  if (data.queued) parts.push(`대기 ${data.queued}개`);
+  el.innerHTML = '<span class="dot ok"></span>';
+  el.append(parts.length ? parts.join(" · ") : "정상 · 대기 없음");
+}
+
+function renderJobs(list) {
+  const box = $("#jobs");
+  $("#jobs-count").textContent = list.length ? `${list.length}개` : "";
+  if (!list.length) { box.innerHTML = '<div class="empty">아직 작업이 없습니다</div>'; return; }
+  const seen = new Set();
+  for (const job of list) {
+    seen.add(job.job_id);
+    let el = box.querySelector(`[data-job="${job.job_id}"]`);
+    if (!el) { el = buildJob(job.job_id); }
+    box.appendChild(el);  // 최신 순서 유지
+    updateJob(el, job);
+  }
+  box.querySelectorAll("[data-job]").forEach(el => { if (!seen.has(el.dataset.job)) el.remove(); });
+  box.querySelector(".empty")?.remove();
+}
+
+function buildJob(id) {
+  const el = document.createElement("article");
+  el.className = "job"; el.dataset.job = id;
+  el.innerHTML = `
+    <div class="job-top">
+      <span class="chip"></span><span class="job-title"></span><span class="job-sub"></span>
+    </div>
+    <div class="job-body">
+      <div class="progress"><div class="bar"><div></div></div>
+        <div class="job-msg"><span class="msg"></span><span class="eta"></span></div></div>
+      <div class="facts"></div>
+      <div class="notice error err hidden"></div>
+    </div>
+    <div class="job-actions"></div>
+    <div class="panel hidden"></div>`;
+  return el;
+}
+
+function updateJob(el, j) {
+  const chip = $(".chip", el);
+  chip.className = "chip " + j.status;
+  chip.textContent = STATUS_LABEL[j.status] || j.status;
+  $(".job-title", el).textContent = j.input_label || (j.input_mode === "video" ? "영상" : "사진");
+  const opt = j.options || {};
+  const optText = [opt.iterations && `${(opt.iterations / 1000).toFixed(opt.iterations % 1000 ? 1 : 0)}k step`,
+                   opt.strategy, opt.exposure_fix && "밝기 보정", opt.depth_loss && "깊이 보조", opt.evaluate && "채점",
+                   opt.align && "정렬"].filter(Boolean).join(" · ");
+  $(".job-sub", el).textContent = `${formatTime(j.created_at)} · ${optText} · ${j.job_id}`;
+
+  const active = j.status === "queued" || j.status === "running";
+  $(".progress", el).classList.toggle("hidden", !active);
+  if (active) {
+    $(".bar > div", el).style.width = Math.round(j.progress * 100) + "%";
+    const step = /(\d+)\/(\d+)\)?\s*$/.exec(j.message);
+    $(".msg", el).textContent =
+      j.status === "queued" ? j.message
+      : j.stage === "training" && step ? `학습 중 · ${Number(step[1]).toLocaleString()} / ${Number(step[2]).toLocaleString()} step`
+        + (j.preview ? ` · 미리보기 ${j.preview.index}` : "")
+      : j.message;
+    $(".eta", el).textContent = eta(j);
+  }
+
+  const facts = $(".facts", el);
+  facts.innerHTML = "";
+  if (j.status === "completed") {
+    addFact(facts, "소요", formatDuration(j.total_sec));
+    if (j.psnr != null) addFact(facts, "PSNR", j.psnr);
+    if (j.splat_count) addFact(facts, "가우시안", (j.splat_count / 10000).toFixed(1) + "만");
+    if (j.ply_size_mb) addFact(facts, "크기", j.light_ply_size_mb ? `앱 ${j.light_ply_size_mb}MB / 전체 ${j.ply_size_mb}MB` : j.ply_size_mb + "MB");
+    addFact(facts, "좌표", j.aligned ? "정렬됨" : "원본");
+    addFact(facts, "시점 품질", j.quality_ready ? "있음" : "없음");
+    addFact(facts, "경고", j.warnings.length ? `${j.warnings.length}건` : "없음");
+  }
+  const err = $(".err", el);
+  const failText = j.status === "failed" ? (j.error || j.message) : "";
+  err.textContent = failText; err.classList.toggle("hidden", !failText);
+
+  const actions = $(".job-actions", el);
+  const want = [];
+  if (j.status === "completed" && j.model_url) want.push(["view", "3D 보기"], ["download", "PLY 받기 (전체)"],
+                                                     [j.aligned ? "unalign" : "align", j.aligned ? "정렬 해제" : "정렬 적용"]);
+  if (active && j.preview) want.push(["view", "학습 중 미리보기"]);
+  if (j.status === "completed" || j.status === "failed") want.push(["report", "리포트"]);
+  want.push(["log", "로그"]);
+  if (active) want.push(["cancel", "취소"]);
+  const key = want.map(w => w[0]).join(",");
+  if (actions.dataset.key !== key) {
+    actions.dataset.key = key; actions.innerHTML = "";
+    for (const [kind, label] of want) {
+      if (kind === "download" || kind === "view") {
+        const a = document.createElement("a");
+        a.className = "button"; a.textContent = label;
+        if (kind === "view") { a.href = `/ui/viewer?job=${encodeURIComponent(j.job_id)}`; a.target = "_blank"; a.rel = "noopener"; }
+        else { a.href = j.model_url + "?full=true"; a.setAttribute("download", ""); }  // 전체 버전 (SuperSplat 확인용)
+        actions.append(a); continue;
+      }
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = label; b.dataset.kind = kind;
+      if (kind === "align" || kind === "unalign") b.title = "PLY 를 +Y 위로 돌려서 다시 저장 (재학습 없음, 몇 초)";
+      if (kind === "cancel") b.className = "danger";
+      b.addEventListener("click", () => onAction(kind, j.job_id, el));
+      actions.append(b);
+    }
+  }
+  const open = openPanels.get(j.job_id);
+  if (open === "log" && active) loadPanel("log", j.job_id, el);
+}
+
+function addFact(box, name, value) {
+  const s = document.createElement("span");
+  s.append(name + " "); const b = document.createElement("b"); b.textContent = value; s.append(b);
+  box.append(s);
+}
+
+async function onAction(kind, id, el) {
+  if (kind === "cancel") {
+    if (!confirm("이 작업을 취소할까요? 진행 중이던 처리는 버려집니다.")) return;
+    const res = await fetch(`/jobs/${id}/cancel`, { method: "POST" });
+    if (!res.ok) alert((await res.json()).detail || "취소하지 못했습니다.");
+    return refresh();
+  }
+  if (kind === "align" || kind === "unalign") {
+    const btn = [...$(".job-actions", el).children].find(b => b.dataset.kind === kind);
+    if (btn) { btn.disabled = true; btn.textContent = kind === "align" ? "정렬 중…" : "되돌리는 중…"; }
+    const res = await fetch(`/jobs/${id}/orientation?align=${kind === "align"}`, { method: "POST" });
+    if (!res.ok) alert((await res.json().catch(() => ({}))).detail || "처리하지 못했습니다.");
+    $(".job-actions", el).dataset.key = "";  // 버튼 다시 그리기
+    return refresh();
+  }
+  const panel = $(".panel", el);
+  if (openPanels.get(id) === kind) { openPanels.delete(id); panel.classList.add("hidden"); return; }
+  openPanels.set(id, kind);
+  loadPanel(kind, id, el);
+}
+
+async function loadPanel(kind, id, el) {
+  const panel = $(".panel", el);
+  panel.classList.remove("hidden");
+  if (kind === "log") {
+    const d = await (await fetch(`/jobs/${id}/log?tail=200`, { cache: "no-store" })).json();
+    const pre = document.createElement("pre");
+    pre.textContent = [d.stdout, d.stderr && "---- stderr ----\n" + d.stderr].filter(Boolean).join("\n") || "로그가 아직 없습니다";
+    panel.replaceChildren(pre);
+    pre.scrollTop = pre.scrollHeight;
+    return;
+  }
+  const res = await fetch(`/jobs/${id}/report`, { cache: "no-store" });
+  if (!res.ok) { panel.textContent = "리포트가 아직 없습니다"; return; }
+  panel.replaceChildren(reportView(await res.json()));
+}
+
+function reportView(r) {
+  const frag = document.createDocumentFragment();
+  const table = document.createElement("table");
+  const rows = [];
+  const inp = r.input || {}, sfm = r.sfm || {}, tr = r.train || {}, val = tr.val || {}, cl = r.cleanup, t = r.timings_sec || {}, res = r.result || {};
+  if (inp.frame_count) rows.push(["입력", `${inp.frame_count}장` + (inp.blurry_count ? ` (흐림 ${inp.blurry_count}장)` : "")]);
+  if (sfm.registered_images != null) rows.push(["카메라 위치 계산", `${sfm.registered_images}/${sfm.total_images}장 성공 · ${sfm.mapper || ""}`]);
+  if (sfm.points) rows.push(["3D 점 / 오차", `${sfm.points.toLocaleString()}개 · ${sfm.mean_reprojection_error_px}px`]);
+  if (sfm.mean_track_length) rows.push(["사진 겹침 (트랙 길이)", `${sfm.mean_track_length} ${sfm.mean_track_length < 6 ? "· 낮음, 더 촘촘히 촬영 권장" : ""}`]);
+  if (val.psnr != null) rows.push(["품질 (PSNR / SSIM)", `${val.psnr.toFixed(2)} / ${val.ssim.toFixed(3)}` + (val.cc_psnr ? ` · 색보정 ${val.cc_psnr.toFixed(2)}` : "")]);
+  if (res.splat_count) rows.push(["결과", `가우시안 ${res.splat_count.toLocaleString()}개 · 앱용 ${res.light_ply_size_mb ?? "-"}MB / 전체 ${res.ply_size_mb}MB`]);
+  if (cl) rows.push(["잡티 정리", `${(cl.removed_ratio * 100).toFixed(1)}% 제거 (안 보이는 곳 ${cl.by_unseen.toLocaleString()} · 가시 ${cl.by_needle.toLocaleString()})`]);
+  const timing = [["전처리", t.preprocess], ["카메라", t.sfm], ["학습", t.train], ["정리", t.export], ["품질", t.quality]].filter(x => x[1] != null)
+    .map(([k, v]) => `${k} ${formatDuration(v)}`).join(" · ");
+  if (timing) rows.push(["시간", timing + (t.total ? ` · 합계 ${formatDuration(t.total)}` : "")]);
+  if (r.error) rows.push(["오류", r.error]);
+  for (const [k, v] of rows) {
+    const tr_ = table.insertRow();
+    tr_.insertCell().textContent = k; tr_.insertCell().textContent = v;
+  }
+  frag.append(table);
+  if (r.warnings?.length) {
+    const ul = document.createElement("ul");
+    for (const w of r.warnings) { const li = document.createElement("li"); li.textContent = w; ul.append(li); }
+    frag.append(ul);
+  }
+  return frag;
+}
+
+// ---------------------------------------------------------------- 표시 도우미
+function eta(j) {
+  if (j.status !== "running" || j.stage !== "training") { etaTrack.delete(j.job_id); return ""; }
+  const now = Date.now();
+  let t = etaTrack.get(j.job_id);
+  if (!t) { etaTrack.set(j.job_id, { t0: now, p0: j.progress }); return ""; }
+  const dp = j.progress - t.p0, dt = (now - t.t0) / 1000;
+  if (dp < 0.02 || dt < 10) return "";
+  const remain = (0.9 - j.progress) / dp * dt + 10;  // 학습은 progress 0.35~0.9, 정리 몇 초
+  return remain > 0 ? `약 ${formatDuration(remain)} 남음` : "";
+}
+function formatBytes(n) {
+  if (n < 1e6) return (n / 1e3).toFixed(0) + "KB";
+  if (n < 1e9) return (n / 1e6).toFixed(1) + "MB";
+  return (n / 1e9).toFixed(2) + "GB";
+}
+function formatDuration(sec) {
+  if (sec == null) return "-";
+  sec = Math.round(sec);
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return m ? `${m}분 ${s}초` : `${s}초`;
+}
+function formatTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso), now = new Date();
+  const hm = d.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
+  return d.toDateString() === now.toDateString() ? hm : `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
+}
+
+refresh();
+</script>
+</body>
+</html>

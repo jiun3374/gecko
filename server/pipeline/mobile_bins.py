@@ -1,4 +1,7 @@
-"""3DGS PLY -> Unity GaussianSplatting 호환 바이너리 (pos/color/other/sh/chunk.bytes).
+"""[현재 사용 안 함] 3DGS PLY -> Unity GaussianSplatting 호환 바이너리 (pos/color/other/sh/chunk.bytes).
+
+옛 Unity 뷰어용. 앱이 GaussianSplats3D(PLY)로 바뀌어 파이프라인에서는 더 이상 만들지 않는다.
+필요하면 단독 실행으로 만들 수 있다.
 
 포맷은 기존 convert_ply_to_mobile_bins.py 와 바이트 단위로 동일하다. (루프만 numpy 벡터화)
 

@@ -17,3 +17,9 @@ __pycache__/
 *.db
 *.bin
 *.npy
+
+# 공개 데이터셋 / 발표 자료 (코드 아님)
+tandt_db/
+presentation/
+*.pptx
+~$*

@@ -1,111 +1,60 @@
-"""학습 결과 -> result/ (원본/중심정렬 PLY, cameras.json, viewpoints.json, 모바일 바이너리)."""
+"""학습 결과 -> result/ (전체 PLY, 앱용 가벼운 PLY, cameras.json).
+
+좌표(중심 이동, align 이면 +Y 위 표준 정렬)는 학습기가 학습 전에 정해 둔 SceneFrame 을 그대로 쓴다 (pipeline/frame.py).
+그래야 학습 중 미리보기와 최종 결과가 같은 좌표가 된다.
+
+옛 Unity 뷰어용 파일(*.bytes, mobile_meta.json, viewpoints.json)은 앱이 GaussianSplats3D 로 바뀌어 더 이상 만들지 않는다.
+"""
 
 from __future__ import annotations
-
-import json
-import math
-import re
-import shutil
 
 import numpy as np
 from plyfile import PlyData, PlyElement
 
 from .cleanup import clean_splats
 from .context import JobContext, log
-from .mobile_bins import write_mobile_bins
-from .trainers import CameraPose, TrainResult
-
-MAX_VIEWPOINTS = 24
-MIN_VIEWPOINT_DIST = 0.05
+from .frame import compute_frame, light_vertex
+from .orient import COORDINATE_VERSION
+from .trainers import TrainResult
 
 
 def run_export(ctx: JobContext, result: TrainResult) -> None:
     layout = ctx.layout
-    shutil.rmtree(layout.result_dir, ignore_errors=True)
-    layout.result_dir.mkdir(parents=True)
+    layout.result_dir.mkdir(parents=True, exist_ok=True)  # 학습 중 미리보기/cameras.json 이 이미 있을 수 있다
 
     ctx.status("exporting", 0.91, "PLY 정리 중")
-    shutil.move(str(result.ply), layout.raw_ply)
-    ply = PlyData.read(str(layout.raw_ply))
-    vertex = ply["vertex"].data
+    vertex = PlyData.read(str(result.ply))["vertex"].data
 
-    if ctx.cfg.clean:  # 원본(point_cloud.ply)은 그대로 두고, 앱에 나가는 centered/bytes 에만 적용
+    if ctx.cfg.clean:
         ctx.status("exporting", 0.92, "잡티 정리 중")
         keep, stats = clean_splats(vertex, result.cameras)
         vertex = vertex[keep]
         ctx.report["cleanup"] = stats
         log(f"[INFO] 잡티 정리: {stats}")
 
-    # 중심 정렬: 평균은 멀리 떨어진 floater 에 끌려가므로 중앙값 사용
-    xyz = np.stack([vertex["x"], vertex["y"], vertex["z"]], axis=1).astype(np.float64)
-    center = np.median(xyz, axis=0)
-    for i, k in enumerate("xyz"):
-        vertex[k] = (xyz[:, i] - center[i]).astype(vertex.dtype[k])
+    frame = result.frame
+    if frame is None:  # 학습기가 미리 정하지 않았으면 예전처럼 결과 가우시안의 중앙값을 중심으로
+        xyz = np.stack([vertex["x"], vertex["y"], vertex["z"]], axis=1)
+        frame = compute_frame(result.cameras, xyz, ctx.cfg.align)
+    if frame.rotation is not None:
+        ctx.status("exporting", 0.94, "PLY 방향 정렬 중")
+    vertex = frame.apply(vertex)
+
     PlyData([PlyElement.describe(vertex, "vertex")], text=False).write(str(layout.centered_ply))
-    log(f"[INFO] center={center.round(4).tolist()} splats={len(vertex)}")
+    PlyData([PlyElement.describe(light_vertex(vertex), "vertex")], text=False).write(str(layout.light_ply))
+    result.ply.unlink()  # 학습기 원본은 더 이상 필요 없다 (centered 가 같은 내용 + 좌표 정리)
+    log(f"[INFO] center={frame.center.round(4).tolist()} splats={len(vertex)}")
 
-    ctx.status("exporting", 0.94, "모바일용 바이너리 파일 생성 중")
-    mobile_meta = write_mobile_bins(vertex, layout.result_dir)
-
-    ctx.status("exporting", 0.97, "카메라 정보 생성 중")
-    cameras = _cameras_json(result.cameras, center)
-    layout.cameras_json.write_text(json.dumps(cameras, ensure_ascii=False, indent=2), encoding="utf-8")
-    layout.viewpoints_json.write_text(json.dumps(_viewpoints(cameras), ensure_ascii=False, indent=2), encoding="utf-8")
+    ctx.status("exporting", 0.96, "카메라 정보 생성 중")
+    state = frame.save(layout)
+    if state is not None:
+        log(f"[INFO] PLY 정렬: 원래 위쪽 {np.round(state['up_before'], 3).tolist()} -> +Y")
 
     ctx.report["result"] = {
-        "splat_count": mobile_meta["splat_count"],
-        "camera_count": len(cameras),
-        "center_offset": center.tolist(),
+        "splat_count": int(len(vertex)),
+        "camera_count": len(frame.cameras),
+        "center_offset": frame.center.tolist(),
+        "coordinate_version": COORDINATE_VERSION if state is not None else 1,
         "ply_size_mb": round(layout.centered_ply.stat().st_size / 1e6, 1),
-    }
-
-
-def _sort_key(name: str):
-    nums = re.findall(r"\d+", name)
-    return (int(nums[-1]) if nums else math.inf, name)
-
-
-def _cameras_json(cameras: list[CameraPose], center: np.ndarray) -> list[dict]:
-    """기존 Unity 뷰어가 읽던 형식 유지: 중심 정렬된 PLY 좌표계, rotation = camera-to-world 3x3 (OpenCV 축)."""
-    out = []
-    for i, cam in enumerate(sorted(cameras, key=lambda c: _sort_key(c.name))):
-        pos = cam.c2w[:3, 3] - center
-        out.append(
-            {
-                "id": i,
-                "img_name": cam.name.rsplit(".", 1)[0],
-                "width": cam.width,
-                "height": cam.height,
-                "position": [float(v) for v in pos],
-                "rotation": cam.c2w[:3, :3].astype(float).tolist(),
-                "fy": cam.fy,
-                "fx": cam.fx,
-                "cx": cam.cx,
-                "cy": cam.cy,
-            }
-        )
-    return out
-
-
-def _viewpoints(cameras: list[dict]) -> dict:
-    """Unity 이동 시점 후보: 촬영 경로에서 고르게 최대 24개."""
-    step = max(1, len(cameras) // MAX_VIEWPOINTS)
-    picked, last = [], None
-    for cam in cameras[::step]:
-        pos = np.asarray(cam["position"])
-        if last is not None and np.linalg.norm(pos - last) < MIN_VIEWPOINT_DIST:
-            continue
-        picked.append(cam)
-        last = pos
-        if len(picked) >= MAX_VIEWPOINTS:
-            break
-    return {
-        "coordinate_space": "bytes_centered_ply_local",
-        "description": "Unity movement viewpoints generated from camera positions. Use position as localPosition and LookAt target.",
-        "target": [0.0, 0.0, 0.0],
-        "up": [0.0, 1.0, 0.0],
-        "viewpoints": [
-            {"id": i, "name": c["img_name"], "position": c["position"], "target": [0.0, 0.0, 0.0]}
-            for i, c in enumerate(picked)
-        ],
+        "light_ply_size_mb": round(layout.light_ply.stat().st_size / 1e6, 1),
     }

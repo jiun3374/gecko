@@ -33,9 +33,11 @@ class JobConfig:
     exposure_fix: bool = False  # 밝기 보정 (bilateral grid). 자동 노출 얼룩/조명 번짐 완화
     evaluate: bool = False  # True면 8장 중 1장을 검증용으로 빼고 PSNR/SSIM/LPIPS를 계산
     keep_checkpoints: bool = False
+    preview: bool = True  # 학습 중 단계별 미리보기 PLY (앱에서 진행 상황을 3D 로 보여주기, pipeline/preview.py)
 
     # --- 내보내기 ---
-    clean: bool = True  # 잡티 정리 필터 (pipeline/cleanup.py). 원본 point_cloud.ply 에는 적용 안 함
+    clean: bool = True  # 잡티 정리 필터 (pipeline/cleanup.py)
+    align: bool = True  # PLY 표준 정렬: +Y 위, 정면 -Z (pipeline/orient.py)
 
     @classmethod
     def load(cls, layout: JobLayout) -> "JobConfig":

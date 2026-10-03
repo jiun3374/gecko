@@ -2,8 +2,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from ..frame import SceneFrame
 
 
 @dataclass
@@ -25,3 +29,4 @@ class TrainResult:
     ply: Path
     cameras: list[CameraPose]
     stats: dict = field(default_factory=dict)
+    frame: SceneFrame | None = None  # 학습 전에 정한 결과물 좌표 (없으면 내보내기에서 결과 가우시안으로 정한다)

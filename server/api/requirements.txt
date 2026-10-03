@@ -1,3 +1,6 @@
 fastapi
 uvicorn[standard]
 python-multipart
+# PLY 정렬 (/jobs/{id}/orientation, pipeline/orient.py)
+numpy
+plyfile

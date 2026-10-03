@@ -145,7 +145,8 @@ def _from_images(ctx: JobContext) -> list[float]:
             gray = np.asarray(im.convert("L"))
         # 같은 카메라 판정: (회전/축소 후 크기, 기종, 초점거리). 가로/세로가 섞이면 크기가 달라 별도 카메라가 된다
         signature = (im.size, exif.get(0x0110), exif.get_ifd(0x8769).get(0x920A))
-        return signature, sharpness(gray)
+        has_exif = any(exif.get(tag) is not None for tag in (0x0112, 0x010F, 0x0110))  # 회전, 제조사, 기종
+        return signature, sharpness(gray), has_exif
 
     try:
         with ThreadPoolExecutor() as pool:
@@ -153,10 +154,16 @@ def _from_images(ctx: JobContext) -> list[float]:
     except OSError as e:
         raise PipelineError(f"이미지를 읽지 못했습니다: {e}") from e
 
-    signatures = {sig for sig, _ in results}
+    signatures = {sig for sig, _, _ in results}
     single_camera = len(signatures) == 1
     if not single_camera:
         log(f"[INFO] 촬영 조건이 {len(signatures)}종류 -> 이미지별 카메라 내부값을 따로 추정")
 
-    ctx.report["input"].update({"uploaded_images": len(files), "single_camera": single_camera})
-    return [s for _, s in results]
+    no_exif = sum(1 for _, _, has in results if not has)
+    if no_exif == len(results):
+        # 방향 정보가 없으면 옆으로 누운 사진을 알아낼 수 없다 -> 결과와 PLY 정렬(위쪽 추정)이 같이 누운다
+        ctx.warn("사진에 촬영 정보(EXIF)가 없어 사진 방향을 확인할 수 없습니다. "
+                 "사진이 옆으로 누운 채 저장돼 있으면 결과도 누워서 만들어집니다.")
+
+    ctx.report["input"].update({"uploaded_images": len(files), "single_camera": single_camera, "no_exif_images": no_exif})
+    return [s for _, s, _ in results]

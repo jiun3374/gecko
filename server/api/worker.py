@@ -21,9 +21,10 @@ sys.path.insert(0, str(BASE_DIR))
 
 from pipeline.layout import JobLayout, read_json, write_status  # noqa: E402
 
-JOBS_DIR = BASE_DIR / "jobs"
+JOBS_DIR = Path(os.environ.get("GS_JOBS_DIR", BASE_DIR / "jobs"))
 IMAGE = os.environ.get("GS_IMAGE", "gs-pipeline:4")
 GPUS = os.environ.get("GS_GPUS", "all")
+CANCELLED_MESSAGE = "사용자가 취소함"
 
 
 def _host_tz() -> str:
@@ -33,11 +34,15 @@ def _host_tz() -> str:
     return f"UTC{sign}{abs(offset) // 3600:02d}:{abs(offset) % 3600 // 60:02d}"
 
 
+def container_name(job_id: str) -> str:
+    return f"gsjob_{job_id}"
+
+
 def docker_command(layout: JobLayout) -> list[str]:
     container_job = f"/workspace/jobs/{layout.job_id}"  # 폴더 이름 = job_id 가 되도록 같은 이름으로 마운트
     cmd = [
         "docker", "run", "--rm",
-        "--name", f"gsjob_{layout.job_id}",
+        "--name", container_name(layout.job_id),
         "--gpus", GPUS,
         "--shm-size", "8g",  # torch DataLoader worker 공유메모리 (기본 64MB면 학습 중 죽는다)
         "-e", f"TZ={_host_tz()}",
@@ -49,7 +54,7 @@ def docker_command(layout: JobLayout) -> list[str]:
     return cmd + [IMAGE, "python", "-m", "pipeline", container_job]
 
 
-def run_job(job_id: str) -> None:
+def run_job(job_id: str, is_cancelled=lambda: False) -> None:
     layout = JobLayout(JOBS_DIR / job_id)
     try:
         has_image = subprocess.run(["docker", "image", "inspect", IMAGE], capture_output=True).returncode == 0
@@ -59,7 +64,9 @@ def run_job(job_id: str) -> None:
         write_status(layout, "failed", "queued", 0.0,
                      f"도커 이미지 {IMAGE} 가 없습니다 (또는 Docker 미실행). 서버에서 bash scripts/build_image.sh 실행 필요")
         return
-    subprocess.run(["docker", "rm", "-f", f"gsjob_{job_id}"], capture_output=True)  # 재시작 전 남은 컨테이너 정리
+    subprocess.run(["docker", "rm", "-f", container_name(job_id)], capture_output=True)  # 재시작 전 남은 컨테이너 정리
+    if is_cancelled():  # 컨테이너가 뜨기 직전에 취소된 경우
+        return
 
     with layout.stdout_log.open("a", encoding="utf-8") as out, layout.stderr_log.open("a", encoding="utf-8") as err:
         try:
@@ -78,6 +85,7 @@ class JobQueue:
     def __init__(self) -> None:
         self._queue: "queue.Queue[str]" = queue.Queue()
         self.current: str | None = None
+        self._cancelled: set[str] = set()
         self._thread = threading.Thread(target=self._loop, name="gpu-worker", daemon=True)
 
     def start(self) -> None:
@@ -105,16 +113,44 @@ class JobQueue:
     def size(self) -> int:
         return self._queue.qsize()
 
+    def cancel(self, job_id: str) -> bool:
+        """대기 중이면 줄에서 빼고, 실행 중이면 컨테이너를 멈춘다. 취소할 게 없으면 False."""
+        with self._queue.mutex:
+            queued = job_id in self._queue.queue
+            if queued:
+                self._queue.queue.remove(job_id)
+        if queued:
+            write_status(JobLayout(JOBS_DIR / job_id), "cancelled", "queued", 0.0, CANCELLED_MESSAGE)
+            return True
+        if job_id == self.current:
+            self._cancelled.add(job_id)
+            subprocess.run(["docker", "stop", "-t", "5", container_name(job_id)], capture_output=True)
+            return True
+        return False
+
     def _loop(self) -> None:
         while True:
             job_id = self._queue.get()
             self.current = job_id
+            layout = JobLayout(JOBS_DIR / job_id)
+            # 이 스레드가 예외로 죽으면 이후 job 이 전부 멈추므로, 상태 기록 실패까지 모두 삼킨다
             try:
-                run_job(job_id)
-            except Exception as e:  # noqa: BLE001 - 워커 스레드가 죽으면 이후 job 이 전부 멈춘다
-                write_status(JobLayout(JOBS_DIR / job_id), "failed", "queued", 0.0, f"worker 오류: {e}")
+                run_job(job_id, is_cancelled=lambda: job_id in self._cancelled)
+            except Exception as e:  # noqa: BLE001
+                _safe_status(layout, "failed", "queued", f"worker 오류: {e}")
             finally:
+                if job_id in self._cancelled:  # 멈춘 컨테이너 때문에 failed 로 적힌 상태를 취소로 바로잡는다
+                    self._cancelled.discard(job_id)
+                    stage = (read_json(layout.status, {}) or {}).get("stage", "queued")
+                    _safe_status(layout, "cancelled", stage, CANCELLED_MESSAGE)
                 self.current = None
+
+
+def _safe_status(layout: JobLayout, status: str, stage: str, message: str) -> None:
+    try:
+        write_status(layout, status, stage, 0.0, message)
+    except Exception as e:  # noqa: BLE001
+        print(f"[worker] status 기록 실패 {layout.job_id}: {e}", file=sys.stderr, flush=True)
 
 
 if __name__ == "__main__":
