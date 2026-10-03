@@ -32,6 +32,8 @@ void main() async {
   // 화면 끝까지 그리고 하단 시스템 내비게이션 바는 투명하게.
   // 각 화면은 SafeArea(top: false)로 버튼·목록이 바 위로 올라오게 한다(카메라·뷰어는 직접 여백 처리).
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  // 앱은 세로 고정. 3D 뷰어만 가로 보기를 허용한다(viewer_screen).
+  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     systemNavigationBarColor: Colors.transparent,
     systemNavigationBarDividerColor: Colors.transparent,

@@ -57,18 +57,27 @@
       background: var(--button); color: #fff; border: none; border-radius: 999px;
       padding: 8px 16px; font-size: 14px; font-weight: 600;
     }
-    /* 걷기 모드 가상 조이스틱 (왼쪽 절반 터치 위치에 나타남) */
+    /* 걷기 모드 가상 조이스틱 — 왼쪽 아래(조작 패널 위)에 항상 보이고, 왼쪽 절반 어디를 끌어도 움직인다 */
     #joy {
-      position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px;
-      border-radius: 50%; border: 2px solid var(--accent);
-      background: var(--card); opacity: 0.85; display: none; z-index: 20; pointer-events: none;
+      position: fixed; width: 112px; height: 112px; margin: -56px 0 0 -56px;
+      left: 84px; top: calc(100% - 220px);
+      border-radius: 50%; border: 1.5px solid var(--border);
+      background: var(--card); box-shadow: 0 6px 18px rgba(0,0,0,0.12);
+      opacity: 0.55; display: none; z-index: 20; pointer-events: none;
+      transition: opacity 0.2s;
+    }
+    #joy.active { opacity: 0.95; border-color: var(--accent); }
+    #joy::after {
+      content: ''; position: absolute; inset: 22px; border-radius: 50%;
+      border: 1px dashed var(--border);
     }
     #joyKnob {
-      position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px;
-      border-radius: 50%; background: var(--accent);
+      position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px;
+      border-radius: 50%; background: var(--accent); box-shadow: 0 3px 10px rgba(0,0,0,0.25);
+      transition: transform 0.05s linear; z-index: 1;
     }
     #walkHint {
-      position: fixed; left: 50%; transform: translateX(-50%); bottom: 132px; z-index: 15;
+      position: fixed; left: 50%; transform: translateX(-50%); bottom: var(--hint-bottom, 200px); z-index: 15;
       padding: 8px 14px; border-radius: 999px;
       background: var(--card); border: 1px solid var(--border);
       font-size: 13px; color: var(--ink); pointer-events: none; white-space: nowrap;
@@ -268,10 +277,8 @@
           input.joyId = t.identifier;
           input.joyOrigin = [t.clientX, t.clientY];
           input.joyVec = [0, 0];
-          joyEl.style.left = t.clientX + 'px';
-          joyEl.style.top = t.clientY + 'px';
           joyKnobEl.style.transform = 'translate(0px, 0px)';
-          joyEl.style.display = 'block';
+          joyEl.classList.add('active');
         } else if (t.clientX >= window.innerWidth / 2 && input.lookId === null) {
           input.lookId = t.identifier;
           input.lookLast = [t.clientX, t.clientY];
@@ -310,7 +317,8 @@
         if (t.identifier === input.joyId) {
           input.joyId = null;
           input.joyVec = [0, 0];
-          joyEl.style.display = 'none';
+          joyKnobEl.style.transform = 'translate(0px, 0px)';
+          joyEl.classList.remove('active');
         } else if (t.identifier === input.lookId) {
           input.lookId = null;
         }
@@ -360,6 +368,7 @@
       walk.yaw = a.yaw;
       walk.pitch = Math.max(-1.3, Math.min(1.3, a.pitch));
       applyWalkCamera();
+      joyEl.style.display = 'block';
       showWalkHint();
     }
 
@@ -591,6 +600,14 @@
       if (mode === 'drone') enterDrone();
       else if (mode === 'free') enterFree(true);
       else goToStart();
+    };
+
+    /** Flutter 조작 패널 높이(px)를 받아 조이스틱·안내를 그 위에 둔다. */
+    window.setControlInsets = function (bottom, left) {
+      const b = Math.max(0, Number(bottom) || 0);
+      joyEl.style.top = `calc(100% - ${b + 76}px)`;
+      joyEl.style.left = `${Math.max(0, Number(left) || 0) + 72}px`;
+      document.documentElement.style.setProperty('--hint-bottom', `${b + 150}px`);
     };
 
     window.toggleFlipBar = function () {

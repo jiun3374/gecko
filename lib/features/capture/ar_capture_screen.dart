@@ -66,7 +66,7 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    SystemChrome.setPreferredOrientations(const []);
+    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     _setWakelock(false);
     super.dispose();
   }
