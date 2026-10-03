@@ -96,6 +96,31 @@ class RoomOutline {
       ];
 }
 
+/// 벽 평면 → 위에서 본 선분 [[x,z],[x,z]] (법선에 수직인 방향으로 꼭짓점의 양 끝).
+List<List<List<double>>> wallSegmentsOf(List<ArPlane> planes) {
+  final out = <List<List<double>>>[];
+  for (final p in planes) {
+    if (p.kind != 'wall' || p.vertexCount < 2) continue;
+    final nx = p.normal[0], nz = p.normal[2];
+    final len = math.sqrt(nx * nx + nz * nz);
+    if (len < 1e-6) continue;
+    final tx = -nz / len, tz = nx / len; // 벽 따라가는 방향
+    final cx = p.center[0], cz = p.center[2];
+    var lo = double.infinity, hi = -double.infinity;
+    for (var i = 0; i < p.vertexCount; i++) {
+      final s = (p.polygon[i * 3] - cx) * tx + (p.polygon[i * 3 + 2] - cz) * tz;
+      lo = math.min(lo, s);
+      hi = math.max(hi, s);
+    }
+    if (hi - lo < 0.05) continue;
+    out.add([
+      [cx + tx * lo, cz + tz * lo],
+      [cx + tx * hi, cz + tz * hi],
+    ]);
+  }
+  return out;
+}
+
 /// 공간 인식: ARCore 평면 + 깊이 점 → 바닥 높이와 방 윤곽.
 /// 설계: docs/superpowers/specs/2026-09-28-guided-room-capture-design.md
 class RoomModel {
@@ -176,6 +201,32 @@ class RoomModel {
   bool get ready {
     final o = outline;
     return floorY != null && o != null && o.area >= 2 && o.wallSides >= 2;
+  }
+
+  /// 뷰어 걷기 충돌용 room.json (ARCore 좌표, 미터). 바닥을 못 찾았으면 null.
+  /// walls: 인식된 벽 선분 + 방 윤곽 네 변(벽이 일부만 잡혀도 방 밖으로 못 나가게).
+  Map<String, dynamic>? toRoomJson(int segment) {
+    final fy = floorY;
+    if (fy == null) return null;
+    final walls = <List<double>>[
+      for (final s in wallSegmentsOf(_planes)) [s[0][0], s[0][1], s[1][0], s[1][1]],
+    ];
+    final o = outline;
+    if (o != null && o.wallSides >= 2) {
+      final c = o.corners();
+      for (var i = 0; i < 4; i++) {
+        final a = c[i], b = c[(i + 1) % 4];
+        walls.add([a[0], a[1], b[0], b[1]]);
+      }
+    }
+    return {
+      'version': 1,
+      'source': 'arcore',
+      'units': 'meters',
+      'segment': segment,
+      'floor_y': fy,
+      'walls': walls,
+    };
   }
 
   RoomOutline? _computeOutline() {

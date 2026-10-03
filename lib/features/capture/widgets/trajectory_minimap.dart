@@ -38,30 +38,8 @@ class TrajectoryMinimap extends StatelessWidget {
             [for (var i = 0; i < p.vertexCount; i++) [p.polygon[i * 3], p.polygon[i * 3 + 2]]],
       ];
 
-  /// 벽 평면 → 위에서 본 선분 [[x,z],[x,z]] (법선에 수직인 방향으로 꼭짓점의 양 끝)
-  static List<List<List<double>>> wallSegments(List<ArPlane> planes) {
-    final out = <List<List<double>>>[];
-    for (final p in planes) {
-      if (p.kind != 'wall' || p.vertexCount < 2) continue;
-      final nx = p.normal[0], nz = p.normal[2];
-      final len = math.sqrt(nx * nx + nz * nz);
-      if (len < 1e-6) continue;
-      final tx = -nz / len, tz = nx / len; // 벽 따라가는 방향
-      final cx = p.center[0], cz = p.center[2];
-      var lo = double.infinity, hi = -double.infinity;
-      for (var i = 0; i < p.vertexCount; i++) {
-        final s = (p.polygon[i * 3] - cx) * tx + (p.polygon[i * 3 + 2] - cz) * tz;
-        lo = math.min(lo, s);
-        hi = math.max(hi, s);
-      }
-      if (hi - lo < 0.05) continue;
-      out.add([
-        [cx + tx * lo, cz + tz * lo],
-        [cx + tx * hi, cz + tz * hi],
-      ]);
-    }
-    return out;
-  }
+  /// 벽 평면 → 위에서 본 선분 [[x,z],[x,z]]
+  static List<List<List<double>>> wallSegments(List<ArPlane> planes) => wallSegmentsOf(planes);
 
   @override
   Widget build(BuildContext context) {

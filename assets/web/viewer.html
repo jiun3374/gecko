@@ -107,7 +107,7 @@
   </script>
 
   <script type="module">
-    import { buildSceneFrame, yawPitchFromForward, percentile, estimateCameraOffset, walkStep } from './lib/scene_math.js';
+    import { buildSceneFrame, yawPitchFromForward, percentile, estimateCameraOffset, walkStep, roomToScene, collideWalls } from './lib/scene_math.js';
 
     const statusEl = document.getElementById('status');
     const fallbackEl = document.getElementById('fallback');
@@ -137,6 +137,12 @@
     let lastCamerasData = null;
     /** 서버가 고른 시작 사진·이동 경로(views.json: {start:{name}, path:[{name}]}). 없으면 null. */
     window.viewsData = null;
+    /** AR 촬영 때 저장한 바닥·벽(room.json)과 사진별 ARCore 위치(poses.json). 없으면 null. */
+    window.roomData = null;
+    window.posesData = null;
+    /** 모델 좌표로 옮긴 벽 선분(XZ)과 걷기 반지름. null 이면 충돌 없음. */
+    let sceneWalls = null;
+    let wallRadius = 0;
     /** 사진 이름 → frame.cams 번호 (loadModel 에서 채움) */
     window.nameToIndex = {};
     const flip = { x: 1, y: 1, z: 1 };
@@ -262,7 +268,8 @@
       if (!viewer || !frame || mode !== 'walk' || !walk.pos || moving) return;
       const [jx, jy] = input.joyVec;
       if (jx !== 0 || jy !== 0) {
-        const next = walkStep(walk.pos.toArray(), walk.yaw, input.joyVec, walkSpeed(), dt);
+        let next = walkStep(walk.pos.toArray(), walk.yaw, input.joyVec, walkSpeed(), dt);
+        if (sceneWalls) next = collideWalls(next, sceneWalls, wallRadius);
         walk.pos.set(next[0], next[1], next[2]);
       }
       applyWalkCamera();
@@ -536,6 +543,18 @@
         const ys = points.map((p) => p[1]).filter((y) => y < frame.eyeY);
         floorY = percentile(ys, 0.05) ?? (frame.eyeY - 1.5 * frame.step * 6);
 
+        // AR 로 찍었으면 실제 바닥·벽을 모델 좌표로 옮겨 걷기에 쓴다(갤러리 사진은 없음)
+        sceneWalls = null;
+        const room = roomToScene(window.roomData, frame.cams, window.posesData && window.posesData.frames);
+        if (room) {
+          if (Number.isFinite(room.floorY) && room.floorY < frame.eyeY) floorY = room.floorY;
+          if (room.walls.length) {
+            sceneWalls = room.walls;
+            wallRadius = 0.25 * room.scale; // 벽에서 25cm 안쪽에서 멈춤
+          }
+          console.log('[viewer] AR room', { walls: room.walls.length, scale: room.scale, rmsRatio: room.rmsRatio });
+        }
+
         const cam = viewer.camera;
         cam.near = Math.max(frame.step * 0.02, 0.005);
         cam.far = Math.max(frame.radius * 60, 50);
@@ -675,6 +694,8 @@
       } catch (_) {}
       let views = null;
       try { const r = await fetch('/views.json'); if (r.ok) views = await r.json(); } catch (_) {}
+      try { const r = await fetch('/room.json'); if (r.ok) window.roomData = await r.json(); } catch (_) {}
+      try { const r = await fetch('/poses.json'); if (r.ok) window.posesData = await r.json(); } catch (_) {}
       window.viewsData = views; // 없으면 null → 촬영 순서대로
       window.loadModel('/model.ply', cameras);
     })();

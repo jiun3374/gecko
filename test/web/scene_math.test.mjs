@@ -2,6 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  fitSimilarity,
+  applySimilarity,
+  pairCamerasWithPoses,
+  roomToScene,
+  collideWalls,
   estimateUp,
   quatFromTo,
   rotateVec,
@@ -222,4 +227,51 @@ test('buildSceneFrame: up을 주면 추정이 안 되는 장면도 그 축을 +y
   const fixed = buildSceneFrame(cams, [1, 1, 1], [0, 0, 0], [0, -1, 0]);
   assert.equal(fixed.aligned, true);
   close(fixed.eyeY, 1.5, 1e-6);
+});
+
+test('fitSimilarity: 크기·회전·이동을 되찾는다', () => {
+  const q = quatFromTo([1, 0, 0], [0, 0, 1]);
+  const T0 = { s: 2.5, q, t: [1, -2, 3] };
+  const src = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0.5], [2, -1, 1]];
+  const dst = src.map((p) => applySimilarity(T0, p));
+  const T = fitSimilarity(src, dst);
+  close(T.s, 2.5, 1e-6);
+  assert.ok(T.rms < 1e-6);
+  closeVec(applySimilarity(T, [3, 2, 1]), applySimilarity(T0, [3, 2, 1]), 1e-6);
+});
+
+test('pairCamerasWithPoses: 서버 숫자 이름 n → 업로드 순번 n-1, 다른 세그먼트는 뺀다', () => {
+  const cams = [{ name: '00001', position: [0, 0, 0] }, { name: '00003', position: [1, 0, 0] }, { name: 'x', position: [9, 9, 9] }];
+  const frames = [
+    { upload_index: 0, file_name: 'photo_001.jpg', position: [10, 0, 0], segment: 0 },
+    { upload_index: 1, file_name: 'photo_002.jpg', position: [11, 0, 0], segment: 0 },
+    { upload_index: 2, file_name: 'photo_003.jpg', position: [12, 0, 0], segment: 1 },
+  ];
+  assert.deepEqual(pairCamerasWithPoses(cams, frames, 0), { src: [[10, 0, 0]], dst: [[0, 0, 0]] });
+  assert.equal(pairCamerasWithPoses(cams, frames, null).src.length, 2);
+});
+
+test('roomToScene: ARCore 바닥·벽을 모델 좌표로 옮긴다', () => {
+  const T0 = { s: 0.5, q: [0, 0, 0, 1], t: [0, 3, 0] };
+  const frames = [];
+  const cams = [];
+  for (let i = 0; i < 8; i++) {
+    const p = [Math.cos(i), 1.4 + 0.1 * Math.sin(3 * i), Math.sin(i) * 2];
+    frames.push({ upload_index: i, position: p, segment: 0 });
+    cams.push({ name: String(i + 1).padStart(5, '0'), position: applySimilarity(T0, p) });
+  }
+  const room = { segment: 0, floor_y: 0, walls: [[-2, -3, 2, -3]] };
+  const r = roomToScene(room, cams, frames);
+  close(r.floorY, 3, 1e-6);
+  close(r.scale, 0.5, 1e-6);
+  closeVec(r.walls[0], [-1, -1.5, 1, -1.5], 1e-6);
+  assert.equal(roomToScene(room, cams.slice(0, 3), frames), null, '짝이 적으면 끔');
+});
+
+test('collideWalls: 벽을 뚫지 못하고 따라 미끄러진다', () => {
+  const walls = [[-5, 0, 5, 0]]; // z = 0 벽
+  const p = collideWalls([1, 1.5, 0.05], walls, 0.3);
+  close(p[2], 0.3, 1e-9);
+  close(p[0], 1, 1e-9);
+  assert.deepEqual(collideWalls([1, 1.5, 2], walls, 0.3), [1, 1.5, 2]);
 });

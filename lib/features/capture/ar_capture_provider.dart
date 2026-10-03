@@ -1,5 +1,6 @@
 // lib/features/capture/ar_capture_provider.dart
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -418,6 +419,8 @@ class ArCaptureProvider extends ChangeNotifier {
       _nextIndex++;
       _addCoverageView(r, r.segment + _segmentOffset);
       await _storage.savePhotos(_scanId, _photos);
+      // 촬영 흐름을 늦추지 않게 기다리지 않는다
+      unawaited(_saveRoom(dir));
       _trigger.recordShot(
         position: r.position,
         rotation: r.rotation,
@@ -439,6 +442,15 @@ class ArCaptureProvider extends ChangeNotifier {
       _busy = false;
       _notify();
     }
+  }
+
+  /// 뷰어 걷기 충돌용 room.json 을 스캔 폴더에 쓴다(촬영할 때마다 최신으로).
+  Future<void> _saveRoom(Directory dir) async {
+    final json = _room.toRoomJson(_currentSegment);
+    if (json == null) return;
+    try {
+      await File('${dir.path}/room.json').writeAsString(jsonEncode(json));
+    } catch (_) {}
   }
 
   void _notify() {

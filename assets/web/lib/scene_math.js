@@ -276,3 +276,178 @@ export function estimateCameraOffset(cams, points) {
   }
   return { ok: camerasMatchScene(shifted(best), pts).ok, offset: best };
 }
+
+// ───── AR 공간(바닥·벽) → 모델 좌표 ─────
+// 촬영 때 ARCore 가 찾은 바닥 높이·벽 선분(room.json)과 사진별 ARCore 위치(poses.json)를 저장해 두고,
+// 같은 사진의 서버 카메라 위치(cameras.json → 정렬 후 frame.cams)와 짝지어 닮음 변환(크기·회전·이동)을 구한다.
+
+/** 4×4 대칭 행렬의 가장 큰 고유값의 고유벡터(야코비). */
+function largestEigenvector4(N) {
+  const a = N.map((r) => r.slice());
+  const v = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+  for (let sweep = 0; sweep < 60; sweep++) {
+    let off = 0;
+    for (let p = 0; p < 4; p++) for (let q = p + 1; q < 4; q++) off += a[p][q] * a[p][q];
+    if (off < 1e-20) break;
+    for (let p = 0; p < 4; p++) {
+      for (let q = p + 1; q < 4; q++) {
+        if (Math.abs(a[p][q]) < 1e-15) continue;
+        const theta = (a[q][q] - a[p][p]) / (2 * a[p][q]);
+        const t = Math.sign(theta || 1) / (Math.abs(theta) + Math.sqrt(theta * theta + 1));
+        const c = 1 / Math.sqrt(t * t + 1);
+        const s = t * c;
+        for (let k = 0; k < 4; k++) {
+          const akp = a[k][p], akq = a[k][q];
+          a[k][p] = c * akp - s * akq;
+          a[k][q] = s * akp + c * akq;
+        }
+        for (let k = 0; k < 4; k++) {
+          const apk = a[p][k], aqk = a[q][k];
+          a[p][k] = c * apk - s * aqk;
+          a[q][k] = s * apk + c * aqk;
+        }
+        for (let k = 0; k < 4; k++) {
+          const vkp = v[k][p], vkq = v[k][q];
+          v[k][p] = c * vkp - s * vkq;
+          v[k][q] = s * vkp + c * vkq;
+        }
+      }
+    }
+  }
+  let best = 0;
+  for (let i = 1; i < 4; i++) if (a[i][i] > a[best][best]) best = i;
+  return [v[0][best], v[1][best], v[2][best], v[3][best]];
+}
+
+function normalizeQ(q) {
+  const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+  return q.map((x) => x / l);
+}
+
+/**
+ * 점 짝 src[i] → dst[i] 의 닮음 변환 dst ≈ s·R·src + t (Horn 사원수 방법).
+ * @returns {s, q:[x,y,z,w], t, rms, spread} — rms 는 남은 오차, spread 는 dst 퍼짐(판단 기준)
+ */
+export function fitSimilarity(src, dst) {
+  const n = Math.min(src.length, dst.length);
+  if (n < 3) return null;
+  const mean = (pts) => mul(pts.reduce((acc, p) => add(acc, p), [0, 0, 0]), 1 / n);
+  const ms = mean(src.slice(0, n));
+  const md = mean(dst.slice(0, n));
+  const a = src.slice(0, n).map((p) => sub(p, ms));
+  const b = dst.slice(0, n).map((p) => sub(p, md));
+  const S = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (let i = 0; i < n; i++) for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) S[r][c] += a[i][r] * b[i][c];
+  const [Sxx, Sxy, Sxz] = S[0];
+  const [Syx, Syy, Syz] = S[1];
+  const [Szx, Szy, Szz] = S[2];
+  const N = [
+    [Sxx + Syy + Szz, Syz - Szy, Szx - Sxz, Sxy - Syx],
+    [Syz - Szy, Sxx - Syy - Szz, Sxy + Syx, Szx + Sxz],
+    [Szx - Sxz, Sxy + Syx, -Sxx + Syy - Szz, Syz + Szy],
+    [Sxy - Syx, Szx + Sxz, Syz + Szy, -Sxx - Syy + Szz],
+  ];
+  const e = largestEigenvector4(N); // [w, x, y, z]
+  const q = normalizeQ([e[1], e[2], e[3], e[0]]);
+  let num = 0;
+  let den = 0;
+  for (let i = 0; i < n; i++) {
+    num += dot(b[i], rotateVec(q, a[i]));
+    den += dot(a[i], a[i]);
+  }
+  if (den < 1e-12) return null;
+  const s = num / den;
+  const t = sub(md, mul(rotateVec(q, ms), s));
+  let err = 0;
+  let spread = 0;
+  for (let i = 0; i < n; i++) {
+    const p = add(mul(rotateVec(q, src[i]), s), t);
+    const d = sub(p, dst[i]);
+    err += dot(d, d);
+    spread += dot(b[i], b[i]);
+  }
+  return { s, q, t, rms: Math.sqrt(err / n), spread: Math.sqrt(spread / n) };
+}
+
+export function applySimilarity(T, p) {
+  return add(mul(rotateVec(T.q, p), T.s), T.t);
+}
+
+/**
+ * 서버 카메라 ↔ ARCore 포즈 짝짓기.
+ * 서버(gs_docker)는 업로드 순서대로 00000.jpg… 로 저장하고 frames 를 00001… 로 다시 매기므로
+ * 숫자 이름 n 은 업로드 순번 n-1 이다. 숫자가 아니면 파일 이름(확장자 빼고)으로 맞춘다.
+ * @param cams frame.cams ([{name, position}])
+ * @param frames poses.json frames ([{upload_index, file_name, position, segment}])
+ * @param segment room.json 의 segment(같은 ARCore 세션 좌표만 쓴다). null 이면 전부
+ */
+export function pairCamerasWithPoses(cams, frames, segment = null) {
+  const byIndex = new Map();
+  const byStem = new Map();
+  for (const f of frames || []) {
+    if (segment != null && f.segment !== segment) continue;
+    if (Number.isInteger(f.upload_index)) byIndex.set(f.upload_index, f);
+    if (f.file_name) byStem.set(String(f.file_name).replace(/\.[^.]+$/, ''), f);
+  }
+  const src = [];
+  const dst = [];
+  for (const c of cams || []) {
+    if (c.name == null) continue;
+    const name = String(c.name);
+    const f = /^\d+$/.test(name) ? byIndex.get(parseInt(name, 10) - 1) : byStem.get(name);
+    if (!f || !Array.isArray(f.position)) continue;
+    src.push(f.position);
+    dst.push(c.position);
+  }
+  return { src, dst };
+}
+
+/**
+ * room.json(ARCore 좌표) → 모델 좌표의 바닥 높이·벽 선분(XZ). 짝이 부족하거나 오차가 크면 null.
+ * @returns {floorY, walls: [[x0,z0,x1,z1]], scale, rmsRatio}
+ */
+export function roomToScene(room, cams, frames, { minPairs = 6, maxRmsRatio = 0.15 } = {}) {
+  if (!room || !Array.isArray(room.walls)) return null;
+  const { src, dst } = pairCamerasWithPoses(cams, frames, room.segment ?? null);
+  if (src.length < minPairs) return null;
+  const T = fitSimilarity(src, dst);
+  if (!T || !(T.s > 0) || T.spread < 1e-9 || T.rms / T.spread > maxRmsRatio) return null;
+  const fy = Number(room.floor_y);
+  const floorY = Number.isFinite(fy) ? applySimilarity(T, [0, fy, 0])[1] : null;
+  const y = Number.isFinite(fy) ? fy + 1 : 0;
+  const walls = room.walls.map((w) => {
+    const p0 = applySimilarity(T, [w[0], y, w[1]]);
+    const p1 = applySimilarity(T, [w[2], y, w[3]]);
+    return [p0[0], p0[2], p1[0], p1[2]];
+  });
+  return { floorY, walls, scale: T.s, rmsRatio: T.rms / T.spread };
+}
+
+/** 원(반지름 r)이 벽 선분에 박히지 않게 밀어낸다(벽 따라 미끄러짐). pos 는 [x, y, z], walls 는 XZ 선분. */
+export function collideWalls(pos, walls, r) {
+  let x = pos[0];
+  let z = pos[2];
+  for (let iter = 0; iter < 3; iter++) {
+    let moved = false;
+    for (const [x0, z0, x1, z1] of walls || []) {
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const len2 = dx * dx + dz * dz;
+      let k = len2 > 0 ? ((x - x0) * dx + (z - z0) * dz) / len2 : 0;
+      k = Math.max(0, Math.min(1, k));
+      const ex = x - (x0 + dx * k);
+      const ez = z - (z0 + dz * k);
+      const d = Math.hypot(ex, ez);
+      if (d < r) {
+        const len = Math.sqrt(len2 || 1);
+        const nx = d > 1e-9 ? ex / d : -dz / len;
+        const nz = d > 1e-9 ? ez / d : dx / len;
+        x += nx * (r - d);
+        z += nz * (r - d);
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  return [x, pos[1], z];
+}

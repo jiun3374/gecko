@@ -64,10 +64,11 @@ class LocalViewerServer {
     if (p == 'cameras.json') {
       return _serveFile(camerasPath, 'application/json; charset=utf-8');
     }
-    if (p == 'views.json') {
+    if (p == 'views.json' || p == 'poses.json' || p == 'room.json') {
+      // cameras.json 옆(스캔 폴더)에 있는 파일. poses·room 은 AR 촬영 때 앱이 쓴다(걷기 바닥·벽 충돌).
       final c = camerasPath;
-      final vp = c == null ? null : '${c.substring(0, c.lastIndexOf('/') + 1)}views.json';
-      return _serveFile(vp, 'application/json; charset=utf-8');
+      final f = c == null ? null : '${c.substring(0, c.lastIndexOf('/') + 1)}$p';
+      return _serveFile(f, 'application/json; charset=utf-8');
     }
     return shelf.Response.notFound('not found: $p');
   }

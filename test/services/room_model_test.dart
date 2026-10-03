@@ -147,4 +147,22 @@ void main() {
       expect(c[1].abs(), closeTo(1.5, 0.15));
     }
   });
+
+  test('room.json: 바닥 높이 + 인식된 벽 선분 + 방 윤곽 네 변', () {
+    final m = RoomModel();
+    expect(m.toRoomJson(0), isNull, reason: '바닥 전엔 없음');
+    m.updatePlanes([
+      horizontal(1, 0, -2, -1.5, 2, 1.5),
+      wall(2, [-2, -1.5], [2, -1.5], [0, 0, 1]),
+    ]);
+    m.addDepthPoints(wallPoints());
+    final j = m.toRoomJson(3)!;
+    expect(j['segment'], 3);
+    expect(j['floor_y'], 0);
+    final walls = (j['walls'] as List).cast<List<double>>();
+    // 인식된 벽 1개 + 윤곽 4변
+    expect(walls.length, 5);
+    expect(walls.first[1], closeTo(-1.5, 1e-6));
+    expect(walls.first[3], closeTo(-1.5, 1e-6));
+  });
 }
