@@ -3,6 +3,7 @@ import '../core/constants/feature_flags.dart';
 import '../models/photo.dart';
 import '../models/processing_status.dart';
 import '../models/scan_session.dart';
+import '../models/training_options.dart';
 import '../models/video.dart';
 import '../services/api_service.dart';
 import '../services/batch_uploader.dart';
@@ -46,6 +47,7 @@ class ScanRepository {
     required ScanSession session,
     required List<Photo> photos,
     Video? video,
+    TrainingOptions? training,
     void Function(double)? onProgress,
     void Function(int uploaded, int total)? onPhotoProgress,
     void Function(String scanId)? onScanCreated,
@@ -68,7 +70,7 @@ class ScanRepository {
         existingScanId: session.uploadScanId,
         photoPaths: photoPaths,
         posesPath: posesPath,
-        iterations: ApiConstants.defaultIterations,
+        iterations: training?.iterations ?? ApiConstants.defaultIterations,
         onScanCreated: onScanCreated,
         onProgress: (done, total) {
           onPhotoProgress?.call(done, total);
@@ -82,11 +84,13 @@ class ScanRepository {
     final jobId = video != null
         ? await _api.createJobFromVideo(
             videoPath: video.filePath,
+            training: training,
             onProgress: (p) => report(p * 0.95),
           )
         : await _api.createJobFromPhotos(
             photoPaths: photoPaths,
             posesPath: posesPath,
+            training: training,
             onProgress: (p) {
               report(p * 0.95);
               onPhotoProgress?.call(

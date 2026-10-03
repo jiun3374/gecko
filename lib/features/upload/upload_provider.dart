@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../../models/photo.dart';
 import '../../models/scan_session.dart';
 import '../../models/video.dart';
+import '../../models/training_options.dart';
 import '../../repositories/scan_repository.dart';
 import '../../services/local_storage_service.dart';
 import '../../services/video_compress_service.dart';
@@ -118,6 +119,7 @@ class UploadProvider extends ChangeNotifier {
     String scanId,
     ScanSession session, {
     void Function(String uploadScanId)? onUploadScanCreated,
+    TrainingOptions? training,
   }) async {
     if (_repository == null) {
       _uploadError = '서버 연결이 설정되지 않았습니다';
@@ -169,6 +171,7 @@ class UploadProvider extends ChangeNotifier {
         session: session,
         photos: _photos,
         video: uploadVideo,
+        training: training,
         onProgress: (progress) {
           _uploadProgress = progress;
           notifyListeners();

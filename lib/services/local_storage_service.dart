@@ -18,6 +18,8 @@ class LocalStorageService {
   static const _serverUrlKey = 'server_url';
   static const _serverTargetKey = 'server_target'; // 'team' | 'ours'
   static const _ourServerUrlKey = 'our_server_url';
+  static const _trainingPresetKey = 'training_preset';
+  static const _customTrainingKey = 'custom_training'; // 개발자 옵션: 'iterations,strategy' 또는 없음
   static const _themeModeKey = 'theme_mode';
   static const _onboardingSeenKey = 'onboarding_seen';
   static const _arIntroSeenKey = 'ar_capture_intro_seen';
@@ -185,6 +187,37 @@ class LocalStorageService {
   Future<void> saveServerTarget(String target) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_serverTargetKey, target);
+  }
+
+  /// 마지막으로 고른 품질 단계 이름(fast|standard|quality|custom). 기본 standard.
+  Future<String> loadTrainingPreset() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_trainingPresetKey) ?? 'standard';
+  }
+
+  Future<void> saveTrainingPreset(String name) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_trainingPresetKey, name);
+  }
+
+  /// 개발자 옵션 — 직접 설정한 학습 반복 수·방식. 꺼져 있으면 null.
+  Future<({int iterations, String strategy})?> loadCustomTraining() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_customTrainingKey);
+    if (raw == null) return null;
+    final parts = raw.split(',');
+    final it = int.tryParse(parts.first);
+    if (it == null) return null;
+    return (iterations: it, strategy: parts.length > 1 ? parts[1] : 'mcmc');
+  }
+
+  Future<void> saveCustomTraining(int? iterations, String strategy) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (iterations == null) {
+      await prefs.remove(_customTrainingKey);
+    } else {
+      await prefs.setString(_customTrainingKey, '$iterations,$strategy');
+    }
   }
 
   /// 우리 서버 주소(오라클/노트북). 아직 없으면 null.
