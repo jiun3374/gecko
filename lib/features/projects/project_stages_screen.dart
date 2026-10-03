@@ -11,6 +11,7 @@ import '../../core/constants/app_dimensions.dart';
 import '../../core/widgets/fade_slide_in.dart';
 import '../../core/widgets/gecko_app_bar.dart';
 import '../../core/widgets/gecko_dialog.dart';
+import '../../core/widgets/import_progress.dart';
 import '../../core/widgets/glass_card.dart';
 import '../../core/widgets/soft_card.dart';
 import '../../models/capture_mode.dart';
@@ -595,20 +596,41 @@ class _StageSection extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     final storage = LocalStorageService();
     FilePickerResult? result;
+    ImportProgress? progress;
+    void showProgress(String msg) {
+      if (progress == null && context.mounted) {
+        progress = ImportProgress.show(context, message: msg);
+      } else {
+        progress?.update(msg);
+      }
+    }
+
     try {
-      result = await FilePicker.platform.pickFiles(type: FileType.video);
+      // 고른 뒤 앱으로 가져오는(캐시 복사) 동안에도 진행 창을 띄운다
+      result = await FilePicker.platform.pickFiles(
+        type: FileType.video,
+        onFileLoading: (s) {
+          if (s == FilePickerStatus.picking) showProgress('영상 불러오는 중...');
+        },
+      );
     } catch (e) {
+      progress?.close();
       messenger.showSnackBar(SnackBar(content: Text('영상 선택 실패: $e')));
       return;
     }
-    if (result == null || result.files.isEmpty) return;
+    if (result == null || result.files.isEmpty) {
+      progress?.close();
+      return;
+    }
     final picked = result.files.first.path;
     if (picked == null) {
+      progress?.close();
       messenger.showSnackBar(
         const SnackBar(content: Text('선택한 영상 경로를 읽을 수 없습니다')),
       );
       return;
     }
+    showProgress('영상 준비 중...');
 
     final scanId = await home.createSession(
       scanName,
@@ -623,6 +645,7 @@ class _StageSection extends StatelessWidget {
     try {
       await File(picked).copy(destPath);
     } catch (e) {
+      progress?.close();
       messenger.showSnackBar(SnackBar(content: Text('영상 복사 실패: $e')));
       return;
     }
@@ -635,6 +658,7 @@ class _StageSection extends StatelessWidget {
     await storage.saveVideo(scanId, video);
     await home.updateSessionVideoPath(scanId, destPath);
     await home.updateSessionStatus(scanId, ScanStatus.readyToUpload);
+    progress?.close();
     if (context.mounted) context.push('/upload/$scanId');
   }
 
@@ -648,18 +672,35 @@ class _StageSection extends StatelessWidget {
   ) async {
     final messenger = ScaffoldMessenger.of(context);
     FilePickerResult? result;
+    ImportProgress? progress;
+    void showProgress(String msg, {double? value}) {
+      if (progress == null && context.mounted) {
+        progress = ImportProgress.show(context, message: msg);
+      }
+      progress?.update(msg, value: value);
+    }
+
     try {
+      // 여러 장을 고르면 앱으로 가져오는(캐시 복사) 데 몇 초 걸린다 → 그동안 진행 창
       result = await FilePicker.platform.pickFiles(
         type: FileType.image,
         allowMultiple: true,
+        onFileLoading: (s) {
+          if (s == FilePickerStatus.picking) showProgress('사진 불러오는 중...');
+        },
       );
     } catch (e) {
+      progress?.close();
       messenger.showSnackBar(SnackBar(content: Text('사진 선택 실패: $e')));
       return;
     }
-    if (result == null || result.files.isEmpty) return;
+    if (result == null || result.files.isEmpty) {
+      progress?.close();
+      return;
+    }
     final paths = result.files.map((f) => f.path).whereType<String>().toList();
     if (paths.length < 3) {
+      progress?.close();
       messenger.showSnackBar(
         const SnackBar(content: Text('사진은 3장 이상 골라 주세요 (30장 이상 권장)')),
       );
@@ -678,11 +719,13 @@ class _StageSection extends StatelessWidget {
     if (!await dir.exists()) await dir.create(recursive: true);
     final photos = <Photo>[];
     for (var i = 0; i < paths.length; i++) {
+      showProgress('사진 정리 중 ${i + 1} / ${paths.length}', value: (i + 1) / paths.length);
       final ext = paths[i].toLowerCase().endsWith('.png') ? 'png' : 'jpg';
       final dest = '${dir.path}/photo_${(i + 1).toString().padLeft(3, '0')}.$ext';
       try {
         await File(paths[i]).copy(dest);
       } catch (e) {
+        progress?.close();
         messenger.showSnackBar(SnackBar(content: Text('사진 복사 실패: $e')));
         return;
       }
@@ -695,6 +738,7 @@ class _StageSection extends StatelessWidget {
     }
     await storage.savePhotos(scanId, photos);
     await home.updateSessionStatus(scanId, ScanStatus.readyToUpload);
+    progress?.close();
     if (context.mounted) context.push('/upload/$scanId');
   }
 
