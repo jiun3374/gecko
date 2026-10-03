@@ -149,7 +149,7 @@ class _ProcessingScreenState extends State<ProcessingScreen>
             onPressed: () => context.go('/shell'),
           ),
         ),
-        body: GeckoBackdrop(
+        body: SafeArea(top: false, child: GeckoBackdrop(
           child: Center(
             child: Padding(
               padding: const EdgeInsets.all(GeckoDimensions.xl),
@@ -196,7 +196,7 @@ class _ProcessingScreenState extends State<ProcessingScreen>
               ),
             ),
           ),
-        ),
+        )),
       );
     }
 
@@ -208,7 +208,7 @@ class _ProcessingScreenState extends State<ProcessingScreen>
           onPressed: () => context.go('/shell'),
         ),
       ),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: Padding(
           padding: const EdgeInsets.all(GeckoDimensions.lg),
           child: Column(
@@ -341,7 +341,7 @@ class _ProcessingScreenState extends State<ProcessingScreen>
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 

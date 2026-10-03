@@ -16,7 +16,7 @@ class ReportsTabScreen extends StatelessWidget {
     final projects = context.watch<ProjectProvider>().projects;
     return Scaffold(
       appBar: AppBar(title: const Text('알림·보고서')),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: projects.isEmpty
             ? const Center(child: Text('프로젝트가 없습니다'))
             : ListView.separated(
@@ -60,7 +60,7 @@ class ReportsTabScreen extends StatelessWidget {
                   );
                 },
               ),
-      ),
+      )),
     );
   }
 }

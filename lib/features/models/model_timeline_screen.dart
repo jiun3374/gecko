@@ -41,7 +41,7 @@ class ModelTimelineScreen extends StatelessWidget {
             tooltip: '전/후 비교',
             onPressed: () => context.push('/compare/$projectId')),
       ]),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: scans.isEmpty
             ? const Center(child: Text('아직 3D 스캔이 없습니다'))
             : ListView.builder(
@@ -62,7 +62,7 @@ class ModelTimelineScreen extends StatelessWidget {
                           : null),
                 ),
               ),
-      ),
+      )),
       floatingActionButton: canScan
           ? FloatingActionButton.extended(
               onPressed: () => context.push('/project/$projectId/stages'),

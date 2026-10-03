@@ -36,7 +36,7 @@ class ScheduleScreen extends StatelessWidget {
     if (project == null) {
       return Scaffold(
           appBar: AppBar(title: const Text('일정')),
-          body: const Center(child: Text('현장을 찾을 수 없습니다')));
+          body: SafeArea(top: false, child: const Center(child: Text('현장을 찾을 수 없습니다'))));
     }
     final items = project.scheduleItems;
 
@@ -49,7 +49,7 @@ class ScheduleScreen extends StatelessWidget {
                   .seedSampleManagement(projectId),
               child: const Text('샘플 채우기')),
       ]),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(GeckoDimensions.md,
               GeckoDimensions.md, GeckoDimensions.md,
@@ -73,7 +73,7 @@ class ScheduleScreen extends StatelessWidget {
               for (final s in items) _itemCard(context, s, canEdit),
           ],
         ),
-      ),
+      )),
       floatingActionButton: canEdit
           ? FloatingActionButton.extended(
               onPressed: () => _editDialog(context, null),

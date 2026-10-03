@@ -45,7 +45,7 @@ class ProjectStagesScreen extends StatelessWidget {
     if (project == null) {
       return Scaffold(
         appBar: const GeckoAppBar(title: '현장'),
-        body: const Center(child: Text('현장을 찾을 수 없습니다')),
+        body: SafeArea(top: false, child: const Center(child: Text('현장을 찾을 수 없습니다'))),
       );
     }
 
@@ -73,7 +73,7 @@ class ProjectStagesScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(
             GeckoDimensions.md,
@@ -122,7 +122,7 @@ class ProjectStagesScreen extends StatelessWidget {
                 ),
           ],
         ),
-      ),
+      )),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showAddStageDialog(context),
         icon: const Icon(Icons.add),

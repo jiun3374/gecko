@@ -25,7 +25,7 @@ class ChatTabScreen extends StatelessWidget {
             onPressed: () => context.push('/files')),
         const SizedBox(width: 4),
       ]),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: projects.isEmpty
             ? const Center(child: Text('채팅할 프로젝트가 없습니다'))
             : ListView.separated(
@@ -83,7 +83,7 @@ class ChatTabScreen extends StatelessWidget {
                   );
                 },
               ),
-      ),
+      )),
     );
   }
 }

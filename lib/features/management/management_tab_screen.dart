@@ -21,7 +21,7 @@ class ManagementTabScreen extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('관리')),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(GeckoDimensions.md,
               GeckoDimensions.md, GeckoDimensions.md, GeckoDimensions.xxl),
@@ -75,7 +75,7 @@ class ManagementTabScreen extends StatelessWidget {
               ],
           ],
         ),
-      ),
+      )),
     );
   }
 

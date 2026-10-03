@@ -163,7 +163,7 @@ class _UploadScreenState extends State<UploadScreen> {
             ),
         ],
       ),
-      body: Column(
+      body: SafeArea(top: false, child: Column(
         children: [
           // Photo grid
           Expanded(
@@ -347,7 +347,7 @@ class _UploadScreenState extends State<UploadScreen> {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 

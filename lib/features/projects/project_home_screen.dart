@@ -45,7 +45,7 @@ class ProjectHomeScreen extends StatelessWidget {
           const SizedBox(width: 4),
         ],
       ),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(GeckoDimensions.md,
               GeckoDimensions.sm, GeckoDimensions.md, GeckoDimensions.xxl),
@@ -108,7 +108,7 @@ class ProjectHomeScreen extends StatelessWidget {
               ),
           ],
         ),
-      ),
+      )),
       floatingActionButton: canCreate
           ? FloatingActionButton.extended(
               onPressed: () => showNewProjectDialog(context),

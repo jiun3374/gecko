@@ -61,7 +61,7 @@ class _ProjectCompareScreenState extends State<ProjectCompareScreen> {
 
     return Scaffold(
       appBar: const GeckoAppBar(title: '비교'),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: photos.length < 2
             ? const _NeedMorePhotos()
             : Column(
@@ -82,7 +82,7 @@ class _ProjectCompareScreenState extends State<ProjectCompareScreen> {
                   ),
                 ],
               ),
-      ),
+      )),
     );
   }
 
