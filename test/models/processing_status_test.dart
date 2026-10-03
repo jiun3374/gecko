@@ -30,14 +30,32 @@ void main() {
     expect(ok.errorMessage, isNull);
   });
 
-  test('학습 스냅샷 필드', () {
+  test('학습 미리보기(preview) 파싱 — 서버 9/30 형식', () {
     final s = ProcessingStatusResponse.fromJson({
       'job_id': 'j6',
       'status': 'running',
-      'snapshot_url': '/jobs/j6/snapshot',
-      'snapshot_iteration': 3000,
+      'preview': {
+        'step': 3000,
+        'total': 15000,
+        'index': 4,
+        'splat_count': 200000,
+        'url': '/jobs/j6/preview?step=3000',
+        'views_url': '/jobs/j6/views',
+        'steps': [
+          {'step': 300, 'url': '/jobs/j6/preview?step=300'},
+          {'step': 750, 'url': '/jobs/j6/preview?step=750'},
+          {'step': 1500, 'url': '/jobs/j6/preview?step=1500'},
+          {'step': 3000, 'url': '/jobs/j6/preview?step=3000'},
+        ],
+      },
     });
-    expect(s.snapshotUrl, '/jobs/j6/snapshot');
-    expect(s.snapshotIteration, 3000);
+    final p = s.preview!;
+    expect(p.step, 3000);
+    expect(p.index, 4);
+    expect(p.ratio, closeTo(0.2, 1e-9));
+    expect(p.url, '/jobs/j6/preview?step=3000');
+    expect(p.viewsUrl, '/jobs/j6/views');
+    expect(p.stepCount, 4);
+    expect(ProcessingStatusResponse.fromJson({'job_id': 'j7', 'status': 'running', 'preview': null}).preview, isNull);
   });
 }

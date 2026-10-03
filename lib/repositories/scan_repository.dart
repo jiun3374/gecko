@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../core/constants/api_constants.dart';
 import '../core/constants/feature_flags.dart';
 import '../models/photo.dart';
@@ -101,10 +103,6 @@ class ScanRepository {
     return jobId;
   }
 
-  /// 서버 상대 경로(/jobs/..)를 전체 URL로. 이미 http(s)면 그대로.
-  String absoluteUrl(String path) =>
-      path.startsWith('http') ? path : '${_api.baseUrl}$path';
-
   /// 처리 상태 조회
   Future<ProcessingStatusResponse> checkStatus(String serverId) async {
     return _api.getProcessingStatus(serverId: serverId);
@@ -150,6 +148,29 @@ class ScanRepository {
       savePath: savePath,
     );
     return savePath;
+  }
+
+  /// 학습 미리보기 PLY → 스캔 폴더 preview_{step}.ply. 경로 반환.
+  Future<String> downloadPreview(String url, String scanId, int step) async {
+    final dir = await _storage.getScanDirectory(scanId);
+    if (!await dir.exists()) await dir.create(recursive: true);
+    final path = '${dir.path}/preview_$step.ply';
+    await _api.downloadModel(modelUrl: url, savePath: path);
+    return path;
+  }
+
+  /// 미리보기 PLY 정리(최종 모델을 받은 뒤). [keep] 은 남긴다.
+  Future<void> deletePreviews(String scanId, {String? keep}) async {
+    final dir = await _storage.getScanDirectory(scanId);
+    if (!await dir.exists()) return;
+    await for (final f in dir.list()) {
+      final name = f.path.split(RegExp(r'[\\/]')).last;
+      if (f is File && name.startsWith('preview_') && name.endsWith('.ply') && f.path != keep) {
+        try {
+          await f.delete();
+        } catch (_) {}
+      }
+    }
   }
 
   /// views.json(선택) — 있으면 모델 폴더에 저장, 없거나 실패해도 무시.

@@ -15,8 +15,11 @@ class ProcessingProvider extends ChangeNotifier {
   double _progress = 0.0;
   String _stage = '';
   String? _serverMessage;
-  String? _snapshotUrl;
-  int? _snapshotIteration;
+  TrainingPreview? _preview;
+  String? _previewPath;
+  int? _previewShownStep;
+  bool _previewBusy = false;
+  bool _previewViewsFetched = false;
   bool _isCompleted = false;
   bool _isFailed = false;
   String? _errorMessage;
@@ -47,9 +50,10 @@ class ProcessingProvider extends ChangeNotifier {
   /// 서버 안내 문구(대기 순번·처리 PC 꺼짐 등)
   String? get serverMessage => _serverMessage;
 
-  /// 학습 중 미리보기(전체 URL, 새 스냅샷마다 바뀜)와 그때의 학습 횟수
-  String? get snapshotUrl => _snapshotUrl;
-  int? get snapshotIteration => _snapshotIteration;
+  /// 학습 중 미리보기: 받은 PLY 로컬 경로(새 단계마다 바뀜)와 그 단계 정보
+  String? get previewPath => _previewPath;
+  TrainingPreview? get preview => _preview;
+  int? get previewShownStep => _previewShownStep;
   bool get isCompleted => _isCompleted;
   bool get isFailed => _isFailed;
   String? get errorMessage => _errorMessage;
@@ -84,15 +88,15 @@ class ProcessingProvider extends ChangeNotifier {
       _progress = status.progress;
       _stage = status.stage ?? '';
       _serverMessage = status.message;
-      if (status.snapshotUrl != null) {
-        final base = _repository.absoluteUrl(status.snapshotUrl!);
-        // 같은 주소로 새 이미지가 올 수 있어 학습 횟수로 캐시를 끊는다
-        _snapshotUrl = '$base${base.contains('?') ? '&' : '?'}it=${status.snapshotIteration ?? 0}';
-        _snapshotIteration = status.snapshotIteration;
+      if (status.preview != null && !status.isCompleted) {
+        _preview = status.preview;
+        unawaited(_fetchPreview(scanId));
       }
 
       if (status.isCompleted) {
         stopPolling();
+        // 최종 모델을 받으면 미리보기 파일은 필요 없다
+        unawaited(_repository.deletePreviews(scanId).catchError((_) {}));
         // WebView 뷰어가 PLY를 직접 렌더링하므로 PLY 단일 파일을 우선 받음.
         // GS 번들(.bytes 5개)은 PLY가 없을 때만 폴백.
         if (status.modelUrl != null) {
@@ -173,6 +177,32 @@ class ProcessingProvider extends ChangeNotifier {
       _errorMessage = '모델 다운로드 실패: $e';
     }
     notifyListeners();
+  }
+
+  /// 새 미리보기 단계가 있으면 받는다. 받는 중에 더 새 단계가 나오면 끝난 뒤 그것만 받는다(중간 건너뜀).
+  Future<void> _fetchPreview(String scanId) async {
+    if (_previewBusy) return;
+    _previewBusy = true;
+    try {
+      while (true) {
+        final p = _preview;
+        if (p == null || p.step == _previewShownStep || _isCompleted || _isFailed) break;
+        if (!_previewViewsFetched) {
+          await _repository.downloadViewsIfAny(p.viewsUrl, scanId);
+          _previewViewsFetched = true;
+        }
+        final path = await _repository.downloadPreview(p.url, scanId, p.step);
+        _previewPath = path;
+        _previewShownStep = p.step;
+        notifyListeners();
+        // 뷰어는 이전 단계를 이미 메모리에 올려 두었으니 파일은 새 단계만 남긴다
+        unawaited(_repository.deletePreviews(scanId, keep: path).catchError((_) {}));
+      }
+    } catch (e) {
+      debugPrint('미리보기 받기 실패(무시): $e');
+    } finally {
+      _previewBusy = false;
+    }
   }
 
   /// cameras.json은 옵션이므로 실패해도 전체 실패 처리하지 않음

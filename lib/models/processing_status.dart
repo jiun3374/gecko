@@ -15,9 +15,8 @@ class ProcessingStatusResponse {
   /// 카메라 메타데이터 JSON URL
   final String? camerasUrl;
 
-  /// 학습 중 미리보기 이미지(서버가 N회마다 렌더) URL과 그때의 학습 횟수. 없으면 null.
-  final String? snapshotUrl;
-  final int? snapshotIteration;
+  /// 학습 중 단계별 미리보기 PLY(서버 preview). 첫 미리보기 전에는 null.
+  final TrainingPreview? preview;
 
   /// 서버가 고른 시작 사진·이동 경로(views.json: {start:{name}, path:[{name}]}) URL.
   final String? viewsUrl;
@@ -43,8 +42,7 @@ class ProcessingStatusResponse {
     this.shUrl,
     this.camerasUrl,
     this.viewsUrl,
-    this.snapshotUrl,
-    this.snapshotIteration,
+    this.preview,
     this.modelUrl,
     this.estimatedRemainingSeconds,
     this.errorMessage,
@@ -81,8 +79,9 @@ class ProcessingStatusResponse {
         shUrl: json['sh_url'] as String?,
         camerasUrl: json['cameras_url'] as String?,
         viewsUrl: json['views_url'] as String?,
-        snapshotUrl: json['snapshot_url'] as String?,
-        snapshotIteration: (json['snapshot_iteration'] as num?)?.toInt(),
+        preview: json['preview'] is Map
+            ? TrainingPreview.fromJson(json['preview'] as Map)
+            : null,
         modelUrl: json['model_url'] as String? ??
             json['result_url'] as String?,
         estimatedRemainingSeconds:
@@ -104,5 +103,46 @@ class ProcessingStatusResponse {
     if (val is num) return val.toDouble();
     if (val is String) return double.tryParse(val) ?? 0.0;
     return 0.0;
+  }
+}
+
+/// 서버 학습 중 미리보기(GET /jobs/{id} 의 preview). 학습 2·5·10·20·35·50·75% 지점에 한 번씩.
+/// 미리보기 PLY 는 최종 모델과 같은 좌표(SH 제외, 최대 20만 개).
+class TrainingPreview {
+  final int step;
+  final int total;
+
+  /// 몇 번째 미리보기인지(1부터)
+  final int index;
+  final String url;
+  final String? viewsUrl;
+
+  /// 지금까지 나온 단계 수
+  final int stepCount;
+
+  const TrainingPreview({
+    required this.step,
+    required this.total,
+    required this.index,
+    required this.url,
+    this.viewsUrl,
+    required this.stepCount,
+  });
+
+  /// 학습 진행 비율(0~1)
+  double get ratio => total <= 0 ? 0 : (step / total).clamp(0.0, 1.0);
+
+  static TrainingPreview? fromJson(Map<dynamic, dynamic> m) {
+    final url = m['url'];
+    final step = (m['step'] as num?)?.toInt();
+    if (url is! String || step == null) return null;
+    return TrainingPreview(
+      step: step,
+      total: (m['total'] as num?)?.toInt() ?? 0,
+      index: (m['index'] as num?)?.toInt() ?? 0,
+      url: url,
+      viewsUrl: m['views_url'] as String?,
+      stepCount: (m['steps'] as List?)?.length ?? 0,
+    );
   }
 }

@@ -16,6 +16,7 @@ import '../../repositories/storage_repository.dart';
 import '../home/home_provider.dart';
 import '../projects/project_provider.dart';
 import 'processing_provider.dart';
+import 'widgets/training_preview_view.dart';
 
 class ProcessingScreen extends StatefulWidget {
   final String scanId;
@@ -215,11 +216,19 @@ class _ProcessingScreenState extends State<ProcessingScreen>
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               // 학습 미리보기(서버가 스냅샷을 주면) 또는 진행률 원형
-              if (provider.snapshotUrl != null && !provider.isFailed)
-                _SnapshotCard(
-                  url: provider.snapshotUrl!,
-                  iteration: provider.snapshotIteration,
-                  progress: provider.progress,
+              if (provider.previewPath != null &&
+                  !provider.isFailed &&
+                  !provider.isCompleted)
+                ConstrainedBox(
+                  // 정사각형 창 — 작은 화면에서도 아래 단계 목록이 들어가게 화면 높이의 36% 이하
+                  constraints: BoxConstraints(
+                      maxWidth: (MediaQuery.of(context).size.height * 0.36)
+                          .clamp(200.0, 360.0)),
+                  child: TrainingPreviewView(
+                    plyPath: provider.previewPath!,
+                    preview: provider.preview,
+                    progress: provider.progress,
+                  ),
                 )
               else
                 _ProgressHalo(
@@ -579,65 +588,5 @@ class _DownloadInfoCard extends StatelessWidget {
     if (bytes < 1024) return '$bytes B';
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
     return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
-  }
-}
-
-/// 학습 중 스냅샷: 새 이미지가 오면 부드럽게 바뀌고, 아래에 학습 횟수·진행률.
-class _SnapshotCard extends StatelessWidget {
-  const _SnapshotCard({required this.url, this.iteration, required this.progress});
-
-  final String url;
-  final int? iteration;
-  final double progress;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(GeckoDimensions.radiusLg),
-        border: Border.all(color: dark ? GeckoColors.darkDivider : GeckoColors.border),
-      ),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        AspectRatio(
-          aspectRatio: 4 / 3,
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 600),
-            child: Image.network(
-              url,
-              key: ValueKey(url),
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
-              errorBuilder: (_, __, ___) => const Center(
-                child: Icon(Icons.image_not_supported_outlined, color: GeckoColors.textSecondary),
-              ),
-            ),
-          ),
-        ),
-        LinearProgressIndicator(
-          value: progress.clamp(0.0, 1.0),
-          minHeight: 4,
-          color: GeckoColors.secondary,
-          backgroundColor: GeckoColors.secondary.withValues(alpha: 0.15),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(
-              horizontal: GeckoDimensions.md, vertical: GeckoDimensions.sm),
-          child: Row(children: [
-            const Icon(Icons.auto_awesome, size: 16, color: GeckoColors.secondary),
-            const SizedBox(width: 6),
-            Text(
-              iteration == null ? '학습 미리보기' : '학습 미리보기 · ${iteration!}회',
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-            ),
-            const Spacer(),
-            Text('${(progress * 100).round()}%',
-                style: const TextStyle(fontSize: 13, color: GeckoColors.textSecondary)),
-          ]),
-        ),
-      ]),
-    );
   }
 }

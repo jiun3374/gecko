@@ -708,6 +708,101 @@
       });
     });
 
+    // ───── 학습 중 미리보기 (처리 화면, ?mode=preview) ─────
+    // 서버 /jobs/{id}/preview 단계 PLY 를 천천히 돌려 보여준다. 좌표·cameraUp·시작 시점은 views.json 그대로.
+    // 단계가 바뀌면 updatePreview(url): 새 장면을 먼저 올리고 옛 장면을 지워 깜빡이지 않게(서버 가이드 4장).
+    let previewPending = null;
+    let previewBusy = false;
+
+    async function loadPreview(plyUrl) {
+      mode = 'preview';
+      let V = null;
+      try { const r = await fetch('/views.json'); if (r.ok) V = await r.json(); } catch (_) {}
+      let GS;
+      try {
+        ({ GS } = await importLibs());
+      } catch (err) {
+        showFallback('3D 뷰어 라이브러리 로드 실패\n\n' + (err && err.message ? err.message : err));
+        return;
+      }
+      const up = (V && Array.isArray(V.cameraUp)) ? V.cameraUp : [0, 1, 0];
+      const target = (V && V.orbit && Array.isArray(V.orbit.target)) ? V.orbit.target
+        : (V && V.start && Array.isArray(V.start.lookAt)) ? V.start.lookAt : [0, 0, 0];
+      // 시작 시점 방향에서 조금 물러나 방 전체가 보이게
+      let pos = (V && V.start && Array.isArray(V.start.position)) ? V.start.position : [0, 1.5, 3];
+      const back = [pos[0] - target[0], pos[1] - target[1], pos[2] - target[2]];
+      const len = Math.hypot(back[0], back[1], back[2]) || 1;
+      const far = Math.max(len * 1.5, (V && V.orbit && V.orbit.maxDistance) || 0);
+      pos = [target[0] + back[0] / len * far, target[1] + back[1] / len * far, target[2] + back[2] / len * far];
+
+      viewer = new GS.Viewer({
+        cameraUp: up,
+        initialCameraPosition: pos,
+        initialCameraLookAt: target,
+        useBuiltInControls: true,
+        rootElement: document.body,
+        sharedMemoryForWorkers: window.crossOriginIsolated === true,
+        gpuAcceleratedSort: false,
+        halfPrecisionCovariancesOnGPU: true,
+        maxScreenSpaceSplatSize: 512,
+        webXRMode: GS.WebXRMode.None,
+      });
+      viewer.checkForFocalPointChange = () => {};
+      try {
+        await viewer.addSplatScene(plyUrl, {
+          format: GS.SceneFormat.Ply, showLoadingUI: false, splatAlphaRemovalThreshold: 5,
+        });
+      } catch (err) {
+        showFallback('미리보기를 불러오지 못했어요');
+        return;
+      }
+      viewer.start();
+      window.setTheme(themeName);
+      const c = viewer.controls;
+      if (c) {
+        c.target.set(target[0], target[1], target[2]);
+        c.enablePan = false;
+        c.enableDamping = true;
+        c.dampingFactor = 0.08;
+        c.autoRotate = true;      // 천천히 한 바퀴씩
+        c.autoRotateSpeed = 0.9;
+        c.update();
+      }
+      setStatus('미리보기 로드 완료');
+    }
+
+    window.updatePreview = async function (plyUrl) {
+      previewPending = plyUrl;
+      if (previewBusy || !viewer) return;
+      previewBusy = true;
+      try {
+        while (previewPending) {
+          const url = previewPending;
+          previewPending = null;
+          while (viewer.isLoadingOrUnloading && viewer.isLoadingOrUnloading()) {
+            await new Promise((r) => setTimeout(r, 150));
+          }
+          const { GS } = await importLibs();
+          const old = viewer.getSceneCount();
+          await viewer.addSplatScene(url, {
+            format: GS.SceneFormat.Ply, showLoadingUI: false, splatAlphaRemovalThreshold: 5,
+          });
+          while (viewer.isLoadingOrUnloading && viewer.isLoadingOrUnloading()) {
+            await new Promise((r) => setTimeout(r, 100));
+          }
+          if (old > 0) await viewer.removeSplatScenes([...Array(old).keys()], false);
+        }
+      } catch (err) {
+        console.error('[preview] 교체 실패', err);
+      } finally {
+        previewBusy = false;
+      }
+    };
+
+    const pageMode = new URLSearchParams(location.search).get('mode');
+    if (pageMode === 'preview') {
+      loadPreview('/model.ply');
+    } else {
     setStatus('자동 로드 중...');
     // shelf 로컬 서버(http://localhost:PORT)에서 로드됐다고 가정.
     (async () => {
@@ -723,6 +818,7 @@
       window.viewsData = views; // 없으면 null → 촬영 순서대로
       window.loadModel('/model.ply', cameras);
     })();
+    }
   </script>
 </body>
 </html>
