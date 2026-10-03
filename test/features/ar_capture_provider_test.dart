@@ -137,7 +137,10 @@ void main() {
     final pts = <double>[];
     for (var i = 0; i < 40; i++) {
       final s = -1 + 2 * i / 39;
-      pts..addAll([2 * s, 1, -1.5])..addAll([2 * s, 1, 1.5])..addAll([-2, 1, 1.5 * s])..addAll([2, 1, 1.5 * s]);
+      // 벽은 바닥 근처부터 위까지 이어진다(높이 기둥 규칙)
+      for (final y in const [0.4, 1.0, 1.7]) {
+        pts..addAll([2 * s, y, -1.5])..addAll([2 * s, y, 1.5])..addAll([-2, y, 1.5 * s])..addAll([2, y, 1.5 * s]);
+      }
     }
     api.coverage.add(CoverageFrame(
       mode: 'depth',

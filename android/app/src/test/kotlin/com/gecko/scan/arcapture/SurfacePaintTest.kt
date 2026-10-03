@@ -131,42 +131,70 @@ class SurfacePaintTest {
     }
 
     @Test
-    fun depthSurfacesBecomeTilesFacingCamera() {
-        val p = SurfacePaint().apply { mode = SurfacePaint.MODE_SCAN }
-        val added = p.addSurfels(wallGrid(10, 8), 10, 8, floatArrayOf(0f, 1.5f, 0f))
-        assertTrue(added >= 30)
-        assertEquals(added, p.surfelCount)
+    fun depthSurfacesBecomeNonOverlappingGridTiles() {
+        val p = SurfacePaint().apply { mode = SurfacePaint.MODE_SCAN; usePlaneTiles = false }
+        val cam = floatArrayOf(0f, 1.5f, 0f)
+        // 한 번 본 면은 잡음일 수 있어 아직 안 그린다
+        assertEquals(0, p.addSurfels(wallGrid(10, 8), 10, 8, cam))
         val out = FloatArray(p.capacity * SurfacePaint.FLOATS_PER_CELL)
-        assertEquals(added * 6, p.buildVertices(out))
-        // 같은 곳을 다시 봐도 늘어나지 않는다
-        assertEquals(0, p.addSurfels(wallGrid(10, 8), 10, 8, floatArrayOf(0f, 1.5f, 0f)))
+        assertEquals(0, p.buildVertices(out))
+        // 두 번째 프레임에서 보인다
+        val shown = p.addSurfels(wallGrid(10, 8), 10, 8, cam)
+        assertTrue(shown >= 30)
+        val n = p.buildVertices(out) / 6
+        assertEquals(shown, n)
+        // 바둑판: 타일 중심의 x(벽을 따라)와 y(높이)는 10cm 칸 가운데(…05)에 놓이고, 서로 겹치지 않는다
+        val centers = HashSet<Pair<Int, Int>>()
+        for (i in 0 until n) {
+            var cx = 0f
+            var cy = 0f
+            for (k in 0 until 6) {
+                cx += out[(i * 6 + k) * SurfacePaint.FLOATS_PER_VERTEX] / 6
+                cy += out[(i * 6 + k) * SurfacePaint.FLOATS_PER_VERTEX + 1] / 6
+            }
+            val gx = Math.round((cx - 0.05f) * 1000) % 100
+            val gy = Math.round((cy - 0.05f) * 1000) % 100
+            assertEquals("x 칸 가운데", 0, (gx + 100) % 100)
+            assertEquals("y 칸 가운데", 0, (gy + 100) % 100)
+            assertTrue("겹침", centers.add(Math.round(cx * 100) to Math.round(cy * 100)))
+        }
     }
 
     @Test
     fun depthEdgesAndMissingPointsAreSkipped() {
-        val p = SurfacePaint()
+        val cam = floatArrayOf(0f, 1.5f, 0f)
         val w = wallGrid(10, 8)
         for (k in 0 until 3) w[(3 * 10 + 4) * 3 + k] = Float.NaN // 측정 없는 칸
-        val n = p.addSurfels(w, 10, 8, floatArrayOf(0f, 1.5f, 0f))
-        val full = SurfacePaint().addSurfels(wallGrid(10, 8), 10, 8, floatArrayOf(0f, 1.5f, 0f))
+        val p = SurfacePaint().apply { usePlaneTiles = false }
+        p.addSurfels(w, 10, 8, cam)
+        val n = p.addSurfels(w, 10, 8, cam)
+        val q = SurfacePaint().apply { usePlaneTiles = false }
+        q.addSurfels(wallGrid(10, 8), 10, 8, cam)
+        val full = q.addSurfels(wallGrid(10, 8), 10, 8, cam)
         assertTrue(n < full)
     }
 
     @Test
-    fun surfelsUnderPlaneTilesAreNotDrawnTwice() {
-        // 같은 자리에 인식된 벽 평면이 있으면 조각은 그리지 않는다
+    fun roomAngleFollowsTallWallsAndResetsGridBeforePhotos() {
+        val p = SurfacePaint().apply { usePlaneTiles = false }
+        // 30° 돌아간 방의 키 큰 벽(높이 0~2m)
+        val a = Math.toRadians(30.0).toFloat()
+        val n = floatArrayOf(kotlin.math.cos(a), 0f, kotlin.math.sin(a))
         val wall = SurfacePaint.PlaneInput(
             kind = SurfacePaint.WALL,
-            center = floatArrayOf(0f, 1.5f, -2f),
-            normal = floatArrayOf(0f, 0f, 1f),
-            polygon = floatArrayOf(-1f, 1f, -2f, 1f, 1f, -2f, 1f, 2f, -2f, -1f, 2f, -2f),
+            center = floatArrayOf(0f, 1f, 0f),
+            normal = n,
+            polygon = floatArrayOf(-n[2], 0f, n[0], n[2], 0f, -n[0], n[2], 2f, -n[0], -n[2], 2f, n[0]),
         )
-        val p = SurfacePaint().apply { mode = SurfacePaint.MODE_SCAN }
         p.updatePlanes(listOf(wall))
-        val planeTiles = p.activeCells.count { it.visible }
-        p.addSurfels(wallGrid(10, 8), 10, 8, floatArrayOf(0f, 1.5f, 0f))
-        val out = FloatArray(p.capacity * SurfacePaint.FLOATS_PER_CELL)
-        val drawn = p.buildVertices(out) / 6
-        assertTrue("plane=$planeTiles drawn=$drawn", drawn < planeTiles + 15)
+        assertEquals(30.0, Math.toDegrees(p.roomAngle.toDouble()), 0.5)
+        // 키 작은 가구 앞면(높이 0.5m)은 방향에 쓰지 않는다
+        val q = SurfacePaint()
+        val low = SurfacePaint.PlaneInput(
+            kind = SurfacePaint.WALL, center = floatArrayOf(0f, 0.3f, 0f), normal = n,
+            polygon = floatArrayOf(-n[2], 0f, n[0], n[2], 0f, -n[0], n[2], 0.5f, -n[0], -n[2], 0.5f, n[0]),
+        )
+        q.updatePlanes(listOf(low))
+        assertEquals(0f, q.roomAngle, 1e-6f)
     }
 }

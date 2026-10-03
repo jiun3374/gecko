@@ -100,7 +100,7 @@ class RoomOutline {
 List<List<List<double>>> wallSegmentsOf(List<ArPlane> planes) {
   final out = <List<List<double>>>[];
   for (final p in planes) {
-    if (p.kind != 'wall' || p.vertexCount < 2) continue;
+    if (p.kind != 'wall' || p.vertexCount < 2 || !isTallWallPlane(p, minHeight: 1.0)) continue;
     final nx = p.normal[0], nz = p.normal[2];
     final len = math.sqrt(nx * nx + nz * nz);
     if (len < 1e-6) continue;
@@ -112,13 +112,24 @@ List<List<List<double>>> wallSegmentsOf(List<ArPlane> planes) {
       lo = math.min(lo, s);
       hi = math.max(hi, s);
     }
-    if (hi - lo < 0.05) continue;
+    if (hi - lo < 0.5) continue;
     out.add([
       [cx + tx * lo, cz + tz * lo],
       [cx + tx * hi, cz + tz * hi],
     ]);
   }
   return out;
+}
+
+/// 세로 평면이 벽만큼 키가 큰지(가구 앞면·서랍장 제외)
+bool isTallWallPlane(ArPlane p, {double minHeight = 0.8}) {
+  var lo = double.infinity, hi = -double.infinity;
+  for (var i = 0; i < p.vertexCount; i++) {
+    final y = p.polygon[i * 3 + 1];
+    if (y < lo) lo = y;
+    if (y > hi) hi = y;
+  }
+  return hi - lo >= minHeight;
 }
 
 /// 공간 인식: ARCore 평면 + 깊이 점 → 바닥 높이와 방 윤곽.
@@ -131,8 +142,11 @@ class RoomModel {
 
   static const double _minFloorArea = 0.3;
   static const double _floorBand = 0.08;
-  static const double _wallBandLow = 0.3;
-  static const double _wallBandHigh = 1.8;
+  // 벽 판정(높이 기둥): 10cm 기둥에서 본 표면이 이 높이까지 올라가고, 이만큼 위아래로 이어져야 벽.
+  // 의자·책상·장난감 선반(대부분 1m 이하)은 빠진다. 천장(2.3m 위)은 셈하지 않는다.
+  static const double _wallTopMin = 1.5;
+  static const double _wallSpanMin = 0.8;
+  static const double _ceilingFrom = 2.3;
   static const int _minWallCellsForExtent = 30;
   static const double _sideBand = 0.25;
   static const int _minCellsPerSide = 8;
@@ -154,13 +168,16 @@ class RoomModel {
   List<List<double>> _floorCells = const [];
   List<List<double>> _wallCellsCache = const [];
 
-  /// 깊이로 본 바닥 칸 중심 [x, z] (10cm). 비출수록 채워진다 — 청사진 표시용. 바닥 전엔 빈 목록.
+  /// 청사진·바둑판의 방 방향(라디안). 벽 평면 → 벽 기둥 분포 → 0 순.
+  double get displayAngle => outline?.angle ?? _angleFromPlanes() ?? 0.0;
+
+  /// 깊이로 본 바닥 칸 중심 [x, z] — 방 방향 10cm 바둑판 칸 가운데(월드 좌표). 비출수록 채워진다. 바닥 전엔 빈 목록.
   List<List<double>> get floorCellsXZ {
     _refreshCells();
     return _floorCells;
   }
 
-  /// 깊이로 본 벽 높이대 칸 중심 [x, z] (10cm) — 실제 벽 라인을 따라 찍힌다.
+  /// 벽 기둥 칸 중심 [x, z] — 방 방향 바둑판(월드 좌표). 실제 벽 라인을 따라 찍히고 가구는 빠진다.
   List<List<double>> get wallCellsXZ {
     _refreshCells();
     return _wallCellsCache;
@@ -169,22 +186,57 @@ class RoomModel {
   void _refreshCells() {
     if (!_cellsDirty) return;
     _cellsDirty = false;
-    _wallCellsCache = _wallCells;
     final fy = floorY;
     if (fy == null) {
       _floorCells = const [];
+      _wallCellsCache = const [];
       return;
     }
+    final a = displayAngle;
+    _wallCellsCache = _tallColumns(a);
+    final ca = math.cos(a), sa = math.sin(a);
     final seen = <int>{};
     final out = <List<double>>[];
     for (final p in _voxels.values) {
       if ((p[1] - fy).abs() > _floorBand) continue;
-      final ix = (p[0] / cell).floor();
-      final iz = (p[2] / cell).floor();
-      if (!seen.add(ix * 1000003 + iz)) continue;
-      out.add([(ix + 0.5) * cell, (iz + 0.5) * cell]);
+      final is_ = ((p[0] * ca + p[2] * sa) / cell).floor();
+      final it = ((-p[0] * sa + p[2] * ca) / cell).floor();
+      if (!seen.add(is_ * 1000003 + it)) continue;
+      out.add(_gridCenterWorld(is_, it, ca, sa));
     }
     _floorCells = out;
+  }
+
+  /// 방 방향 바둑판 칸 (is, it) 가운데의 월드 [x, z]
+  List<double> _gridCenterWorld(int is_, int it, double ca, double sa) {
+    final s = (is_ + 0.5) * cell, t = (it + 0.5) * cell;
+    return [s * ca - t * sa, s * sa + t * ca];
+  }
+
+  /// 높이 기둥 규칙으로 벽인 칸들(방향 [angle] 바둑판, 월드 [x, z] 칸 가운데)
+  List<List<double>> _tallColumns(double angle) {
+    final fy = floorY;
+    if (fy == null) return const [];
+    final ca = math.cos(angle), sa = math.sin(angle);
+    final lo = <(int, int), double>{}, hi = <(int, int), double>{};
+    for (final p in _voxels.values) {
+      final h = p[1] - fy;
+      if (h < -0.1 || h > _ceilingFrom) continue;
+      final k = (
+        ((p[0] * ca + p[2] * sa) / cell).floor(),
+        ((-p[0] * sa + p[2] * ca) / cell).floor(),
+      );
+      lo[k] = math.min(lo[k] ?? h, h);
+      hi[k] = math.max(hi[k] ?? h, h);
+    }
+    final out = <List<double>>[];
+    for (final k in hi.keys) {
+      final top = hi[k]!, bottom = lo[k]!;
+      if (top < _wallTopMin || top - bottom < _wallSpanMin) continue;
+      final (is_, it) = k;
+      out.add(_gridCenterWorld(is_, it, ca, sa));
+    }
+    return out;
   }
 
   /// 깊이 샘플(커버리지 격자)을 10cm 칸으로 모은다.
@@ -210,22 +262,8 @@ class RoomModel {
     return best;
   }
 
-  /// 벽 높이대(바닥+0.3~1.8m)의 XZ 칸 중심들
-  List<List<double>> get _wallCells {
-    final fy = floorY;
-    if (fy == null) return const [];
-    final seen = <int>{};
-    final out = <List<double>>[];
-    for (final p in _voxels.values) {
-      final h = p[1] - fy;
-      if (h < _wallBandLow || h > _wallBandHigh) continue;
-      final ix = (p[0] / cell).floor();
-      final iz = (p[2] / cell).floor();
-      if (!seen.add(ix * 1000003 + iz)) continue;
-      out.add([(ix + 0.5) * cell, (iz + 0.5) * cell]);
-    }
-    return out;
-  }
+  /// 벽 칸(높이 기둥 규칙, 월드 축 바둑판) — 방 방향·크기 추정용
+  List<List<double>> get _wallCells => _tallColumns(0);
 
   int get wallCellCount => _wallCells.length;
 
@@ -333,7 +371,7 @@ class RoomModel {
     var sx = 0.0, sy = 0.0;
     var n = 0;
     for (final p in _planes) {
-      if (p.kind != 'wall') continue;
+      if (p.kind != 'wall' || !isTallWallPlane(p)) continue;
       final nx = p.normal[0], nz = p.normal[2];
       if (nx * nx + nz * nz < 1e-6) continue;
       final a = math.atan2(nz, nx) * 4;

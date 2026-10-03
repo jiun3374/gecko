@@ -321,6 +321,7 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
                     planes: p.planes?.planes ?? const [],
                     floorCells: p.floorCellsXZ,
                     wallCells: p.wallCellsXZ,
+                    angle: p.roomAngle,
                   ),
                 ),
               ),

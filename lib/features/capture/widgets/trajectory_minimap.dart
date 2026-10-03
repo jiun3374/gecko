@@ -20,6 +20,7 @@ class TrajectoryMinimap extends StatelessWidget {
     this.planes = const [],
     this.floorCells = const [],
     this.wallCells = const [],
+    this.angle = 0,
   });
 
   final List<List<double>> shots;
@@ -27,9 +28,11 @@ class TrajectoryMinimap extends StatelessWidget {
   final List<double>? heading;
   final double size;
 
-  /// 깊이로 본 바닥 칸·벽 칸 중심 [x, z] (10cm)
   final List<List<double>> floorCells;
   final List<List<double>> wallCells;
+
+  /// 방 방향(라디안). 이만큼 돌려 그려 벽이 화면과 나란하게(실제 평면도처럼) 보인다.
+  final double angle;
 
   /// ARCore 평면(바닥·벽) — 바닥은 채우고 벽은 선으로
   final List<ArPlane> planes;
@@ -56,15 +59,38 @@ class TrajectoryMinimap extends StatelessWidget {
       ),
       child: CustomPaint(
         painter: _MinimapPainter(shots, current, heading, floorCells, wallCells,
-            floorPolygons(planes), wallSegments(planes)),
+            floorPolygons(planes), wallSegments(planes), angle),
       ),
     );
   }
 }
 
 class _MinimapPainter extends CustomPainter {
-  _MinimapPainter(this.shots, this.current, this.heading, this.floorCells, this.wallCells,
-      this.floors, this.walls);
+  _MinimapPainter(List<List<double>> shots, List<double>? current, List<double>? heading,
+      List<List<double>> floorCells, List<List<double>> wallCells,
+      List<List<List<double>>> floors, List<List<List<double>>> walls, this.angle)
+      : shots = _rot(shots, angle),
+        current = current == null ? null : _r(current, angle),
+        heading = heading == null ? null : _r(heading, angle),
+        floorCells = _rot(floorCells, angle),
+        wallCells = _rot(wallCells, angle),
+        floors = [for (final f in floors) _rot(f, angle)],
+        walls = [for (final w in walls) _rot(w, angle)],
+        _srcFloorCells = floorCells,
+        _srcWallCells = wallCells;
+
+  final double angle;
+  final List<List<double>> _srcFloorCells;
+  final List<List<double>> _srcWallCells;
+
+  /// 월드 [x, z] → 방 좌표 [s, t]
+  static List<double> _r(List<double> p, double a) {
+    final c = math.cos(a), s = math.sin(a);
+    return [p[0] * c + p[1] * s, -p[0] * s + p[1] * c];
+  }
+
+  static List<List<double>> _rot(List<List<double>> pts, double a) =>
+      a == 0 ? pts : [for (final p in pts) _r(p, a)];
 
   final List<List<double>> shots;
   final List<double>? current;
@@ -170,8 +196,9 @@ class _MinimapPainter extends CustomPainter {
   @override
   bool shouldRepaint(_MinimapPainter old) =>
       old.shots.length != shots.length ||
-      !identical(old.floorCells, floorCells) ||
-      !identical(old.wallCells, wallCells) ||
+      !identical(old._srcFloorCells, _srcFloorCells) ||
+      !identical(old._srcWallCells, _srcWallCells) ||
+      old.angle != angle ||
       old.floors.length != floors.length ||
       old.walls.length != walls.length ||
       old.current != current ||

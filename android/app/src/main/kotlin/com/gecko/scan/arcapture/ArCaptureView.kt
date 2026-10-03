@@ -194,6 +194,8 @@ class ArCaptureView(
             if (s.isDepthModeSupported(Config.DepthMode.AUTOMATIC)) {
                 depthMode = Config.DepthMode.AUTOMATIC
                 depthSupported = true
+                // 깊이가 되면 표면 타일(방 방향 바둑판)만 그린다 — 평면 타일과 줄이 어긋나 겹쳐 보이지 않게
+                surfaceView.queueEvent { paint.usePlaneTiles = false }
             }
         }
         s.configure(config)

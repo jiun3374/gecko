@@ -30,7 +30,9 @@ CoverageFrame wallPoints({double angle = 0, int n = 40}) {
   final pts = <double>[];
   void add(double x, double z) {
     final c = math.cos(angle), s = math.sin(angle);
-    pts.addAll([x * c - z * s, 1.0, x * s + z * c]);
+    for (final y in const [0.4, 1.0, 1.7]) {
+      pts.addAll([x * c - z * s, y, x * s + z * c]);
+    }
   }
 
   for (var i = 0; i < n; i++) {
@@ -191,5 +193,44 @@ void main() {
     expect(m.floorCellsXZ.length, greaterThanOrEqualTo(120)); // 200점 → 10cm 칸(경계 반올림으로 일부 겹침)
     expect(m.wallCellsXZ, isNotEmpty);
     expect(identical(m.floorCellsXZ, m.floorCellsXZ), isTrue, reason: '바뀌기 전엔 같은 목록(다시 그리기 줄임)');
+  });
+
+  test('벽 판정(높이 기둥): 가구(1m 이하)는 벽이 아니고, 키 작은 세로 평면도 벽 선이 아니다', () {
+    final pts = <double>[];
+    // 책상: (0.5, 0.5) 근처, 높이 0.1~0.8m
+    for (final y in const [0.1, 0.4, 0.8]) {
+      pts.addAll([0.52, y, 0.52]);
+    }
+    // 벽: (1.95, 0.05), 높이 0.3~1.9m
+    for (final y in const [0.3, 1.0, 1.9]) {
+      pts.addAll([1.95, y, 0.05]);
+    }
+    final m = RoomModel()
+      ..updatePlanes([
+        horizontal(1, 0, -2, -2, 2, 2),
+        wall(2, [0, 1], [0.6, 1], [0, 0, -1]), // 정상 벽(높이 0~2)
+        ArPlane(
+          id: 3,
+          kind: 'wall',
+          center: const [0.5, 0.3, 0.8],
+          normal: const [0, 0, -1],
+          polygon: Float32List.fromList([0.2, 0, 0.8, 0.8, 0, 0.8, 0.8, 0.6, 0.8, 0.2, 0.6, 0.8]), // 서랍장 앞면
+        ),
+      ])
+      ..addDepthPoints(CoverageFrame(
+        mode: 'depth',
+        cols: pts.length ~/ 3,
+        rows: 1,
+        world: Float32List.fromList(pts),
+        screen: Float32List(pts.length ~/ 3 * 2),
+        position: const [0, 1.4, 0],
+        rotation: const [0, 0, 0, 1],
+        timestampNs: 1,
+        segment: 0,
+      ));
+    final walls = m.wallCellsXZ;
+    expect(walls.where((c) => (c[0] - 0.55).abs() < 0.1 && (c[1] - 0.55).abs() < 0.1), isEmpty, reason: '책상');
+    expect(walls.where((c) => (c[0] - 1.95).abs() < 0.1 && (c[1] - 0.05).abs() < 0.1), hasLength(1), reason: '벽');
+    expect(wallSegmentsOf(m.planes), hasLength(1), reason: '서랍장 앞면 제외');
   });
 }
