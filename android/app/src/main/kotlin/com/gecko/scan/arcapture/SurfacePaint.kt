@@ -56,8 +56,15 @@ class SurfacePaint(
         private const val SURFEL_MAX_DEPTH = 3.5f // 멀수록 깊이 오차가 커서 칠하지 않는다
         /** 울퉁불퉁한 표면(이불·옷 더미) 제외: 십자 이웃과 대각 이웃으로 구한 두 법선이 이보다 다르면 건너뜀 */
         private const val ROUGH_COS = 0.94f // 약 20°
-        /** 같은 면이라도 이만큼(25cm) 앞뒤로 떨어지면 다른 층(바닥과 탁자 윗면 등) */
-        private const val FACE_LAYER = 0.25f
+        // 방의 뼈대(바닥·벽)만 칠한다 — 가구·옷 더미·천장은 칠하지 않는다
+        /** 바닥: 인식된 바닥 높이에서 이만큼 안의 위를 향한 표면 */
+        private const val FLOOR_BAND = 0.1f
+        /** 벽 줄: 같은 줄에서 이만큼 안쪽 깊이는 같은 벽(오차로 두 겹이 되지 않게), 더 떨어지면 다른 면 */
+        private const val WALL_MERGE = 0.2f
+        /** 벽 판정(높이 기둥): 바닥에서 이 높이까지 올라가고 */
+        private const val WALL_TOP_MIN = 1.5f
+        /** 위아래로 이만큼 이어진 세로 표면 줄만 벽 */
+        private const val WALL_SPAN_MIN = 0.8f
         /** 잡음 제거: 서로 다른 깊이 프레임에서 이 횟수 이상 본 면만 그린다 */
         private const val FACE_MIN_HITS = 2
         /** 방 방향이 이보다 많이 바뀌면(촬영 전) 바둑판을 다시 깐다 */
@@ -100,6 +107,19 @@ class SurfacePaint(
         val depth: DepthSample?,
     )
 
+    /** 벽 한 줄(세로 10cm 띠): 같은 벽이면 깊이를 하나로(평균) 묶고, 본 높이 범위로 벽인지 판정 */
+    class WallColumn(var meanD: Float) {
+        var n = 0
+        var minY = Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
+        fun add(d: Float, y: Float) {
+            n++
+            meanD += (d - meanD) / n
+            if (y < minY) minY = y
+            if (y > maxY) maxY = y
+        }
+    }
+
     class Cell(val key: Long) {
         val center = FloatArray(3)
         val normal = FloatArray(3)
@@ -118,9 +138,13 @@ class SurfacePaint(
         /** 깊이로 만든 표면 타일 */
         var surfel = false
 
-        /** 표면 타일: 본 프레임 수와 면까지 거리 합(평균 깊이) */
+        /** 표면 타일: 본 프레임 수, 면 축·방향, 바둑판 칸, 벽이면 속한 벽 줄 */
         var hits = 0
-        var depthSum = 0f
+        var faceAxis = AXIS_Y
+        var faceSign = 1
+        var ga = 0
+        var gb = 0
+        var wall: WallColumn? = null
         val dirs = ArrayList<FloatArray>(CAP)
         val level get() = min(2, dirs.size)
 
@@ -159,8 +183,11 @@ class SurfacePaint(
     private val cache = HashMap<Long, Cell>()
     private val active = ArrayList<Cell>()
 
-    /** 표면 타일: 면 키(축·방향·층·바둑판 칸) → 칸. 한 칸의 한 면에는 타일이 하나뿐이라 겹치지 않는다. */
+    /** 표면 타일: 면 키(축·방향·벽 줄 번호·바둑판 칸) → 칸. 한 칸의 한 면에는 타일이 하나뿐이라 겹치지 않는다. */
     private val surfels = HashMap<Long, Cell>()
+
+    /** 벽 줄: (축, 방향, 가로 칸) → 깊이가 다른 면들(보통 1개) */
+    private val wallColumns = HashMap<Long, ArrayList<WallColumn>>()
 
     /** false 면 ARCore 평면 타일을 그리지 않는다(깊이 지원 기기: 표면 타일만으로 바둑판을 맞춘다). */
     var usePlaneTiles = true
@@ -193,6 +220,7 @@ class SurfacePaint(
         cache.clear()
         active.clear()
         surfels.clear()
+        wallColumns.clear()
         views.clear()
         roomAngle = 0f
         floorY = null
@@ -245,6 +273,7 @@ class SurfacePaint(
         if (diff > ANGLE_RESET_RAD) {
             roomAngle = angle
             surfels.clear()
+            wallColumns.clear()
             dirty = true
         }
     }
@@ -347,23 +376,46 @@ class SurfacePaint(
                     AXIS_S -> if (ns >= 0) 1 else -1
                     else -> if (nt >= 0) 1 else -1
                 }
-                // 면까지 거리(d)와 면 안의 바둑판 칸(a, b)
-                val d: Float
+                // 바닥(위를 향함, 바닥 높이 ±10cm) 또는 벽(세로)만. 천장·가구 윗면은 건너뛴다.
+                val fy = floorY ?: continue
                 val a: Int
                 val b: Int
+                var col: WallColumn? = null
+                var colIdx = 0
                 when (axis) {
-                    AXIS_Y -> { d = py; a = floor(ps / cell).toInt(); b = floor(pt / cell).toInt() }
-                    AXIS_S -> { d = ps; a = floor(pt / cell).toInt(); b = floor(py / cell).toInt() }
-                    else -> { d = pt; a = floor(ps / cell).toInt(); b = floor(py / cell).toInt() }
+                    AXIS_Y -> {
+                        if (sign < 0 || abs(py - fy) > FLOOR_BAND) continue
+                        a = floor(ps / cell).toInt()
+                        b = floor(pt / cell).toInt()
+                    }
+                    else -> {
+                        val d = if (axis == AXIS_S) ps else pt
+                        a = floor((if (axis == AXIS_S) pt else ps) / cell).toInt()
+                        b = floor(py / cell).toInt()
+                        if (py < fy - 0.05f) continue
+                        // 같은 벽 줄에서 20cm 안의 면에 합친다(없으면 새 면)
+                        val list = wallColumns.getOrPut(faceKey(axis, sign, 0, a, 0)) { ArrayList(1) }
+                        colIdx = list.indexOfFirst { abs(it.meanD - d) < WALL_MERGE }
+                        if (colIdx < 0) {
+                            list.add(WallColumn(d))
+                            colIdx = list.size - 1
+                        }
+                        col = list[colIdx]
+                        col.add(d, py)
+                    }
                 }
-                val layer = (d / FACE_LAYER).roundToInt()
-                val fk = faceKey(axis, sign, layer, a, b)
+                val fk = faceKey(axis, sign, colIdx, a, b)
                 if (!frameSeen.add(fk)) continue
-                val f = surfels.getOrPut(fk) { newFace(fk, axis, sign) }
+                val f = surfels.getOrPut(fk) {
+                    newFace(fk, axis, sign).also {
+                        it.ga = a
+                        it.gb = b
+                        it.wall = col
+                    }
+                }
                 f.hits++
-                f.depthSum += d
-                placeFace(f, axis, sign, a, b)
-                if (f.hits > FACE_MIN_HITS) moved = true // 평균 깊이가 바뀌어 위치가 조금 움직임
+                placeFace(f)
+                if (f.hits > FACE_MIN_HITS) moved = true
                 if (f.hits == FACE_MIN_HITS) {
                     pendingRecount.add(f)
                     shown++
@@ -378,6 +430,8 @@ class SurfacePaint(
 
     private fun newFace(key: Long, axis: Int, sign: Int): Cell = Cell(key).apply {
         surfel = true
+        faceAxis = axis
+        faceSign = sign
         extended = false
         confirmed = true
         visible = true
@@ -395,12 +449,16 @@ class SurfacePaint(
         axisV.set(v[0] * half, v[1] * half, v[2] * half)
     }
 
-    /** 타일 중심: 면 안은 바둑판 칸 가운데, 면까지 거리는 본 값의 평균(+살짝 띄움) */
-    private fun placeFace(f: Cell, axis: Int, sign: Int, a: Int, b: Int) {
-        val d = f.depthSum / f.hits + sign * SURFACE_LIFT
-        val ca = (a + 0.5f) * cell
-        val cb = (b + 0.5f) * cell
-        val (s, y, tt) = when (axis) {
+    /** 타일 중심: 면 안은 바둑판 칸 가운데, 바닥은 바닥 높이, 벽은 그 벽 줄의 평균 깊이(한 벽은 한 평면) */
+    private fun placeFace(f: Cell) {
+        val fy = floorY ?: return
+        val d = when (f.faceAxis) {
+            AXIS_Y -> fy
+            else -> f.wall?.meanD ?: return
+        } + f.faceSign * SURFACE_LIFT
+        val ca = (f.ga + 0.5f) * cell
+        val cb = (f.gb + 0.5f) * cell
+        val (s, y, tt) = when (f.faceAxis) {
             AXIS_Y -> Triple(ca, d, cb)
             AXIS_S -> Triple(d, cb, ca)
             else -> Triple(ca, cb, d)
@@ -408,6 +466,13 @@ class SurfacePaint(
         val c = cos(roomAngle)
         val sn = sin(roomAngle)
         f.center.set(s * c - tt * sn, y, s * sn + tt * c)
+    }
+
+    /** 벽 줄이 벽만큼 키가 큰지(바닥 근처부터 1.5m+, 0.8m 이상 이어짐) — 의자·건조대·옷 더미 제외 */
+    private fun isTallWall(col: WallColumn?): Boolean {
+        val fy = floorY ?: return false
+        col ?: return false
+        return col.maxY - fy >= WALL_TOP_MIN && col.maxY - col.minY >= WALL_SPAN_MIN
     }
 
     private fun faceKey(axis: Int, sign: Int, layer: Int, a: Int, b: Int): Long =
@@ -419,7 +484,9 @@ class SurfacePaint(
 
     /** 그릴 표면 타일(충분히 본 것) */
     private fun drawableSurfels(): Sequence<Cell> =
-        surfels.values.asSequence().filter { it.hits >= FACE_MIN_HITS }
+        surfels.values.asSequence().filter {
+            it.hits >= FACE_MIN_HITS && (it.faceAxis == AXIS_Y || isTallWall(it.wall))
+        }
 
     private fun valid(w: FloatArray, i: Int) = !w[i * 3].isNaN()
 
@@ -625,6 +692,7 @@ class SurfacePaint(
     /** 정점(xyz rgba, 삼각형 2개/칸)을 [out]에 채우고 정점 수를 돌려준다. */
     fun buildVertices(out: FloatArray): Int {
         flushRecount()
+        for (c in surfels.values) if (c.wall != null) placeFace(c)
         dirty = false
         if (mode == MODE_OFF) return 0
         var o = 0
