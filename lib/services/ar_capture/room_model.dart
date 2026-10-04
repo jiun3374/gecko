@@ -193,18 +193,33 @@ class RoomModel {
       return;
     }
     final a = displayAngle;
-    _wallCellsCache = _tallColumns(a);
     final ca = math.cos(a), sa = math.sin(a);
-    final seen = <int>{};
+    final floorKeys = <(int, int)>{};
     final out = <List<double>>[];
     for (final p in _voxels.values) {
       if ((p[1] - fy).abs() > _floorBand) continue;
-      final is_ = ((p[0] * ca + p[2] * sa) / cell).floor();
-      final it = ((-p[0] * sa + p[2] * ca) / cell).floor();
-      if (!seen.add(is_ * 1000003 + it)) continue;
-      out.add(_gridCenterWorld(is_, it, ca, sa));
+      final k = (
+        ((p[0] * ca + p[2] * sa) / cell).floor(),
+        ((-p[0] * sa + p[2] * ca) / cell).floor(),
+      );
+      if (!floorKeys.add(k)) continue;
+      out.add(_gridCenterWorld(k.$1, k.$2, ca, sa));
     }
     _floorCells = out;
+    // 얇은 벽선: 깊이 오차로 두껍게 찍힌 벽 칸 중 방 안쪽(본 바닥과 맞닿은) 한 줄만 남긴다
+    final walls = _tallColumnKeys(a);
+    bool touchesFloor((int, int) k) {
+      for (var dx = -1; dx <= 1; dx++) {
+        for (var dz = -1; dz <= 1; dz++) {
+          if (floorKeys.contains((k.$1 + dx, k.$2 + dz))) return true;
+        }
+      }
+      return false;
+    }
+    _wallCellsCache = [
+      for (final k in walls)
+        if (floorKeys.isEmpty || touchesFloor(k)) _gridCenterWorld(k.$1, k.$2, ca, sa),
+    ];
   }
 
   /// 방 방향 바둑판 칸 (is, it) 가운데의 월드 [x, z]
@@ -215,8 +230,14 @@ class RoomModel {
 
   /// 높이 기둥 규칙으로 벽인 칸들(방향 [angle] 바둑판, 월드 [x, z] 칸 가운데)
   List<List<double>> _tallColumns(double angle) {
+    final ca = math.cos(angle), sa = math.sin(angle);
+    return [for (final k in _tallColumnKeys(angle)) _gridCenterWorld(k.$1, k.$2, ca, sa)];
+  }
+
+  /// 높이 기둥 규칙으로 벽인 칸의 바둑판 번호 (s, t)
+  Set<(int, int)> _tallColumnKeys(double angle) {
     final fy = floorY;
-    if (fy == null) return const [];
+    if (fy == null) return const {};
     final ca = math.cos(angle), sa = math.sin(angle);
     final lo = <(int, int), double>{}, hi = <(int, int), double>{};
     for (final p in _voxels.values) {
@@ -229,14 +250,10 @@ class RoomModel {
       lo[k] = math.min(lo[k] ?? h, h);
       hi[k] = math.max(hi[k] ?? h, h);
     }
-    final out = <List<double>>[];
-    for (final k in hi.keys) {
-      final top = hi[k]!, bottom = lo[k]!;
-      if (top < _wallTopMin || top - bottom < _wallSpanMin) continue;
-      final (is_, it) = k;
-      out.add(_gridCenterWorld(is_, it, ca, sa));
-    }
-    return out;
+    return {
+      for (final k in hi.keys)
+        if (hi[k]! >= _wallTopMin && hi[k]! - lo[k]! >= _wallSpanMin) k,
+    };
   }
 
   /// 깊이 샘플(커버리지 격자)을 10cm 칸으로 모은다.

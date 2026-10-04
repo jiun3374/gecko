@@ -171,9 +171,10 @@ void main() {
   test('청사진: 깊이로 본 바닥 칸과 벽 칸 (바닥 인식 전엔 바닥 칸 없음)', () {
     final m = RoomModel();
     final floorPts = <double>[];
-    for (var i = 0; i < 20; i++) {
-      for (var j = 0; j < 10; j++) {
-        floorPts.addAll([-1 + i * 0.1, 0.02, -0.5 + j * 0.1]);
+    // 방 전체 바닥(벽 바로 앞까지)
+    for (var i = 0; i <= 40; i++) {
+      for (var j = 0; j <= 30; j++) {
+        floorPts.addAll([-2 + i * 0.1, 0.02, -1.5 + j * 0.1]);
       }
     }
     m.addDepthPoints(CoverageFrame(
@@ -192,6 +193,8 @@ void main() {
     m.addDepthPoints(wallPoints());
     expect(m.floorCellsXZ.length, greaterThanOrEqualTo(120)); // 200점 → 10cm 칸(경계 반올림으로 일부 겹침)
     expect(m.wallCellsXZ, isNotEmpty);
+    // 얇은 벽선: 벽 칸은 모두 본 바닥과 맞닿아 있다(두께 1~2칸)
+    expect(m.wallCellsXZ.length, lessThan(m.floorCellsXZ.length));
     expect(identical(m.floorCellsXZ, m.floorCellsXZ), isTrue, reason: '바뀌기 전엔 같은 목록(다시 그리기 줄임)');
   });
 

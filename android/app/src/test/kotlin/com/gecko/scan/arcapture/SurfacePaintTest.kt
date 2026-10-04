@@ -197,4 +197,36 @@ class SurfacePaintTest {
         q.updatePlanes(listOf(low))
         assertEquals(0f, q.roomAngle, 1e-6f)
     }
+
+    @Test
+    fun roughSurfacesLikeBlanketsAreNotPainted() {
+        val cam = floatArrayOf(0f, 1.5f, 0f)
+        // 이불처럼 울퉁불퉁: 칸마다 앞뒤로 ±6cm 들쭉날쭉
+        val w = wallGrid(10, 8)
+        for (i in 0 until 10 * 8) w[i * 3 + 2] += if ((i * 7 + i / 10 * 3) % 3 == 0) 0.06f else -0.06f
+        val p = SurfacePaint().apply { usePlaneTiles = false }
+        p.addSurfels(w, 10, 8, cam)
+        val rough = p.addSurfels(w, 10, 8, cam)
+        val q = SurfacePaint().apply { usePlaneTiles = false }
+        q.addSurfels(wallGrid(10, 8), 10, 8, cam)
+        val flat = q.addSurfels(wallGrid(10, 8), 10, 8, cam)
+        assertTrue("rough=$rough flat=$flat", rough < flat / 2)
+    }
+
+    @Test
+    fun verticesCarryTileUvForGridLines() {
+        val p = SurfacePaint().apply { mode = SurfacePaint.MODE_SCAN; usePlaneTiles = false }
+        val cam = floatArrayOf(0f, 1.5f, 0f)
+        p.addSurfels(wallGrid(10, 8), 10, 8, cam)
+        p.addSurfels(wallGrid(10, 8), 10, 8, cam)
+        val out = FloatArray(p.capacity * SurfacePaint.FLOATS_PER_CELL)
+        assertTrue(p.buildVertices(out) > 0)
+        // 첫 타일 여섯 꼭짓점의 uv 는 0 또는 1
+        for (k in 0 until 6) {
+            val u = out[k * SurfacePaint.FLOATS_PER_VERTEX + 7]
+            val v = out[k * SurfacePaint.FLOATS_PER_VERTEX + 8]
+            assertTrue(u == 0f || u == 1f)
+            assertTrue(v == 0f || v == 1f)
+        }
+    }
 }

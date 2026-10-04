@@ -244,12 +244,35 @@ class ArCaptureView(
         background.draw(frame)
         val camera = frame.camera
         if (camera.trackingState == TrackingState.TRACKING) {
-            paintRenderer.draw(viewProjection(camera))
+            if (depthSupported) updatePaintDepth(frame)
+            val view = FloatArray(16)
+            camera.getViewMatrix(view, 0)
+            paintRenderer.draw(viewProjection(camera), view, viewWidth, viewHeight)
         }
         handleCapture(frame, camera)
         maybeSendPose(frame, camera)
         maybeSendCoverage(frame, camera)
         maybeSendPlanes(frame, camera, s)
+    }
+
+    /** 칠하기 가림 처리용: 이번 프레임 깊이 이미지를 텍스처로, 화면→깊이 텍스처 좌표 변환도 갱신 */
+    private val uvIn = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f)
+    private val uvOut = FloatArray(6)
+    private fun updatePaintDepth(frame: Frame) {
+        try {
+            frame.transformCoordinates2d(
+                Coordinates2d.VIEW_NORMALIZED, uvIn, Coordinates2d.TEXTURE_NORMALIZED, uvOut,
+            )
+            paintRenderer.setUvTransform(uvOut[0], uvOut[1], uvOut[2], uvOut[3], uvOut[4], uvOut[5])
+            val img = frame.acquireDepthImage16Bits()
+            try {
+                paintRenderer.uploadDepth(img)
+            } finally {
+                img.close()
+            }
+        } catch (e: Exception) {
+            // 아직 깊이 없음(움직이기 전) 등 — 이전 깊이로 그린다
+        }
     }
 
     // ── 촬영 커버리지 ─────────────────────────────────────────

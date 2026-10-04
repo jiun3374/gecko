@@ -32,7 +32,7 @@ class SurfacePaint(
         const val MODE_SCAN = 1
         const val MODE_COVERAGE = 2
 
-        const val FLOATS_PER_VERTEX = 7 // xyz + rgba
+        const val FLOATS_PER_VERTEX = 9 // xyz + rgba + 타일 안 좌표 uv(격자선)
         const val FLOATS_PER_CELL = FLOATS_PER_VERTEX * 6
 
         private const val MIN_DISTANCE = 0.2f
@@ -53,7 +53,9 @@ class SurfacePaint(
 
         // 표면 타일: 깊이 센서로 본 모든 표면(흰 벽·바닥 구석·가구)을 방 방향에 맞춘 10cm 바둑판으로 칠한다.
         private const val SURFEL_MIN_DEPTH = 0.3f
-        private const val SURFEL_MAX_DEPTH = 4.5f
+        private const val SURFEL_MAX_DEPTH = 3.5f // 멀수록 깊이 오차가 커서 칠하지 않는다
+        /** 울퉁불퉁한 표면(이불·옷 더미) 제외: 십자 이웃과 대각 이웃으로 구한 두 법선이 이보다 다르면 건너뜀 */
+        private const val ROUGH_COS = 0.94f // 약 20°
         /** 같은 면이라도 이만큼(25cm) 앞뒤로 떨어지면 다른 층(바닥과 탁자 윗면 등) */
         private const val FACE_LAYER = 0.25f
         /** 잡음 제거: 서로 다른 깊이 프레임에서 이 횟수 이상 본 면만 그린다 */
@@ -308,6 +310,23 @@ class SurfacePaint(
                 nx /= ln
                 ny /= ln
                 nz /= ln
+                // 평평한지: 대각 이웃(↖↘, ↗↙)으로 구한 법선이 십자 이웃 법선과 비슷해야 한다
+                val ul = up - 1
+                val dr = dn + 1
+                val ur = up + 1
+                val dl = dn - 1
+                if (!valid(world, ul) || !valid(world, dr) || !valid(world, ur) || !valid(world, dl)) continue
+                val ax = world[dr * 3] - world[ul * 3]
+                val ay = world[dr * 3 + 1] - world[ul * 3 + 1]
+                val az = world[dr * 3 + 2] - world[ul * 3 + 2]
+                val bx = world[dl * 3] - world[ur * 3]
+                val by = world[dl * 3 + 1] - world[ur * 3 + 1]
+                val bz = world[dl * 3 + 2] - world[ur * 3 + 2]
+                val mx = ay * bz - az * by
+                val my = az * bx - ax * bz
+                val mz = ax * by - ay * bx
+                val lm = sqrt(mx * mx + my * my + mz * mz)
+                if (lm < 1e-8f || abs(nx * mx + ny * my + nz * mz) / lm < ROUGH_COS) continue
                 if (nx * dx + ny * dy + nz * dz > 0) { // 카메라 쪽을 보게
                     nx = -nx
                     ny = -ny
@@ -364,7 +383,7 @@ class SurfacePaint(
         visible = true
         val n = axisWorld(axis)
         normal.set(n[0] * sign, n[1] * sign, n[2] * sign)
-        val half = cell / 2 * TILE_INSET
+        val half = cell / 2 // 테두리 선이 이어져 바둑판이 되도록 칸을 꽉 채운다
         val (uAxis, vAxis) = when (axis) {
             AXIS_Y -> AXIS_S to AXIS_T
             AXIS_S -> AXIS_T to AXIS_Y
@@ -631,6 +650,8 @@ class SurfacePaint(
         var o = at
         for (k in 0..2) out[o++] = c.center[k] + c.axisU[k] * su + c.axisV[k] * sv
         for (k in 0..3) out[o++] = color[k]
+        out[o++] = (su + 1f) / 2f
+        out[o++] = (sv + 1f) / 2f
         return o
     }
 
