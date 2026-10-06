@@ -193,6 +193,10 @@ class _ViewerBodyState extends State<_ViewerBody> {
   final _dockKey = GlobalKey();
   double _lastInset = -1;
 
+  /// 로드 직후 진단 문구를 8초 동안 보여준다
+  bool _infoVisible = false;
+  String? _infoShown;
+
   /// 조작 패널 높이를 뷰어에 알려 조이스틱·안내를 그 위에 둔다.
   void _syncControlInsets() {
     if (!mounted) return;
@@ -225,6 +229,14 @@ class _ViewerBodyState extends State<_ViewerBody> {
     final landscape = mq.orientation == Orientation.landscape;
     final showStatus = !provider.isModelLoaded || provider.errorMessage != null;
     WidgetsBinding.instance.addPostFrameCallback((_) => _syncControlInsets());
+    final info = provider.loadInfo;
+    if (info != null && info != _infoShown) {
+      _infoShown = info;
+      _infoVisible = true;
+      Future.delayed(const Duration(seconds: 8), () {
+        if (mounted) setState(() => _infoVisible = false);
+      });
+    }
 
     return Scaffold(
       backgroundColor: theme.colorScheme.surface,
@@ -337,6 +349,15 @@ class _ViewerBodyState extends State<_ViewerBody> {
                     '뷰어 준비 중...',
                 isError: provider.errorMessage != null,
               ),
+            ),
+
+          // 로드 진단(방향 출처 · AR 걷기 정합) — 8초
+          if (!showStatus && _infoVisible && provider.loadInfo != null)
+            Positioned(
+              top: pad.top + 64,
+              left: pad.left + GeckoDimensions.md,
+              right: pad.right + GeckoDimensions.md,
+              child: _StatusCard(message: provider.loadInfo!, isError: false, spinner: false),
             ),
 
           // 하단 조작 패널: 보기 방식 · 처음 시점 · 촬영 지점 이동
@@ -496,10 +517,11 @@ class _TitleCard extends StatelessWidget {
 }
 
 class _StatusCard extends StatelessWidget {
-  const _StatusCard({required this.message, required this.isError});
+  const _StatusCard({required this.message, required this.isError, this.spinner = true});
 
   final String message;
   final bool isError;
+  final bool spinner;
 
   @override
   Widget build(BuildContext context) {
@@ -512,6 +534,8 @@ class _StatusCard extends StatelessWidget {
         children: [
           if (isError)
             const Icon(Icons.error_outline, size: 18, color: GeckoColors.error)
+          else if (!spinner)
+            const Icon(Icons.info_outline, size: 18, color: GeckoColors.secondary)
           else
             const SizedBox(
               width: 16,
