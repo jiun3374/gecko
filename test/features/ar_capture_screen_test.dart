@@ -48,6 +48,12 @@ class FakeArApi implements ArCaptureApi {
   Stream<PaintStats> get paintEvents => paint.stream;
   @override
   Future<void> setPaint(PaintMode mode) async => paintModes.add(mode);
+  ArHit? nextHit;
+  final rooms = <List<List<double>>>[];
+  @override
+  Future<ArHit?> hitTest(double x, double y) async => nextHit;
+  @override
+  Future<void> setRoom(double angle, List<List<double>> walls) async => rooms.add(walls);
   int captureCalls = 0;
   @override
   Future<ArCaptureResult> capture(String path, {int burst = 3}) {

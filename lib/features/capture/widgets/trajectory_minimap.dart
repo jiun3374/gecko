@@ -21,6 +21,7 @@ class TrajectoryMinimap extends StatelessWidget {
     this.floorCells = const [],
     this.wallCells = const [],
     this.angle = 0,
+    this.corners = const [],
   });
 
   final List<List<double>> shots;
@@ -33,6 +34,9 @@ class TrajectoryMinimap extends StatelessWidget {
 
   /// 방 방향(라디안). 이만큼 돌려 그려 벽이 화면과 나란하게(실제 평면도처럼) 보인다.
   final double angle;
+
+  /// 사용자가 찍은 모서리 [x, z] — 이어서 벽으로 그린다
+  final List<List<double>> corners;
 
   /// ARCore 평면(바닥·벽) — 바닥은 채우고 벽은 선으로
   final List<ArPlane> planes;
@@ -59,7 +63,7 @@ class TrajectoryMinimap extends StatelessWidget {
       ),
       child: CustomPaint(
         painter: _MinimapPainter(shots, current, heading, floorCells, wallCells,
-            floorPolygons(planes), wallSegments(planes), angle),
+            floorPolygons(planes), wallSegments(planes), angle, corners),
       ),
     );
   }
@@ -68,8 +72,10 @@ class TrajectoryMinimap extends StatelessWidget {
 class _MinimapPainter extends CustomPainter {
   _MinimapPainter(List<List<double>> shots, List<double>? current, List<double>? heading,
       List<List<double>> floorCells, List<List<double>> wallCells,
-      List<List<List<double>>> floors, List<List<List<double>>> walls, this.angle)
+      List<List<List<double>>> floors, List<List<List<double>>> walls, this.angle,
+      List<List<double>> corners)
       : shots = _rot(shots, angle),
+        corners = _rot(corners, angle),
         current = current == null ? null : _r(current, angle),
         heading = heading == null ? null : _r(heading, angle),
         floorCells = _rot(floorCells, angle),
@@ -80,6 +86,7 @@ class _MinimapPainter extends CustomPainter {
         _srcWallCells = wallCells;
 
   final double angle;
+  final List<List<double>> corners;
   final List<List<double>> _srcFloorCells;
   final List<List<double>> _srcWallCells;
 
@@ -110,6 +117,7 @@ class _MinimapPainter extends CustomPainter {
       if (current != null) current!,
       ...floorCells,
       ...wallCells,
+      ...corners,
       for (final f in floors) ...f,
       for (final w in walls) ...w,
     ];
@@ -152,6 +160,22 @@ class _MinimapPainter extends CustomPainter {
     final wallCellPaint = Paint()..color = GeckoColors.glassText.withValues(alpha: 0.75);
     for (final c in wallCells) {
       canvas.drawRect(Rect.fromCenter(center: map(c), width: cellPx, height: cellPx), wallCellPaint);
+    }
+
+    // 사용자가 찍은 모서리 → 벽(초록 선·점)
+    if (corners.isNotEmpty) {
+      final cp = Paint()
+        ..strokeWidth = 2.5
+        ..strokeCap = StrokeCap.round
+        ..color = GeckoColors.success;
+      final n = corners.length;
+      for (var i = 0; i < n; i++) {
+        if (i == n - 1 && n < 3) break;
+        canvas.drawLine(map(corners[i]), map(corners[(i + 1) % n]), cp);
+      }
+      for (final c in corners) {
+        canvas.drawCircle(map(c), 3, Paint()..color = GeckoColors.success);
+      }
     }
 
     // 인식된 벽(굵은 선)
@@ -199,6 +223,7 @@ class _MinimapPainter extends CustomPainter {
       !identical(old._srcFloorCells, _srcFloorCells) ||
       !identical(old._srcWallCells, _srcWallCells) ||
       old.angle != angle ||
+      old.corners.length != corners.length ||
       old.floors.length != floors.length ||
       old.walls.length != walls.length ||
       old.current != current ||

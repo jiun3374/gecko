@@ -55,6 +55,12 @@ class FakeArApi implements ArCaptureApi {
   Stream<PaintStats> get paintEvents => paint.stream;
   @override
   Future<void> setPaint(PaintMode mode) async => paintModes.add(mode);
+  ArHit? nextHit;
+  final rooms = <List<List<double>>>[];
+  @override
+  Future<ArHit?> hitTest(double x, double y) async => nextHit;
+  @override
+  Future<void> setRoom(double angle, List<List<double>> walls) async => rooms.add(walls);
 
   @override
   Future<ArCaptureResult> capture(String path, {int burst = 3}) async {
@@ -218,6 +224,37 @@ void main() {
       expect(api.paintModes, [PaintMode.scan, PaintMode.coverage]);
       p.dispose();
       expect(api.paintModes.last, PaintMode.off);
+    });
+
+    test('모서리 찍기: 바닥 찾은 뒤 가운데 지점을 모서리로, 3개부터 준비 완료·벽을 칠하기에 전달', () async {
+      final p = makeGuided();
+      await p.start('s1');
+      await api.emit(0, pos: [0, 1.4, 0]);
+      api.nextHit = const ArHit([2, 0, -1.5], 'floor');
+      expect(await p.addCornerAtCenter(), isFalse, reason: '바닥 전');
+      api.planes.add(ArPlaneSet([
+        ArPlane(
+          id: 1,
+          kind: 'floor',
+          center: const [0, 0, 0],
+          normal: const [0, 1, 0],
+          polygon: Float32List.fromList([-2, 0, -1.5, 2, 0, -1.5, 2, 0, 1.5, -2, 0, 1.5]),
+        ),
+      ], 1, 0));
+      await FakeArApi.settle();
+      expect(await p.addCornerAtCenter(), isTrue);
+      expect(await p.addCornerAtCenter(), isFalse, reason: '같은 자리 중복');
+      api.nextHit = const ArHit([2, 0.3, 1.5], 'wall');
+      expect(await p.addCornerAtCenter(), isTrue);
+      expect(p.roomReady, isFalse);
+      api.nextHit = const ArHit([-2, 0, 1.5], 'depth');
+      expect(await p.addCornerAtCenter(), isTrue);
+      expect(p.corners.length, 3);
+      expect(p.roomReady, isTrue);
+      expect(api.rooms.last.length, 3, reason: '닫힌 벽 3변');
+      await p.undoCorner();
+      expect(p.corners.length, 2);
+      expect(api.rooms.last.length, 1, reason: '2개면 한 변');
     });
 
     test('방을 못 찾아도 바로 촬영 시작 가능', () async {

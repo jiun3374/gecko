@@ -236,4 +236,27 @@ void main() {
     expect(walls.where((c) => (c[0] - 1.95).abs() < 0.1 && (c[1] - 0.05).abs() < 0.1), hasLength(1), reason: '벽');
     expect(wallSegmentsOf(m.planes), hasLength(1), reason: '서랍장 앞면 제외');
   });
+
+  test('찍은 모서리: 벽 선분·방향·윤곽, room.json 은 찍은 벽만', () {
+    final m = RoomModel()..updatePlanes([horizontal(1, 0, -3, -3, 3, 3)]);
+    expect(m.addCorner([0, 0]), isTrue);
+    expect(m.addCorner([0.1, 0.1]), isFalse, reason: '30cm 안 중복');
+    expect(m.addCorner([4, 0]), isTrue);
+    expect(m.manualWalls, [[0, 0, 4, 0]]);
+    expect(m.manualAngle, closeTo(0, 1e-9));
+    expect(m.ready, isFalse);
+    m.addCorner([4, 3]);
+    m.addCorner([0, 3]);
+    expect(m.ready, isTrue);
+    expect(m.manualWalls.length, 4);
+    final o = m.outline!;
+    expect(o.width, closeTo(4, 1e-6));
+    expect(o.depth, closeTo(3, 1e-6));
+    final walls = (m.toRoomJson(0)!['walls'] as List);
+    expect(walls.length, 4);
+    m.removeLastCorner();
+    expect(m.manualWalls.length, 3);
+    m.clearCorners();
+    expect(m.hasManualRoom, isFalse);
+  });
 }

@@ -169,7 +169,7 @@ class RoomModel {
   List<List<double>> _wallCellsCache = const [];
 
   /// 청사진·바둑판의 방 방향(라디안). 벽 평면 → 벽 기둥 분포 → 0 순.
-  double get displayAngle => outline?.angle ?? _angleFromPlanes() ?? 0.0;
+  double get displayAngle => manualAngle ?? outline?.angle ?? _angleFromPlanes() ?? 0.0;
 
   /// 깊이로 본 바닥 칸 중심 [x, z] — 방 방향 10cm 바둑판 칸 가운데(월드 좌표). 비출수록 채워진다. 바닥 전엔 빈 목록.
   List<List<double>> get floorCellsXZ {
@@ -286,16 +286,87 @@ class RoomModel {
 
   RoomOutline? get outline {
     if (_dirty) {
-      _outline = _computeOutline();
+      _outline = _manualCorners.length >= 3 ? _outlineFromCorners() : _computeOutline();
       _dirty = false;
     }
     return _outline;
   }
 
-  /// 바닥 인식 + 넓이 2㎡ 이상 + 벽 2변 이상
+  /// 바닥 인식 + (모서리 3개 이상 찍음 | 넓이 2㎡ 이상 + 벽 2변 이상)
   bool get ready {
     final o = outline;
-    return floorY != null && o != null && o.area >= 2 && o.wallSides >= 2;
+    if (floorY == null || o == null) return false;
+    if (_manualCorners.length >= 3) return true;
+    return o.area >= 2 && o.wallSides >= 2;
+  }
+
+  // ───── 사용자가 찍은 모서리(바닥 위 XZ, 시계 방향 또는 반시계) ─────
+  final List<List<double>> _manualCorners = [];
+  List<List<double>> get manualCorners => List.unmodifiable(_manualCorners);
+  bool get hasManualRoom => _manualCorners.length >= 3;
+
+  /// 모서리 하나 추가. 바로 앞 모서리와 30cm 안이면 무시(겹침 방지). 추가됐으면 true.
+  bool addCorner(List<double> xz) {
+    if (_manualCorners.isNotEmpty) {
+      final l = _manualCorners.last;
+      if (math.sqrt(math.pow(l[0] - xz[0], 2) + math.pow(l[1] - xz[1], 2)) < 0.3) return false;
+    }
+    _manualCorners.add([xz[0], xz[1]]);
+    _dirty = true;
+    _cellsDirty = true;
+    return true;
+  }
+
+  void removeLastCorner() {
+    if (_manualCorners.isEmpty) return;
+    _manualCorners.removeLast();
+    _dirty = true;
+    _cellsDirty = true;
+  }
+
+  void clearCorners() {
+    _manualCorners.clear();
+    _dirty = true;
+    _cellsDirty = true;
+  }
+
+  /// 찍은 모서리를 이은 벽 선분 [x0, z0, x1, z1] (3개 이상이면 닫힌 다각형)
+  List<List<double>> get manualWalls {
+    final c = _manualCorners;
+    if (c.length < 2) return const [];
+    final n = c.length >= 3 ? c.length : 1;
+    return [
+      for (var i = 0; i < n; i++) [c[i][0], c[i][1], c[(i + 1) % c.length][0], c[(i + 1) % c.length][1]],
+    ];
+  }
+
+  /// 찍은 모서리의 첫 변 방향(방 방향으로 씀)
+  double? get manualAngle {
+    final c = _manualCorners;
+    if (c.length < 2) return null;
+    return math.atan2(c[1][1] - c[0][1], c[1][0] - c[0][0]);
+  }
+
+  /// 모서리 다각형을 첫 변 방향의 직사각형으로 감싼 윤곽(넓이·크기 표시용)
+  RoomOutline _outlineFromCorners() {
+    final a = manualAngle ?? 0;
+    final u = [math.cos(a), math.sin(a)], v = [-math.sin(a), math.cos(a)];
+    var u0 = double.infinity, u1 = -double.infinity, v0 = double.infinity, v1 = -double.infinity;
+    for (final c in _manualCorners) {
+      final s = c[0] * u[0] + c[1] * u[1], t = c[0] * v[0] + c[1] * v[1];
+      u0 = math.min(u0, s);
+      u1 = math.max(u1, s);
+      v0 = math.min(v0, t);
+      v1 = math.max(v1, t);
+    }
+    final mu = (u0 + u1) / 2, mv = (v0 + v1) / 2;
+    return RoomOutline(
+      center: [u[0] * mu + v[0] * mv, u[1] * mu + v[1] * mv],
+      angle: a,
+      halfU: math.max((u1 - u0) / 2, 0.05),
+      halfV: math.max((v1 - v0) / 2, 0.05),
+      wallSides: _manualCorners.length,
+    );
   }
 
   /// 뷰어 걷기 충돌용 room.json (ARCore 좌표, 미터). 바닥을 못 찾았으면 null.
@@ -303,11 +374,15 @@ class RoomModel {
   Map<String, dynamic>? toRoomJson(int segment) {
     final fy = floorY;
     if (fy == null) return null;
+    // 사용자가 모서리를 찍었으면 그 벽만(가장 정확). 아니면 인식된 벽 + 윤곽
     final walls = <List<double>>[
-      for (final s in wallSegmentsOf(_planes)) [s[0][0], s[0][1], s[1][0], s[1][1]],
+      if (hasManualRoom)
+        ...manualWalls
+      else
+        for (final s in wallSegmentsOf(_planes)) [s[0][0], s[0][1], s[1][0], s[1][1]],
     ];
     final o = outline;
-    if (o != null && o.wallSides >= 3) {
+    if (!hasManualRoom && o != null && o.wallSides >= 3) {
       final c = o.corners();
       for (var i = 0; i < 4; i++) {
         final a = c[i], b = c[(i + 1) % 4];

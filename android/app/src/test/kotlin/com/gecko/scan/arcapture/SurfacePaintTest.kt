@@ -283,4 +283,26 @@ class SurfacePaintTest {
         for (i in 0 until n) zs.add(Math.round(out[i * 6 * SurfacePaint.FLOATS_PER_VERTEX + 2] * 100))
         assertEquals("모든 벽 타일이 같은 깊이", 1, zs.size)
     }
+
+    @Test
+    fun manualWallsSnapTilesAndIgnoreOtherVerticalSurfaces() {
+        val cam = floatArrayOf(0f, 1.5f, 0f)
+        val p = shell(SurfacePaint.MODE_SCAN)
+        // 사용자가 찍은 벽: z = -2 (x -1..1). 깊이는 -2.12 로 어긋나게 들어와도 벽 평면(-2)에 붙는다
+        p.setManualWalls(0f, listOf(floatArrayOf(-1f, -2f, 1f, -2f)))
+        p.addSurfels(wallGrid(10, 8, z = -2.12f), 10, 8, cam)
+        p.addSurfels(wallGrid(10, 8, z = -2.12f), 10, 8, cam)
+        val out = FloatArray(p.capacity * SurfacePaint.FLOATS_PER_CELL)
+        val n = p.buildVertices(out) / 6
+        assertTrue(n > 0)
+        for (i in 0 until n) {
+            val z = out[i * 6 * SurfacePaint.FLOATS_PER_VERTEX + 2]
+            assertEquals(-2f, z, 0.02f)
+        }
+        // 찍은 벽에서 먼 세로 면(건조대 z = -1.2)은 칠하지 않는다
+        val before = p.buildVertices(out)
+        p.addSurfels(wallGrid(10, 8, z = -1.2f), 10, 8, cam)
+        p.addSurfels(wallGrid(10, 8, z = -1.2f), 10, 8, cam)
+        assertEquals(before, p.buildVertices(out))
+    }
 }

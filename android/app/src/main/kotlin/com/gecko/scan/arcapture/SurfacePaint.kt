@@ -112,9 +112,14 @@ class SurfacePaint(
         var n = 0
         var minY = Float.MAX_VALUE
         var maxY = -Float.MAX_VALUE
+        /** 사용자가 찍은 벽: 깊이는 고정, 높이 조건 없음 */
+        var manual = false
         fun add(d: Float, y: Float) {
             n++
             meanD += (d - meanD) / n
+            addHeight(y)
+        }
+        fun addHeight(y: Float) {
             if (y < minY) minY = y
             if (y > maxY) maxY = y
         }
@@ -197,9 +202,45 @@ class SurfacePaint(
             if (!value) active.clear()
         }
 
-    /** 방 방향(라디안): 바둑판 s 축 = (cos, 0, sin). 벽 평면 법선의 4배각 원형 평균. */
+    /** 방 방향(라디안): 바둑판 s 축 = (cos, 0, sin). 벽 평면 법선의 4배각 원형 평균(또는 사용자가 찍은 모서리). */
     var roomAngle = 0f
         private set
+
+    /** 사용자가 찍은 모서리로 만든 벽: 방 좌표 (축, 오프셋, 범위 lo~hi). 있으면 깊이 기둥 대신 이 벽에 붙인다. */
+    private class ManualWall(val axis: Int, val offset: Float, val lo: Float, val hi: Float)
+    private val manualWalls = ArrayList<ManualWall>()
+    val hasManualWalls get() = manualWalls.isNotEmpty()
+
+    /** 모서리로 만든 벽(월드 XZ 선분 [x0,z0,x1,z1])과 방 방향을 받는다. 비면 자동으로 돌아간다. */
+    fun setManualWalls(angle: Float, walls: List<FloatArray>) {
+        manualWalls.clear()
+        if (walls.isNotEmpty()) roomAngle = angle
+        val ca = cos(roomAngle)
+        val sa = sin(roomAngle)
+        for (w in walls) {
+            val s0 = w[0] * ca + w[1] * sa
+            val t0 = -w[0] * sa + w[1] * ca
+            val s1 = w[2] * ca + w[3] * sa
+            val t1 = -w[2] * sa + w[3] * ca
+            // 방 방향에 맞춰 s 또는 t 가 거의 같은 선분만(사각형에 가까운 방). 기울어진 벽은 긴 쪽 축으로
+            if (abs(s1 - s0) <= abs(t1 - t0)) {
+                manualWalls.add(ManualWall(AXIS_S, (s0 + s1) / 2, min(t0, t1) - 0.1f, max(t0, t1) + 0.1f))
+            } else {
+                manualWalls.add(ManualWall(AXIS_T, (t0 + t1) / 2, min(s0, s1) - 0.1f, max(s0, s1) + 0.1f))
+            }
+        }
+        surfels.clear()
+        wallColumns.clear()
+        dirty = true
+    }
+
+    /** 세로 면 점(방 좌표)이 모서리로 만든 벽 가까이(20cm)면 그 벽, 아니면 null */
+    private fun manualWallFor(axis: Int, d: Float, along: Float): ManualWall? {
+        for (w in manualWalls) {
+            if (w.axis == axis && abs(w.offset - d) < 0.2f && along >= w.lo && along <= w.hi) return w
+        }
+        return null
+    }
 
     /** 정점 버퍼에 필요한 최대 칸 수 */
     val capacity get() = maxCells + maxSurfels
@@ -250,7 +291,7 @@ class SurfacePaint(
 
     /** 키 1m 가까운 벽 평면들의 방향으로 방 방향을 정한다. 사진을 찍기 전에만 바꾼다(바꾸면 바둑판을 새로 깐다). */
     private fun updateRoomAngle(planes: List<PlaneInput>) {
-        if (views.isNotEmpty()) return
+        if (views.isNotEmpty() || manualWalls.isNotEmpty()) return
         var sx = 0f
         var sy = 0f
         var n = 0
@@ -393,15 +434,25 @@ class SurfacePaint(
                         a = floor((if (axis == AXIS_S) pt else ps) / cell).toInt()
                         b = floor(py / cell).toInt()
                         if (py < fy - 0.05f) continue
-                        // 같은 벽 줄에서 20cm 안의 면에 합친다(없으면 새 면)
                         val list = wallColumns.getOrPut(faceKey(axis, sign, 0, a, 0)) { ArrayList(1) }
-                        colIdx = list.indexOfFirst { abs(it.meanD - d) < WALL_MERGE }
-                        if (colIdx < 0) {
-                            list.add(WallColumn(d))
-                            colIdx = list.size - 1
+                        val mw = if (manualWalls.isEmpty()) null
+                        else manualWallFor(axis, d, if (axis == AXIS_S) pt else ps) ?: continue // 찍은 벽 밖 세로 면은 안 칠함
+                        if (mw != null) {
+                            // 찍은 벽 평면에 정확히 붙인다(깊이 오차 무시)
+                            if (list.isEmpty()) list.add(WallColumn(mw.offset).also { it.manual = true })
+                            colIdx = 0
+                            col = list[0]
+                            col.addHeight(py)
+                        } else {
+                            // 같은 벽 줄에서 20cm 안의 면에 합친다(없으면 새 면)
+                            colIdx = list.indexOfFirst { abs(it.meanD - d) < WALL_MERGE }
+                            if (colIdx < 0) {
+                                list.add(WallColumn(d))
+                                colIdx = list.size - 1
+                            }
+                            col = list[colIdx]
+                            col.add(d, py)
                         }
-                        col = list[colIdx]
-                        col.add(d, py)
                     }
                 }
                 val fk = faceKey(axis, sign, colIdx, a, b)
@@ -472,6 +523,7 @@ class SurfacePaint(
     private fun isTallWall(col: WallColumn?): Boolean {
         val fy = floorY ?: return false
         col ?: return false
+        if (col.manual) return true
         return col.maxY - fy >= WALL_TOP_MIN && col.maxY - col.minY >= WALL_SPAN_MIN
     }
 

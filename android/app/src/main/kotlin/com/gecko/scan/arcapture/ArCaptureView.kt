@@ -13,6 +13,7 @@ import com.google.ar.core.CameraConfig
 import com.google.ar.core.CameraConfigFilter
 import com.google.ar.core.Config
 import com.google.ar.core.Coordinates2d
+import com.google.ar.core.DepthPoint
 import com.google.ar.core.Frame
 import com.google.ar.core.LightEstimate
 import com.google.ar.core.Plane
@@ -86,6 +87,10 @@ class ArCaptureView(
     private val io = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingCapture = AtomicReference<CaptureRequest?>(null)
+
+    /** 화면 한 점이 가리키는 3D 지점 요청(모서리 찍기). 다음 GL 프레임에서 hitTest 한다. */
+    private class HitRequest(val x: Float, val y: Float, val result: MethodChannel.Result)
+    private val pendingHit = AtomicReference<HitRequest?>(null)
 
     @Volatile private var session: Session? = null
     @Volatile private var segment = 0
@@ -250,6 +255,7 @@ class ArCaptureView(
             paintRenderer.draw(viewProjection(camera), view, viewWidth, viewHeight)
         }
         handleCapture(frame, camera)
+        handleHit(frame, camera)
         maybeSendPose(frame, camera)
         maybeSendCoverage(frame, camera)
         maybeSendPlanes(frame, camera, s)
@@ -600,6 +606,45 @@ class ArCaptureView(
         else -> "none"
     }
 
+    // ── 모서리 찍기: 화면 점 → 3D ───────────────────────────────
+    /** [x],[y]: 화면 비율(0~1, 왼쪽 위 원점). 결과 {position:[x,y,z], kind:'floor'|'wall'|'depth'} 또는 null. */
+    fun requestHit(x: Float, y: Float, result: MethodChannel.Result) {
+        if (!pendingHit.compareAndSet(null, HitRequest(x, y, result))) {
+            result.error("BUSY", "이전 요청을 처리 중입니다", null)
+        }
+    }
+
+    private fun handleHit(frame: Frame, camera: Camera) {
+        val req = pendingHit.getAndSet(null) ?: return
+        if (camera.trackingState != TrackingState.TRACKING) {
+            reply { req.result.success(null) }
+            return
+        }
+        // 화면 비율 → 뷰 픽셀. 평면(바닥·벽) 맞은 것을 먼저, 없으면 깊이 점.
+        val px = req.x * viewWidth
+        val py = req.y * viewHeight
+        var best: Map<String, Any?>? = null
+        try {
+            for (hit in frame.hitTest(px, py)) {
+                val tr = hit.trackable
+                val pose = hit.hitPose
+                val pos = listOf(pose.tx().toDouble(), pose.ty().toDouble(), pose.tz().toDouble())
+                val kind = when {
+                    tr is Plane && tr.isPoseInPolygon(pose) ->
+                        if (tr.type == Plane.Type.VERTICAL) "wall" else "floor"
+                    tr is DepthPoint -> "depth"
+                    else -> continue
+                }
+                best = mapOf("position" to pos, "kind" to kind, "distance" to hit.distance.toDouble())
+                if (kind != "depth") break
+            }
+        } catch (e: Exception) {
+            best = null
+        }
+        val out = best
+        reply { req.result.success(out) }
+    }
+
     // ── 칠하기 설정 ───────────────────────────────────────────
     /** [mode]: SurfacePaint.MODE_*. [colors]: ARGB — 안 찍힘, 1장, 인식 중. */
     fun setPaint(mode: Int, colors: List<Int>?) {
@@ -607,6 +652,11 @@ class ArCaptureView(
             paint.mode = mode
             colors?.forEachIndexed { i, c -> if (i < 3) paint.setColor(i, c) }
         }
+    }
+
+    /** 사용자가 찍은 모서리로 만든 벽(XZ 선분들)과 방 방향. 비우면 자동(깊이 기둥)으로 돌아간다. */
+    fun setRoom(angle: Float, walls: List<FloatArray>) {
+        surfaceView.queueEvent { paint.setManualWalls(angle, walls) }
     }
 
     // ── 촬영 ─────────────────────────────────────────────────

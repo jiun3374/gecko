@@ -18,6 +18,7 @@ import 'ar_capture_intro_sheet.dart';
 import 'ar_capture_provider.dart';
 import 'widgets/ar_camera_preview.dart';
 import 'widgets/capture_feedback_banner.dart';
+import 'widgets/corner_overlay.dart';
 import 'widgets/trajectory_minimap.dart';
 
 enum CameraPermissionResult { granted, denied, permanentlyDenied }
@@ -271,6 +272,13 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
       children: [
         widget.previewBuilder?.call(context) ?? const ArCameraPreview(),
         // 바닥·벽 칠하기(파랑/빨강/노랑)는 네이티브가 카메라 화면에 직접 그린다.
+        if (p.stage == CaptureStage.scanning)
+          CornerOverlay(
+            corners: p.corners,
+            floorY: p.floorY ?? (p.cameraY - 1.4),
+            viewProj: p.viewProj,
+            canAim: p.floorFound,
+          ),
         _ShotFlash(tick: p.shotFlashTick),
         SafeArea(
           child: Column(
@@ -322,6 +330,7 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
                     floorCells: p.floorCellsXZ,
                     wallCells: p.wallCellsXZ,
                     angle: p.roomAngle,
+                    corners: p.corners,
                   ),
                 ),
               ),
@@ -329,6 +338,10 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
                 _ScanControls(
                   ready: p.roomReady,
                   enabled: !initializing,
+                  cornerCount: p.corners.length,
+                  canAddCorner: p.floorFound,
+                  onAddCorner: p.addCornerAtCenter,
+                  onUndoCorner: p.corners.isEmpty ? null : p.undoCorner,
                   onStart: p.startCapture,
                 )
               else
@@ -354,10 +367,11 @@ String? _stageMessage(ArCaptureProvider p) {
   switch (p.stage) {
     case CaptureStage.scanning:
       if (!p.floorFound) return '바닥을 천천히 비춰 주세요';
-      if (!p.roomReady) {
-        return '벽을 한 번씩 비춰 주세요. 흰 벽이면 벽과 바닥 경계를 비춰 주세요 (벽 ${p.wallSides}/4)';
-      }
-      return '공간 인식 완료! 촬영 시작을 눌러 주세요';
+      final n = p.corners.length;
+      if (n == 0) return '방 모서리(벽·벽·바닥이 만나는 곳)에 가운데 표시를 맞추고 [모서리 찍기]';
+      if (n < 3) return '다음 모서리로 돌아서 찍어 주세요 ($n개 찍음)';
+      if (n < 4) return '마지막 모서리까지 찍으면 더 정확해요 ($n개 찍음) · 바로 시작해도 돼요';
+      return '모서리 $n개 완료! 촬영 시작을 눌러 주세요';
     case CaptureStage.free:
       if (p.paintStats == null) return '벽과 바닥을 천천히 비춰 주세요';
       if (p.fillPercent >= 70) return '거의 다 됐어요! 남은 빨간 곳만 채워 주세요';
@@ -393,22 +407,30 @@ double? _topProgress(ArCaptureProvider p) {
     case CaptureStage.scanning:
       if (!p.floorFound) return 0.1;
       if (p.roomReady) return 1;
-      return 0.4 + 0.15 * p.wallSides;
+      return 0.3 + 0.2 * p.corners.length;
     case CaptureStage.free:
       return null;
   }
 }
 
-/// 공간 인식 단계 하단: 촬영 시작 / 자유 촬영
+/// 공간 인식 단계 하단: 모서리 찍기 / 되돌리기 / 촬영 시작
 class _ScanControls extends StatelessWidget {
   const _ScanControls({
     required this.ready,
     required this.enabled,
+    required this.cornerCount,
+    required this.canAddCorner,
+    required this.onAddCorner,
+    required this.onUndoCorner,
     required this.onStart,
   });
 
   final bool ready;
   final bool enabled;
+  final int cornerCount;
+  final bool canAddCorner;
+  final VoidCallback onAddCorner;
+  final VoidCallback? onUndoCorner;
   final VoidCallback onStart;
 
   @override
@@ -428,6 +450,24 @@ class _ScanControls extends StatelessWidget {
       ),
       child: Row(
         children: [
+          _RoundAction(
+            icon: Icons.undo,
+            label: '되돌리기',
+            onTap: enabled ? onUndoCorner : null,
+          ),
+          const Spacer(),
+          // 가운데 큰 버튼: 모서리 찍기
+          FilledButton.icon(
+            key: const ValueKey('add-corner'),
+            onPressed: enabled && canAddCorner ? onAddCorner : null,
+            style: FilledButton.styleFrom(
+              backgroundColor: GeckoColors.success,
+              foregroundColor: GeckoColors.surface,
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+            ),
+            icon: const Icon(Icons.add_location_alt_outlined),
+            label: Text(cornerCount == 0 ? '모서리 찍기' : '모서리 찍기 $cornerCount'),
+          ),
           const Spacer(),
           FilledButton.icon(
             onPressed: enabled ? onStart : null,
@@ -435,7 +475,7 @@ class _ScanControls extends StatelessWidget {
               backgroundColor:
                   ready ? GeckoColors.secondary : GeckoColors.glassFillStrong,
               foregroundColor: GeckoColors.glassText,
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             ),
             icon: Icon(ready ? Icons.play_arrow : Icons.arrow_forward),
             label: Text(ready ? '촬영 시작' : '이대로 시작'),

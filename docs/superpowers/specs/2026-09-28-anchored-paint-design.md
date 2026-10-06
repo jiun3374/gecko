@@ -65,6 +65,14 @@ Flutter 위에 그리던 커버리지 칸(CoverageOverlay)과 평면 윤곽(Spac
   (25cm 층 경계 때문에 한 벽이 두 겹이 되던 문제 해결). 그 줄이 바닥에서 1.5m+ 까지, 0.8m 이상 이어질 때만 벽으로 그린다.
 - 바닥을 인식하기 전에는 칠하지 않는다. 천장·가구 윗면·비스듬한 면은 칠하지 않는다.
 
+## 모서리 찍기 — 2026-10-06 추가 (magicplan 방식)
+흰 벽은 ARCore 평면이 안 잡히고 깊이 추정 벽은 두껍고 가구와 섞여서, 사용자가 **방 모서리를 직접 찍는다**.
+- 공간 인식 단계: 바닥 인식 → 가운데 조준점을 모서리(벽·벽·바닥)에 맞추고 [모서리 찍기]. 네이티브 `hitTest(0.5,0.5)`
+  (평면 히트 우선, 없으면 깊이 점)의 XZ 를 바닥 높이에 둔다. 30cm 안 중복 무시, 되돌리기.
+- 3개부터 준비 완료(닫힌 다각형). `RoomModel.manualWalls/manualAngle/_outlineFromCorners`. room.json·청사진·칠하기가 모두 이 벽을 쓴다.
+- 칠하기: `setRoom(angle, walls)` → `SurfacePaint.setManualWalls`. 세로 면은 찍은 벽 20cm 안인 것만, 깊이 무시하고 벽 평면에 정확히 붙임(높이 조건 없음). 찍은 벽 밖 세로 면(건조대·의자)은 안 칠함.
+- 모서리를 안 찍으면 예전 자동 방식 그대로.
+
 ## 채널
 - `setPaint {mode: off|scan|coverage, colors: [안 찍힘, 1장, 인식 중] ARGB}`
 - 이벤트 `{type: paint, total, done, timestampNs, segment}`
