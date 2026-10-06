@@ -10,7 +10,7 @@ class CaptureGuideScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: const GeckoAppBar(title: '촬영 가이드'),
-      body: ListView(
+      body: SafeArea(top: false, child: ListView(
         padding: const EdgeInsets.all(GeckoDimensions.md),
         children: [
           _buildGuideCard(
@@ -49,7 +49,7 @@ class CaptureGuideScreen extends StatelessWidget {
             description: '같은 높이에서만 찍지 말고, 위/아래 다양한 각도에서 촬영하면 더 좋은 결과를 얻습니다.',
           ),
         ],
-      ),
+      )),
     );
   }
 

@@ -36,8 +36,6 @@ dependencies:
   path_provider: ^2.1.2
   shared_preferences: ^2.2.2
 
-  # Unity 3D Viewer (Unity 6000.x 호환 fork) — 모바일 호환성 문제로 보류, viewer는 WebView로 대체
-  flutter_unity_widget_2: ^6000.1.0+1
 
   # WebView 기반 3D 뷰어 (mkkellogg/GaussianSplats3D + Three.js)
   flutter_inappwebview: ^6.1.5
@@ -52,11 +50,19 @@ dependencies:
 
   # Utilities
   uuid: ^4.3.3
+  firebase_core: ^4.11.0
+  firebase_auth: ^6.5.3
+  cloud_firestore: ^6.6.0
+  firebase_storage: ^13.4.3
+  video_compress: ^3.1.4
+  wakelock_plus: ^1.5.2
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+  fake_cloud_firestore: ^4.1.1
+  firebase_auth_mocks: ^0.15.2
 
 flutter:
   uses-material-design: true
@@ -65,3 +71,4 @@ flutter:
     - assets/images/
     - assets/web/
     - assets/web/lib/
+    - assets/sample/

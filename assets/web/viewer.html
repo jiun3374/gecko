@@ -5,34 +5,32 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Gecko 3D Viewer</title>
   <style>
+    /* 앱 테마(lib/core/constants/app_colors.dart)와 같은 값. Flutter가 setTheme()로 라이트/다크를 고른다. */
+    :root {
+      --bg-top: #F5F5F5; --bg-bottom: #E3E3E3;
+      --card: rgba(255, 255, 255, 0.96); --border: #E2E2E2;
+      --ink: #222222; --muted: #888888; --accent: #3B5BFF; --button: #2E2C2A; --error: #DC2626;
+    }
+    :root[data-theme="dark"] {
+      --bg-top: #141C2B; --bg-bottom: #0D1320;
+      --card: rgba(20, 28, 43, 0.92); --border: #2A3547;
+      --ink: #E6EAF0; --muted: #93A0B2; --accent: #6E86FF; --button: #3B5BFF; --error: #F87171;
+    }
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #1a1a2e;
-      color: #ffffff;
-      font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+      background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
+      color: var(--ink);
+      font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
     }
-    #status {
-      position: absolute;
-      top: 12px;
-      left: 12px;
-      right: 12px;
-      padding: 10px 12px;
-      background: rgba(0, 0, 0, 0.55);
-      border-radius: 8px;
-      font-size: 12px;
-      line-height: 1.5;
-      z-index: 10;
-      pointer-events: none;
-      white-space: pre-line;
-    }
-    #status.hidden {
-      display: none;
-    }
+    /* 상태는 Flutter 카드가 보여준다. 여기서는 콘솔 기록용으로만 남긴다. */
+    #status { display: none; }
     #fallback {
       position: absolute;
       inset: 0;
@@ -41,17 +39,65 @@
       align-items: center;
       justify-content: center;
       gap: 12px;
-      color: #ff8080;
+      color: var(--error);
       padding: 20px;
       text-align: center;
       font-size: 14px;
+      line-height: 1.5;
     }
     #fallback.shown { display: flex; }
+    #flipbar {
+      position: fixed; top: 120px; left: 50%; transform: translateX(-50%); z-index: 30;
+      display: none; gap: 8px; align-items: center;
+      background: var(--card); border: 1px solid var(--border); color: var(--muted);
+      padding: 8px 12px; border-radius: 999px; font-size: 13px;
+    }
+    #flipbar.shown { display: flex; }
+    #flipbar button {
+      background: var(--button); color: #fff; border: none; border-radius: 999px;
+      padding: 8px 16px; font-size: 14px; font-weight: 600;
+    }
+    /* 걷기 모드 가상 조이스틱 — 왼쪽 아래(조작 패널 위)에 항상 보이고, 왼쪽 절반 어디를 끌어도 움직인다 */
+    #joy {
+      position: fixed; width: 112px; height: 112px; margin: -56px 0 0 -56px;
+      left: 84px; top: calc(100% - 220px);
+      border-radius: 50%; border: 1.5px solid var(--border);
+      background: var(--card); box-shadow: 0 6px 18px rgba(0,0,0,0.12);
+      opacity: 0.55; display: none; z-index: 20; pointer-events: none;
+      transition: opacity 0.2s;
+    }
+    #joy.active { opacity: 0.95; border-color: var(--accent); }
+    #joy::after {
+      content: ''; position: absolute; inset: 22px; border-radius: 50%;
+      border: 1px dashed var(--border);
+    }
+    #joyKnob {
+      position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px;
+      border-radius: 50%; background: var(--accent); box-shadow: 0 3px 10px rgba(0,0,0,0.25);
+      transition: transform 0.05s linear; z-index: 1;
+    }
+    #walkHint {
+      position: fixed; left: 50%; transform: translateX(-50%); bottom: var(--hint-bottom, 200px); z-index: 15;
+      padding: 8px 14px; border-radius: 999px;
+      background: var(--card); border: 1px solid var(--border);
+      font-size: 13px; color: var(--ink); pointer-events: none; white-space: nowrap;
+      opacity: 0; transition: opacity 0.6s;
+    }
+    /* 글자가 없으면 아예 숨긴다(빈 말풍선이 흰 타원으로 보였음) */
+    #walkHint:empty { display: none; }
   </style>
 </head>
 <body>
   <div id="status">초기화 중...</div>
   <div id="fallback"></div>
+  <div id="flipbar">
+    <span style="opacity:.7;">축 보정</span>
+    <button data-axis="x">X</button>
+    <button data-axis="y">Y</button>
+    <button data-axis="z">Z</button>
+  </div>
+  <div id="joy"><div id="joyKnob"></div></div>
+  <div id="walkHint"></div>
 
   <script type="importmap">
   {
@@ -63,17 +109,79 @@
   </script>
 
   <script type="module">
+    import { buildSceneFrame, yawPitchFromForward, percentile, estimateCameraOffset, walkStep, roomToScene, collideWalls, rotateVec } from './lib/scene_math.js';
+
     const statusEl = document.getElementById('status');
     const fallbackEl = document.getElementById('fallback');
+    const flipBarEl = document.getElementById('flipbar');
+    const joyEl = document.getElementById('joy');
+    const joyKnobEl = document.getElementById('joyKnob');
+    const walkHintEl = document.getElementById('walkHint');
 
+    // 렌더 해상도 상한: 폰 화면 배율(S22≈3)을 그대로 쓰면 그릴 픽셀이 너무 많아 버벅인다.
+    // three.js/GS3D가 window.devicePixelRatio를 읽으므로 한 번만 덮어쓴다.
+    const MAX_PIXEL_RATIO = 1.5;
+    (() => {
+      const real = window.devicePixelRatio || 1;
+      if (real > MAX_PIXEL_RATIO) {
+        try {
+          Object.defineProperty(window, 'devicePixelRatio', { get: () => MAX_PIXEL_RATIO });
+        } catch (_) {}
+      }
+    })();
+
+    // 서버 좌표의 위쪽. views.json 의 cameraUp 을 그대로 쓴다(서버 coordinate_version 2 는 [0,1,0] = 이미 똑바로).
+    // views.json 이 없는 예전 결과만 COLMAP 규칙(−y가 위)으로 세운다. 틀리면 축 보정 버튼으로.
+    const LEGACY_UP = [0, -1, 0];
+    function serverUp() {
+      const v = window.viewsData;
+      if (v && Array.isArray(v.cameraUp) && v.cameraUp.length === 3) return v.cameraUp;
+      if (v && v.coordinate_version === 2) return [0, 1, 0];
+      return LEGACY_UP;
+    }
+    /** 서버(PLY) 좌표 점 → 뷰어 장면 좌표(축 보정·위쪽 정렬·카메라 이동량 반영) */
+    let sceneOffset = [0, 0, 0];
+    function toScene(p) {
+      const r = rotateVec(frame.quaternion, [p[0] * flip.x, p[1] * flip.y, p[2] * flip.z]);
+      return [r[0] - sceneOffset[0], r[1] - sceneOffset[1], r[2] - sceneOffset[2]];
+    }
+    let THREE_ref = null;
     let viewer = null;
-    let lastError = null;
+    let lastPlyPath = null;
+    let lastCamerasData = null;
+    /** 서버가 고른 시작 사진·이동 경로(views.json: {start:{name}, path:[{name}]}). 없으면 null. */
+    window.viewsData = null;
+    /** AR 촬영 때 저장한 바닥·벽(room.json)과 사진별 ARCore 위치(poses.json). 없으면 null. */
+    window.roomData = null;
+    window.posesData = null;
+    /** 모델 좌표로 옮긴 벽 선분(XZ)과 걷기 반지름. null 이면 충돌 없음. */
+    let sceneWalls = null;
+    let wallRadius = 0;
+    /** 사진 이름 → frame.cams 번호 (loadModel 에서 채움) */
+    window.nameToIndex = {};
+    const flip = { x: 1, y: 1, z: 1 };
 
+    /** 정렬된 장면 정보(scene_math.buildSceneFrame 결과 + 바닥 높이). */
+    let frame = null;
+    let floorY = 0;
+    let mode = 'walk';
+    let moving = false; // 웨이포인트 이동 애니메이션 중이면 조이스틱 입력 무시
+
+    // ───── 테마 ─────
+    const THEME_BG = { light: 0xececec, dark: 0x101827 };
+    let themeName = 'light';
+    window.setTheme = function (name) {
+      themeName = name === 'dark' ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', themeName);
+      if (viewer && viewer.renderer && THREE_ref) {
+        viewer.renderer.setClearColor(new THREE_ref.Color(THEME_BG[themeName]), 1);
+      }
+    };
+
+    // ───── 상태 전달 ─────
     function setStatus(msg, isError = false) {
       console.log('[viewer]', msg);
       statusEl.textContent = msg;
-      statusEl.style.color = isError ? '#ff8080' : '#ffffff';
-      // Flutter로 상태 broadcast (있으면)
       if (window.flutter_inappwebview && window.flutter_inappwebview.callHandler) {
         window.flutter_inappwebview.callHandler('viewerStatus', { message: msg, isError });
       }
@@ -85,374 +193,414 @@
       fallbackEl.textContent = msg;
     }
 
-    let THREE_ref = null;
-
     async function importLibs() {
-      try {
-        const [THREE, GS] = await Promise.all([
-          import('three'),
-          import('@mkkellogg/gaussian-splats-3d'),
-        ]);
-        THREE_ref = THREE;
-        return { THREE, GS };
-      } catch (err) {
-        lastError = err;
-        throw err;
-      }
+      const [THREE, GS] = await Promise.all([
+        import('three'),
+        import('@mkkellogg/gaussian-splats-3d'),
+      ]);
+      THREE_ref = THREE;
+      return { THREE, GS };
     }
 
-    /** splat scene의 모든 splat center 좌표를 훑어서 bounding box 계산.
-     *  Three.js의 Box3.setFromObject는 mkkellogg의 SplatMesh가 geometry 노출 안 해서
-     *  empty로 떨어짐. splatBuffer.getSplatCenter() 직접 호출이 안정적.
-     */
-    function computeSplatBoundingBox() {
-      if (!viewer || !THREE_ref) return null;
-      try {
-        const splatMesh = viewer.splatMesh;
-        if (!splatMesh) return null;
-        // mkkellogg API: splatMesh.getSplatCount(), getSplatCenter(idx, out)
-        const count =
-          (splatMesh.getSplatCount && splatMesh.getSplatCount()) ||
-          (splatMesh.scenes && splatMesh.scenes[0] &&
-            splatMesh.scenes[0].splatBuffer &&
-            splatMesh.scenes[0].splatBuffer.getSplatCount());
-        if (!count || count <= 0) return null;
-        const min = new THREE_ref.Vector3(Infinity, Infinity, Infinity);
-        const max = new THREE_ref.Vector3(-Infinity, -Infinity, -Infinity);
-        const tmp = new THREE_ref.Vector3();
-        // 너무 많은 splat 다 훑으면 느리니까 최대 10000개 샘플
-        const step = Math.max(1, Math.floor(count / 10000));
-        let sampled = 0;
-        for (let i = 0; i < count; i += step) {
-          if (splatMesh.getSplatCenter) {
-            splatMesh.getSplatCenter(i, tmp, false);
-          } else if (splatMesh.scenes && splatMesh.scenes[0] &&
-              splatMesh.scenes[0].splatBuffer) {
-            const buf = splatMesh.scenes[0].splatBuffer;
-            const arr = [0, 0, 0];
-            buf.getSplatCenter(i, arr);
-            tmp.set(arr[0], arr[1], arr[2]);
-          } else {
-            return null;
-          }
-          if (Number.isFinite(tmp.x) && Number.isFinite(tmp.y) && Number.isFinite(tmp.z)) {
-            min.min(tmp);
-            max.max(tmp);
-            sampled++;
-          }
+    function normalizeCameras(data) {
+      if (!data) return [];
+      if (Array.isArray(data)) return data;
+      if (Array.isArray(data.cameras)) return data.cameras;
+      if (Array.isArray(data.viewpoints)) return data.viewpoints;
+      return [];
+    }
+
+    const V3 = (a) => new THREE_ref.Vector3(a[0], a[1], a[2]);
+
+    // ───── 장면 크기 (floater에 휘둘리지 않게 분위수 사용) ─────
+    /** 정렬된 월드 좌표의 splat 중심을 최대 2만 개 샘플. */
+    function sampleSplatCenters() {
+      const mesh = viewer && viewer.splatMesh;
+      if (!mesh || !mesh.getSplatCount) return [];
+      const count = mesh.getSplatCount();
+      const step = Math.max(1, Math.floor(count / 20000));
+      const out = [];
+      const tmp = new THREE_ref.Vector3();
+      for (let i = 0; i < count; i += step) {
+        mesh.getSplatCenter(i, tmp, true);
+        if (Number.isFinite(tmp.x) && Number.isFinite(tmp.y) && Number.isFinite(tmp.z)) {
+          out.push([tmp.x, tmp.y, tmp.z]);
         }
-        if (sampled === 0) return null;
-        return new THREE_ref.Box3(min, max);
-      } catch (e) {
-        console.warn('[viewer] bbox 계산 실패:', e);
-        return null;
       }
+      return out;
     }
 
-    /** Controls의 제한 해제 + 줌 범위 모델 크기에 맞춤 */
-    function unblockControls(maxDim) {
-      const ctrl = viewer && viewer.controls;
-      if (!ctrl) return;
-      // 위/아래 회전 막힘 해제
-      if ('maxPolarAngle' in ctrl) ctrl.maxPolarAngle = Math.PI;
-      if ('minPolarAngle' in ctrl) ctrl.minPolarAngle = 0;
-      // 좌우 무한 회전
-      if ('maxAzimuthAngle' in ctrl) ctrl.maxAzimuthAngle = Infinity;
-      if ('minAzimuthAngle' in ctrl) ctrl.minAzimuthAngle = -Infinity;
-      // 줌/팬/회전 모두 켜기
-      if ('enableRotate' in ctrl) ctrl.enableRotate = true;
-      if ('enablePan' in ctrl) ctrl.enablePan = true;
-      if ('enableZoom' in ctrl) ctrl.enableZoom = true;
-      // 줌 범위
-      if ('minDistance' in ctrl) ctrl.minDistance = maxDim * 0.05;
-      if ('maxDistance' in ctrl) ctrl.maxDistance = maxDim * 20;
-      if (ctrl.update) ctrl.update();
+    /** 카메라 정보를 못 쓸 때: splat 분포로 중심(중앙값)·크기(10~90%)를 잡는다.
+     *  흩어진 조각이 많아도 밀집된 모델 쪽으로 중심이 잡힌다. */
+    function frameFromSplats(points) {
+      const axis = (k) => points.map((p) => p[k]);
+      const lo = [0, 1, 2].map((k) => percentile(axis(k), 0.10) ?? -1);
+      const hi = [0, 1, 2].map((k) => percentile(axis(k), 0.90) ?? 1);
+      const center = [0, 1, 2].map((k) => percentile(axis(k), 0.5) ?? 0);
+      const size = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1e-3) * 1.5;
+      return {
+        aligned: false, quaternion: [0, 0, 0, 1], cams: [],
+        eyeY: center[1], center, radius: size / 2, step: size / 12,
+      };
     }
 
-    /** cameras.json 첫 카메라 포즈를 카메라에 적용. 좌표계 호환 가정.
-     *  cameras.json 형식: [{ position: [x,y,z], rotation: [[3x3]], ... }, ...]
-     *  return: 성공시 lookAt center (Vector3), 실패시 null
-     */
-    function applyFirstCamera(camerasData) {
-      if (!viewer || !THREE_ref || !viewer.camera) return null;
-      if (!Array.isArray(camerasData) || camerasData.length === 0) return null;
-      const cam = camerasData[0];
-      if (!cam || !Array.isArray(cam.position) || !Array.isArray(cam.rotation)) return null;
-      try {
-        const pos = new THREE_ref.Vector3(cam.position[0], cam.position[1], cam.position[2]);
-        const r = cam.rotation;
-        // rotation: 3x3 row-major. THREE는 column-major이지만 Matrix4.set(row-major 인자) OK.
-        const rotMat = new THREE_ref.Matrix4().set(
-          r[0][0], r[0][1], r[0][2], 0,
-          r[1][0], r[1][1], r[1][2], 0,
-          r[2][0], r[2][1], r[2][2], 0,
-          0,       0,       0,       1
-        );
-        // 카메라 forward (-Z) 방향을 rotation에서 추출 → lookAt 계산
-        const forward = new THREE_ref.Vector3(0, 0, -1).applyMatrix4(rotMat).normalize();
-        const lookAt = pos.clone().add(forward.multiplyScalar(2));
-        viewer.camera.position.copy(pos);
-        viewer.camera.lookAt(lookAt);
-        viewer.camera.updateProjectionMatrix();
-        if (viewer.controls && viewer.controls.target && viewer.controls.target.copy) {
-          viewer.controls.target.copy(lookAt);
-          if (viewer.controls.update) viewer.controls.update();
-        }
-        console.log('[viewer] first camera applied. pos=', pos, 'lookAt=', lookAt);
-        return lookAt;
-      } catch (e) {
-        console.warn('[viewer] applyFirstCamera 실패:', e);
-        return null;
-      }
+    // ───── 걷기 모드 ─────
+    const walk = { pos: null, yaw: 0, pitch: 0 };
+    const input = { joyId: null, joyOrigin: null, joyVec: [0, 0], lookId: null, lookLast: null };
+    const JOY_RADIUS = 60;
+    // 둘러보기 감도(rad/px). 0.005는 너무 빨랐다.
+    const LOOK_SPEED = 0.0025;
+    // 한 번의 touchmove 에서 받아들이는 최대 이동(px). 손가락이 겹치거나 순간 튀는 값으로 시점이 휙 돌지 않게.
+    const LOOK_MAX_STEP = 40;
+    // 눈높이를 촬영 높이보다 살짝 올림(바닥~촬영 높이의 8%)
+    const EYE_LIFT_RATIO = 0.08;
+    let lastTick = 0;
+
+    function walkSpeed() {
+      // 촬영 간격(한 걸음) × 4 ≈ 초당 1m 안팎
+      return Math.max(frame.step * 4, frame.radius * 0.15);
     }
 
-    let modelCenter = null;
-    let modelMaxDim = 2.0;
-
-    /** 카메라 자동 fit + 세로 영상 보정 + dolly-back */
-    function setupInitialCamera(camerasData) {
-      if (!viewer || !THREE_ref) return;
-      try {
-        const bbox = computeSplatBoundingBox();
-        const center = bbox && !bbox.isEmpty()
-          ? bbox.getCenter(new THREE_ref.Vector3())
-          : new THREE_ref.Vector3(0, 0, 0);
-        const size = bbox && !bbox.isEmpty()
-          ? bbox.getSize(new THREE_ref.Vector3())
-          : new THREE_ref.Vector3(2, 2, 2);
-        const maxDim = Math.max(size.x, size.y, size.z) || 2.0;
-        modelCenter = center;
-        modelMaxDim = maxDim;
-
-        console.log('[viewer] bbox center=', center.toArray(),
-          'size=', size.toArray(), 'maxDim=', maxDim);
-
-        viewer.camera.near = Math.max(maxDim * 0.001, 0.01);
-        viewer.camera.far = maxDim * 100;
-
-        // 표준 Y-up. 서버에서 ffmpeg autorotate 적용 후 자연스러운 회전.
-        viewer.camera.up.set(0, 1, 0);
-
-        // cameras.json 첫 카메라 position에서 dolly back → 모델 안쪽에 갇히지 않음
-        if (Array.isArray(camerasData) && camerasData.length > 0 &&
-            camerasData[0] && Array.isArray(camerasData[0].position)) {
-          const raw = camerasData[0].position;
-          const p = new THREE_ref.Vector3(raw[0], raw[1], raw[2]);
-          // p → center 방향의 역방향으로 maxDim*0.3 후퇴 (모델 안쪽에서 빠져나옴)
-          const dir = new THREE_ref.Vector3().subVectors(center, p).normalize();
-          const offset = maxDim * 0.3;
-          const pos = p.clone().sub(dir.multiplyScalar(offset));
-          viewer.camera.position.copy(pos);
-          viewer.camera.lookAt(center);
-          if (viewer.controls && viewer.controls.target) {
-            viewer.controls.target.copy(center);
-          }
-          console.log('[viewer] camera = cameras[0] dolly-back. pos=', pos.toArray());
-        } else {
-          const dist = Math.max(maxDim * 0.8, 1.0);
-          viewer.camera.position.set(center.x, center.y, center.z + dist);
-          viewer.camera.lookAt(center);
-          if (viewer.controls && viewer.controls.target) {
-            viewer.controls.target.copy(center);
-          }
-        }
-        viewer.camera.updateProjectionMatrix();
-        unblockControls(maxDim);
-      } catch (e) {
-        console.warn('[viewer] setupInitialCamera 실패:', e);
-      }
-    }
-
-    // ───── Flutter 컨트롤 버튼 API ─────
-
-    /** target을 중심으로 카메라 spherical orbit. dx/dy: radians */
-    window.rotateView = function (dx, dy) {
-      if (!viewer || !viewer.camera) return;
+    function applyWalkCamera() {
       const cam = viewer.camera;
-      const tgt = (viewer.controls && viewer.controls.target)
-        ? viewer.controls.target
-        : (modelCenter || new THREE_ref.Vector3(0, 0, 0));
-      const offset = cam.position.clone().sub(tgt);
-      // up vector 기준 spherical로 변환 (default Y-up이지만 우린 X-up 가정)
-      // camera.up이 (-1,0,0)이면 spherical phi는 X축 기준 각도
-      const spherical = new THREE_ref.Spherical().setFromVector3(offset);
-      spherical.theta -= dx;
-      spherical.phi -= dy;
-      spherical.phi = Math.max(0.001, Math.min(Math.PI - 0.001, spherical.phi));
-      offset.setFromSpherical(spherical);
-      cam.position.copy(tgt).add(offset);
-      cam.lookAt(tgt);
-    };
-
-    /** 카메라 시점 기준 좌우/상하 패닝 */
-    window.panView = function (dx, dy) {
-      if (!viewer || !viewer.camera) return;
-      const cam = viewer.camera;
-      const tgt = (viewer.controls && viewer.controls.target)
-        ? viewer.controls.target
-        : (modelCenter || new THREE_ref.Vector3(0, 0, 0));
-      const forward = new THREE_ref.Vector3();
-      cam.getWorldDirection(forward);
-      const right = new THREE_ref.Vector3().crossVectors(forward, cam.up).normalize();
-      const up = new THREE_ref.Vector3().crossVectors(right, forward).normalize();
-      const scale = modelMaxDim * 0.05; // 모델 크기 5%/클릭
-      const move = right.multiplyScalar(dx * scale).add(up.multiplyScalar(dy * scale));
-      cam.position.add(move);
-      tgt.add(move);
-    };
-
-    /** 카메라 dolly. factor < 1 = 줌인, factor > 1 = 줌아웃 */
-    window.dollyView = function (factor) {
-      if (!viewer || !viewer.camera) return;
-      const cam = viewer.camera;
-      const tgt = (viewer.controls && viewer.controls.target)
-        ? viewer.controls.target
-        : (modelCenter || new THREE_ref.Vector3(0, 0, 0));
-      const dir = cam.position.clone().sub(tgt);
-      dir.multiplyScalar(factor);
-      cam.position.copy(tgt).add(dir);
-    };
-
-    // ───── 자동 투어 (cameras.json 순서대로 카메라 이동) ─────
-
-    let tourRaf = null;
-    let tourStartTime = 0;
-    const TOUR_DURATION_MS = 15000; // 영상 한 바퀴 ~15초
-
-    /** Flutter에서 호출. cameras 데이터를 순서대로 카메라 위치 보간 이동. */
-    window.startTour = function () {
-      window.stopTour();
-      if (!viewer || !Array.isArray(lastCamerasData) || lastCamerasData.length < 2) {
-        setStatus('투어 불가 (cameras.json 없음)', true);
-        return;
-      }
-      tourStartTime = performance.now();
-      tourRaf = requestAnimationFrame(tickTour);
-      setStatus('자동 투어 재생 중...');
-    };
-
-    window.stopTour = function () {
-      if (tourRaf !== null) {
-        cancelAnimationFrame(tourRaf);
-        tourRaf = null;
-      }
-    };
-
-    function tickTour(now) {
-      if (!viewer || !THREE_ref) {
-        tourRaf = null;
-        return;
-      }
-      const cams = lastCamerasData;
-      if (!cams || cams.length < 2) {
-        tourRaf = null;
-        return;
-      }
-      const t = Math.min(1, (now - tourStartTime) / TOUR_DURATION_MS);
-      const idxF = t * (cams.length - 1);
-      const i0 = Math.floor(idxF);
-      const i1 = Math.min(cams.length - 1, i0 + 1);
-      const frac = idxF - i0;
-
-      const p0 = cams[i0].position;
-      const p1 = cams[i1].position;
-      if (!Array.isArray(p0) || !Array.isArray(p1)) {
-        tourRaf = requestAnimationFrame(tickTour);
-        return;
-      }
-
-      // 1) 카메라 위치 보간 (사용자가 영상에서 움직인 경로)
-      const pos = new THREE_ref.Vector3(
-        p0[0] + (p1[0] - p0[0]) * frac,
-        p0[1] + (p1[1] - p0[1]) * frac,
-        p0[2] + (p1[2] - p0[2]) * frac,
+      const dir = new THREE_ref.Vector3(
+        -Math.sin(walk.yaw) * Math.cos(walk.pitch),
+        Math.sin(walk.pitch),
+        -Math.cos(walk.yaw) * Math.cos(walk.pitch),
       );
-      viewer.camera.position.copy(pos);
+      cam.position.copy(walk.pos);
+      const target = walk.pos.clone().add(dir);
+      cam.lookAt(target);
+      // 내장 컨트롤이 매 프레임 target을 바라보게 하므로 target을 눈앞에 둔다.
+      if (viewer.controls && viewer.controls.target) viewer.controls.target.copy(target);
+    }
 
-      // 2) lookAt: 항상 모델 중심을 바라보면서 위치만 보간 이동 (더 안정)
-      const lookAt = modelCenter || new THREE_ref.Vector3(0, 0, 0);
-      viewer.camera.lookAt(lookAt);
-      if (viewer.controls && viewer.controls.target) {
-        viewer.controls.target.copy(lookAt);
+    function tick(now) {
+      requestAnimationFrame(tick);
+      const dt = lastTick ? Math.min(0.05, (now - lastTick) / 1000) : 0;
+      lastTick = now;
+      if (!viewer || !frame || mode !== 'walk' || !walk.pos || moving) return;
+      const [jx, jy] = input.joyVec;
+      if (jx !== 0 || jy !== 0) {
+        let next = walkStep(walk.pos.toArray(), walk.yaw, input.joyVec, walkSpeed(), dt);
+        if (sceneWalls) next = collideWalls(next, sceneWalls, wallRadius);
+        walk.pos.set(next[0], next[1], next[2]);
       }
+      applyWalkCamera();
+    }
+    requestAnimationFrame(tick);
 
-      if (t < 1) {
-        tourRaf = requestAnimationFrame(tickTour);
-      } else {
-        tourRaf = null;
-        setStatus('투어 완료');
-        setTimeout(() => statusEl.classList.add('hidden'), 1500);
+    function onTouchStart(e) {
+      if (mode !== 'walk') return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === input.joyId || t.identifier === input.lookId) continue;
+        if (t.clientX < window.innerWidth / 2 && input.joyId === null) {
+          input.joyId = t.identifier;
+          input.joyOrigin = [t.clientX, t.clientY];
+          input.joyVec = [0, 0];
+          joyKnobEl.style.transform = 'translate(0px, 0px)';
+          joyEl.classList.add('active');
+        } else if (t.clientX >= window.innerWidth / 2 && input.lookId === null) {
+          input.lookId = t.identifier;
+          input.lookLast = [t.clientX, t.clientY];
+        }
+      }
+      hideWalkHint();
+      e.preventDefault();
+    }
+
+    function onTouchMove(e) {
+      if (mode !== 'walk') return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === input.joyId) {
+          let dx = t.clientX - input.joyOrigin[0];
+          let dy = t.clientY - input.joyOrigin[1];
+          const len = Math.hypot(dx, dy);
+          if (len > JOY_RADIUS) { dx *= JOY_RADIUS / len; dy *= JOY_RADIUS / len; }
+          joyKnobEl.style.transform = `translate(${dx}px, ${dy}px)`;
+          input.joyVec = [dx / JOY_RADIUS, dy / JOY_RADIUS];
+        } else if (t.identifier === input.lookId) {
+          const clampStep = (v) => Math.max(-LOOK_MAX_STEP, Math.min(LOOK_MAX_STEP, v));
+          const dx = clampStep(t.clientX - input.lookLast[0]);
+          const dy = clampStep(t.clientY - input.lookLast[1]);
+          input.lookLast = [t.clientX, t.clientY];
+          // 오른쪽으로 밀면 오른쪽을, 위로 밀면 위를 본다(게임과 같은 방향).
+          // 예전에는 반대(장면을 끄는 방향)라 걸으면서 돌리면 진행 방향이 거꾸로 도는 것처럼 느껴졌다.
+          walk.yaw -= dx * LOOK_SPEED;
+          walk.pitch = Math.max(-1.3, Math.min(1.3, walk.pitch - dy * LOOK_SPEED));
+        }
+      }
+      e.preventDefault();
+    }
+
+    function onTouchEnd(e) {
+      for (const t of e.changedTouches) {
+        if (t.identifier === input.joyId) {
+          input.joyId = null;
+          input.joyVec = [0, 0];
+          joyKnobEl.style.transform = 'translate(0px, 0px)';
+          joyEl.classList.remove('active');
+        } else if (t.identifier === input.lookId) {
+          input.lookId = null;
+        }
       }
     }
 
-    let lastCamerasData = null;
+    document.addEventListener('touchstart', onTouchStart, { passive: false });
+    document.addEventListener('touchmove', onTouchMove, { passive: false });
+    document.addEventListener('touchend', onTouchEnd);
+    document.addEventListener('touchcancel', onTouchEnd);
 
-    /** Flutter가 호출. plyPath: data URL 또는 path. camerasData: cameras.json 객체(또는 null) */
-    window.loadModel = async function (plyPath, camerasData) {
-      lastCamerasData = camerasData || null;
-      if (!plyPath) {
-        setStatus('모델 경로가 비어있습니다', true);
-        return;
+    let hintTimer = null;
+    function showWalkHint() {
+      walkHintEl.textContent = '왼쪽을 끌어 이동 · 오른쪽을 끌어 둘러보기';
+      walkHintEl.style.opacity = '1';
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(hideWalkHint, 4000);
+    }
+    function hideWalkHint() { walkHintEl.style.opacity = '0'; }
+
+    // ───── 모드 전환 ─────
+    function setControlsForWalk() {
+      const c = viewer.controls;
+      if (!c) return;
+      c.enabled = false;
+      if ('enableDamping' in c) c.enableDamping = false;
+      if ('minDistance' in c) c.minDistance = 0;
+      if ('maxDistance' in c) c.maxDistance = Infinity;
+      if ('minPolarAngle' in c) c.minPolarAngle = 0;
+      if ('maxPolarAngle' in c) c.maxPolarAngle = Math.PI;
+    }
+
+    /** 촬영 카메라 자리·높이·방향 그대로 선다(서버 렌더와 같은 장면이 보이도록).
+     *  걷는 동안 높이는 이 값으로 유지된다. */
+    /** 바닥~촬영 높이의 8%만큼 눈높이를 올린 값 */
+    function eyeLift() {
+      return frame && Number.isFinite(floorY) && frame.eyeY > floorY
+        ? (frame.eyeY - floorY) * EYE_LIFT_RATIO : 0;
+    }
+
+    function enterWalk(position, forward) {
+      mode = 'walk';
+      setControlsForWalk();
+      walk.pos = V3(position);
+      walk.pos.y += eyeLift();
+      const a = yawPitchFromForward(forward);
+      walk.yaw = a.yaw;
+      walk.pitch = Math.max(-1.3, Math.min(1.3, a.pitch));
+      applyWalkCamera();
+      joyEl.style.display = 'block';
+      showWalkHint();
+    }
+
+    function droneTarget() {
+      // 촬영 위치를 알면 바닥~눈높이 중간, 모르면 모델 상자 중심
+      if (!frame.cams.length) return V3(frame.center);
+      return V3([frame.center[0], (frame.eyeY + floorY) / 2, frame.center[2]]);
+    }
+
+    function enterDrone() {
+      mode = 'drone';
+      joyEl.style.display = 'none';
+      input.joyId = null; input.lookId = null; input.joyVec = [0, 0];
+      hideWalkHint();
+      const c = viewer.controls;
+      const target = droneTarget();
+      const r = Math.max(frame.radius, frame.step * 4);
+      // 첫 촬영 방향 뒤쪽 위에서 비스듬히 내려다본다(촬영 안 된 천장 시점은 피함).
+      const f = frame.cams.length ? frame.cams[0].forward : [0, 0, -1];
+      const back = new THREE_ref.Vector3(-f[0], 0, -f[2]);
+      if (back.lengthSq() < 1e-6) back.set(0, 0, 1);
+      back.normalize();
+      // 모델(반경 r)이 화면에 다 들어오는 거리
+      const half = ((viewer.camera.fov || 60) * Math.PI) / 360;
+      const dist = frame.cams.length ? r * 1.6 : (r * 1.15) / Math.tan(half);
+      const elev = 0.6; // 약 35°
+      const pos = target.clone()
+        .add(back.multiplyScalar(dist * Math.cos(elev)))
+        .add(new THREE_ref.Vector3(0, dist * Math.sin(elev), 0));
+      viewer.camera.position.copy(pos);
+      viewer.camera.lookAt(target);
+      if (c) {
+        c.target.copy(target);
+        c.enabled = true;
+        if ('enableDamping' in c) { c.enableDamping = true; c.dampingFactor = 0.1; }
+        if ('minDistance' in c) c.minDistance = r * 0.3;
+        if ('maxDistance' in c) c.maxDistance = r * 4;
+        // 위에서 0.35rad(20°)~1.75rad(100°) — 바로 위·바닥 아래 시점은 막는다
+        if ('minPolarAngle' in c) c.minPolarAngle = 0.35;
+        if ('maxPolarAngle' in c) c.maxPolarAngle = 1.75;
+        if ('enablePan' in c) c.enablePan = true;
+        if (c.update) c.update();
       }
+    }
+
+    /** 자유 시점: 제한 없이 돌리고(한 손가락) 확대·이동(두 손가락). 지금 보던 자리에서 시작한다. */
+    function enterFree(overview = false) {
+      const wasWalk = mode === 'walk';
+      if (overview || !viewer.controls) enterDrone();
+      mode = 'free';
+      joyEl.style.display = 'none';
+      input.joyId = null; input.lookId = null; input.joyVec = [0, 0];
+      const c = viewer.controls;
+      if (!c) return;
+      if (wasWalk && !overview) {
+        // 걷기에서 넘어오면 보던 방향 2m 앞을 회전 중심으로
+        const look = new THREE_ref.Vector3();
+        viewer.camera.getWorldDirection(look);
+        c.target.copy(viewer.camera.position).add(look.multiplyScalar(Math.max(frame.step * 6, 1.5)));
+      }
+      c.enabled = true;
+      if ('enableDamping' in c) { c.enableDamping = true; c.dampingFactor = 0.1; }
+      if ('minDistance' in c) c.minDistance = Math.max(frame.step * 0.2, 0.05);
+      if ('maxDistance' in c) c.maxDistance = Infinity;
+      if ('minPolarAngle' in c) c.minPolarAngle = 0;
+      if ('maxPolarAngle' in c) c.maxPolarAngle = Math.PI;
+      if ('enablePan' in c) c.enablePan = true;
+      if ('zoomSpeed' in c) c.zoomSpeed = 1.2;
+      if (c.update) c.update();
+      walkHintEl.textContent = '한 손가락 회전 · 두 손가락 확대/이동';
+      walkHintEl.style.opacity = '1';
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(hideWalkHint, 4000);
+    }
+
+    function goToStart() {
+      if (!frame) return;
+      if (frame.cams.length) {
+        // 서버 views.json 의 시작 시점(start.position → lookAt) 그대로. 없으면 start 사진 자리, 그것도 없으면 첫 촬영
+        const v = window.viewsData;
+        const s = v && v.start;
+        if (s && Array.isArray(s.position) && Array.isArray(s.lookAt)) {
+          const pos = toScene(s.position);
+          const at = toScene(s.lookAt);
+          enterWalk(pos, [at[0] - pos[0], at[1] - pos[1], at[2] - pos[2]]);
+          return;
+        }
+        const i = s ? (window.nameToIndex[s.name] ?? 0) : 0;
+        enterWalk(frame.cams[i].position, frame.cams[i].forward);
+      } else {
+        // 카메라 정보가 없으면 방 전체가 보이는 드론 시점으로
+        enterDrone();
+      }
+    }
+
+    // ───── 로드 ─────
+    window.loadModel = async function (plyPath, camerasData) {
+      lastPlyPath = plyPath;
+      lastCamerasData = camerasData || null;
+      if (!plyPath) { setStatus('모델 경로가 비어있습니다', true); return; }
       setStatus('라이브러리 로드 중...');
-      let libs;
+      let GS;
       try {
-        libs = await importLibs();
+        ({ GS } = await importLibs());
       } catch (err) {
         showFallback('3D 뷰어 라이브러리 로드 실패\n\n' + (err && err.message ? err.message : err));
         return;
       }
-      const { GS } = libs;
-
-      setStatus('모델 로드 중...\n' + plyPath);
-
+      setStatus('모델 로드 중...');
       try {
-        if (viewer) {
-          try { viewer.dispose(); } catch (_) {}
-          viewer = null;
-        }
+        if (viewer) { try { viewer.dispose(); } catch (_) {} viewer = null; }
+
+        const cams = normalizeCameras(lastCamerasData);
+        const f = [flip.x, flip.y, flip.z];
+        sceneOffset = [0, 0, 0];
+        frame = buildSceneFrame(cams, f, undefined, serverUp());
+        window.nameToIndex = {};
+        frame.cams.forEach((c, i) => { if (c.name != null) window.nameToIndex[c.name] = i; });
+        // 정렬 실패(카메라 없음/위쪽 불명)면 수동 보정 버튼을 보여준다.
+        flipBarEl.classList.toggle('shown', !frame.aligned);
+
         viewer = new GS.Viewer({
-          // 표준 Y-up. 서버 ffmpeg autorotate 적용 후 모델이 똑바로 학습되면
-          // 이 상태에서 회전 조작이 자연스러워짐. 지금은 모델이 누워 보일 수 있음.
           cameraUp: [0, 1, 0],
-          initialCameraPosition: [0, 0, 3],
-          initialCameraLookAt: [0, 0, 0],
+          initialCameraPosition: [0, 1.5, 3],
+          initialCameraLookAt: [0, 1.5, 0],
           useBuiltInControls: true,
           rootElement: document.body,
           ignoreDevicePixelRatio: false,
-          sharedMemoryForWorkers: false,
-          gpuAcceleratedSort: false, // 모바일 호환성 (compute X)
+          // 로컬 서버가 COOP/COEP 헤더를 주면 정렬 워커와 메모리를 공유(복사 줄임)
+          sharedMemoryForWorkers: window.crossOriginIsolated === true,
+          gpuAcceleratedSort: false,
           dynamicScene: false,
           halfPrecisionCovariancesOnGPU: true,
+          inMemoryCompressionLevel: 1,
+          // 카메라 바로 앞 조각이 화면을 덮으며 그려지는 비용(걷기 모드 버벅임) 제한
+          maxScreenSpaceSplatSize: 512,
           webXRMode: GS.WebXRMode.None,
         });
         await viewer.addSplatScene(plyPath, {
-          showLoadingUI: true,
+          // 로딩 표시는 Flutter 상태 카드가 맡는다(라이브러리 기본 UI는 앱 테마와 안 맞음)
+          showLoadingUI: false,
+          onProgress: (percent, label, stage) => {
+            const p = Math.round(percent || 0);
+            setStatus(p >= 100 ? '모델 준비 중...' : '모델 로드 중 ' + p + '%');
+          },
           format: GS.SceneFormat.Ply,
+          scale: f,
+          rotation: frame.quaternion,
+          // 거의 투명한 splat(주변에 흩날리는 조각의 상당수)을 버린다. 0~255.
+          splatAlphaRemovalThreshold: 20,
         });
+        viewer.checkForFocalPointChange = () => {};
         viewer.start();
-        // 모델 로드 직후 초기 카메라 설정 (cameras.json 우선, 없으면 bbox fit).
-        // GS3D 내부 초기화 한 프레임 늦으니까 다음 tick + 한 번 더 시도.
-        requestAnimationFrame(() => {
-          setupInitialCamera(lastCamerasData);
-          setTimeout(() => setupInitialCamera(lastCamerasData), 200);
-        });
-        // splat 수 카운트 (가능하면) + 상태 표시
+        window.setTheme(themeName);
+
+        const points = sampleSplatCenters();
+        // 서버가 모델(PLY)만 평균 위치로 옮기고(centered) cameras.json은 그대로 두면
+        // 카메라 위치가 모델과 어긋난다 → 이동량을 찾아 카메라 쪽을 맞춘다.
+        // (위아래 회전은 이동과 무관하므로 위에서 이미 카메라 방향으로 정렬했다)
+        let camsApprox = false;
+        if (frame.cams.length) {
+          const asCams = frame.cams.map((c) => ({
+            position: c.position,
+            rotation: [[0, 0, c.forward[0]], [0, 0, c.forward[1]], [0, 0, c.forward[2]]],
+          }));
+          const est = estimateCameraOffset(asCams, points);
+          console.log('[viewer] camera offset', est);
+          if (est.offset.some((v) => v !== 0)) {
+            sceneOffset = est.offset;
+            frame = buildSceneFrame(cams, f, est.offset, serverUp());
+          }
+          camsApprox = !est.ok;
+        } else {
+          frame = frameFromSplats(points);
+        }
+        if (!frame.aligned || camsApprox) flipBarEl.classList.add('shown');
+        const ys = points.map((p) => p[1]).filter((y) => y < frame.eyeY);
+        floorY = percentile(ys, 0.05) ?? (frame.eyeY - 1.5 * frame.step * 6);
+
+        // AR 로 찍었으면 실제 바닥·벽을 모델 좌표로 옮겨 걷기에 쓴다(갤러리 사진은 없음)
+        sceneWalls = null;
+        const room = roomToScene(window.roomData, frame.cams, window.posesData && window.posesData.frames);
+        if (room) {
+          if (Number.isFinite(room.floorY) && room.floorY < frame.eyeY) floorY = room.floorY;
+          if (room.walls.length) {
+            sceneWalls = room.walls;
+            wallRadius = 0.25 * room.scale; // 벽에서 25cm 안쪽에서 멈춤
+          }
+          console.log('[viewer] AR room', { walls: room.walls.length, scale: room.scale, rmsRatio: room.rmsRatio });
+        }
+
+        const cam = viewer.camera;
+        cam.near = Math.max(frame.step * 0.02, 0.005);
+        cam.far = Math.max(frame.radius * 60, 50);
+        const c0 = cams[0];
+        if (c0 && c0.fy && (c0.width || c0.height)) {
+          // 세로로 들고 찍은 화면에 맞게 긴 변 기준 시야각
+          const longSide = Math.max(c0.width || 0, c0.height || 0);
+          const vfov = (2 * Math.atan(longSide / 2 / c0.fy) * 180) / Math.PI;
+          cam.fov = Math.max(50, Math.min(75, vfov));
+        }
+        cam.updateProjectionMatrix();
+
+        goToStart();
+
         let splatCount = 0;
-        try {
-          splatCount =
-            (viewer.splatMesh && viewer.splatMesh.getSplatCount &&
-              viewer.splatMesh.getSplatCount()) ||
-            (viewer.splatMesh && viewer.splatMesh.scenes &&
-              viewer.splatMesh.scenes[0] &&
-              viewer.splatMesh.scenes[0].splatBuffer &&
-              viewer.splatMesh.scenes[0].splatBuffer.getSplatCount()) ||
-            0;
-        } catch (_) {}
-        console.log('[viewer] splat count =', splatCount);
-        setStatus(splatCount > 0
+        try { splatCount = viewer.splatMesh.getSplatCount(); } catch (_) {}
+        setStatus((splatCount > 0
           ? '로드 완료 — splat ' + splatCount.toLocaleString() + '개'
-          : '로드 완료');
+          : '로드 완료') +
+          (camsApprox ? '\n촬영 위치를 모델에 정확히 맞추지 못했어요. 필요하면 상단 조정 버튼으로 보정하세요' : ''));
         setTimeout(() => statusEl.classList.add('hidden'), 2500);
       } catch (err) {
         console.error(err);
@@ -460,27 +608,220 @@
       }
     };
 
+    // ───── Flutter API ─────
+    /** 'walk' | 'free' ('drone'은 free로 취급 — 버튼 없음, 내부 전체 보기용으로만 남김) */
+    window.setViewMode = function (m) {
+      if (!viewer || !frame) return;
+      if (m === 'drone' || m === 'free') {
+        enterFree(m === 'drone');
+      } else {
+        // 드론에서 걷기로: 지금 보던 방향을 유지하고, 가장 가까운 촬영 지점에서 시작
+        const look = new THREE_ref.Vector3();
+        viewer.camera.getWorldDirection(look);
+        const p = viewer.camera.position;
+        let best = null;
+        let bestD = Infinity;
+        for (const c of frame.cams) {
+          const d = Math.hypot(c.position[0] - p.x, c.position[2] - p.z);
+          if (d < bestD) { bestD = d; best = c; }
+        }
+        const start = best ? best.position : frame.center;
+        enterWalk(start, [look.x, 0, look.z]);
+      }
+    };
+    window.getViewMode = () => mode;
+    /** 진단용: 현재 모드·카메라 위치·방향 */
+    window.getViewerState = () => ({
+      mode,
+      position: viewer ? viewer.camera.position.toArray() : null,
+      yaw: walk.yaw,
+      pitch: walk.pitch,
+      aligned: frame ? frame.aligned : false,
+      cameras: frame ? frame.cams.length : 0,
+    });
+
     window.resetCamera = function () {
-      if (!viewer) return;
+      if (!viewer || !frame) return;
+      if (mode === 'drone') enterDrone();
+      else if (mode === 'free') enterFree(true);
+      else goToStart();
+    };
+
+    /** Flutter 조작 패널 높이(px)를 받아 조이스틱·안내를 그 위에 둔다. */
+    window.setControlInsets = function (bottom, left) {
+      const b = Math.max(0, Number(bottom) || 0);
+      joyEl.style.top = `calc(100% - ${b + 76}px)`;
+      joyEl.style.left = `${Math.max(0, Number(left) || 0) + 72}px`;
+      document.documentElement.style.setProperty('--hint-bottom', `${b + 150}px`);
+    };
+
+    window.toggleFlipBar = function () {
+      flipBarEl.classList.toggle('shown');
+    };
+
+    // 촬영 지점 = 웨이포인트. 이동하면 걷기 모드로 그 자리·방향에 선다.
+    window.getWaypoints = function () {
+      if (!frame) return [];
+      // views.json 의 path 순서대로, 없으면 촬영 순서 전체
+      const v = window.viewsData;
+      const fromViews = v && Array.isArray(v.path)
+        ? v.path.map((p) => window.nameToIndex[p.name]).filter((i) => i !== undefined)
+        : [];
+      const list = fromViews.length ? fromViews : frame.cams.map((_, i) => i);
+      return list.map((i) => ({ id: i, index: i, position: frame.cams[i].position, hasRotation: true }));
+    };
+
+    window.moveToWaypointIndex = function (index, durationMs = 900) {
+      if (!viewer || !frame || !frame.cams[index]) return false;
+      const target = frame.cams[index];
+      if (mode !== 'walk') enterWalk(target.position, target.forward);
+      const from = { x: walk.pos.x, y: walk.pos.y, z: walk.pos.z, yaw: walk.yaw, pitch: walk.pitch };
+      const to = yawPitchFromForward(target.forward);
+      let dyaw = to.yaw - from.yaw;
+      dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw)); // 최단 회전
+      const toPitch = Math.max(-1.3, Math.min(1.3, to.pitch));
+      const t0 = performance.now();
+      moving = true;
+      function step(now) {
+        const k = Math.min(1, (now - t0) / durationMs);
+        const e = k * k * (3 - 2 * k);
+        walk.pos.x = from.x + (target.position[0] - from.x) * e;
+        walk.pos.y = from.y + (target.position[1] + eyeLift() - from.y) * e;
+        walk.pos.z = from.z + (target.position[2] - from.z) * e;
+        walk.yaw = from.yaw + dyaw * e;
+        walk.pitch = from.pitch + (toPitch - from.pitch) * e;
+        applyWalkCamera();
+        if (k < 1) requestAnimationFrame(step); else moving = false;
+      }
+      requestAnimationFrame(step);
+      return true;
+    };
+    window.moveToWaypoint = (id, durationMs) => window.moveToWaypointIndex(Number(id), durationMs);
+
+    // 축 보정 버튼 — 자동 정렬이 틀렸을 때 수동으로(같은 모델 재로드).
+    document.querySelectorAll('#flipbar button').forEach((b) => {
+      b.addEventListener('click', () => {
+        const ax = b.dataset.axis;
+        flip[ax] = -flip[ax];
+        const on = flip[ax] === -1;
+        b.style.background = on ? '#3b5bff' : '#2b3340';
+        b.style.borderColor = on ? '#3b5bff' : '#3a4452';
+        if (lastPlyPath) window.loadModel(lastPlyPath, lastCamerasData);
+      });
+    });
+
+    // ───── 학습 중 미리보기 (처리 화면, ?mode=preview) ─────
+    // 서버 /jobs/{id}/preview 단계 PLY 를 천천히 돌려 보여준다. 좌표·cameraUp·시작 시점은 views.json 그대로.
+    // 단계가 바뀌면 updatePreview(url): 새 장면을 먼저 올리고 옛 장면을 지워 깜빡이지 않게(서버 가이드 4장).
+    let previewPending = null;
+    let previewBusy = false;
+
+    async function loadPreview(plyUrl) {
+      mode = 'preview';
+      walkHintEl.remove(); // 미리보기에는 조작 안내가 없다
+      let V = null;
+      try { const r = await fetch('/views.json'); if (r.ok) V = await r.json(); } catch (_) {}
+      let GS;
       try {
-        setupInitialCamera(lastCamerasData);
+        ({ GS } = await importLibs());
       } catch (err) {
-        console.warn('resetCamera 실패:', err);
+        showFallback('3D 뷰어 라이브러리 로드 실패\n\n' + (err && err.message ? err.message : err));
+        return;
+      }
+      const up = (V && Array.isArray(V.cameraUp)) ? V.cameraUp : [0, 1, 0];
+      const target = (V && V.orbit && Array.isArray(V.orbit.target)) ? V.orbit.target
+        : (V && V.start && Array.isArray(V.start.lookAt)) ? V.start.lookAt : [0, 0, 0];
+      // 시작 시점 방향에서 조금 물러나 방 전체가 보이게
+      let pos = (V && V.start && Array.isArray(V.start.position)) ? V.start.position : [0, 1.5, 3];
+      const back = [pos[0] - target[0], pos[1] - target[1], pos[2] - target[2]];
+      const len = Math.hypot(back[0], back[1], back[2]) || 1;
+      const far = Math.max(len * 1.5, (V && V.orbit && V.orbit.maxDistance) || 0);
+      pos = [target[0] + back[0] / len * far, target[1] + back[1] / len * far, target[2] + back[2] / len * far];
+
+      viewer = new GS.Viewer({
+        cameraUp: up,
+        initialCameraPosition: pos,
+        initialCameraLookAt: target,
+        useBuiltInControls: true,
+        rootElement: document.body,
+        sharedMemoryForWorkers: window.crossOriginIsolated === true,
+        gpuAcceleratedSort: false,
+        halfPrecisionCovariancesOnGPU: true,
+        maxScreenSpaceSplatSize: 512,
+        webXRMode: GS.WebXRMode.None,
+      });
+      viewer.checkForFocalPointChange = () => {};
+      try {
+        await viewer.addSplatScene(plyUrl, {
+          format: GS.SceneFormat.Ply, showLoadingUI: false, splatAlphaRemovalThreshold: 5,
+        });
+      } catch (err) {
+        showFallback('미리보기를 불러오지 못했어요');
+        return;
+      }
+      viewer.start();
+      window.setTheme(themeName);
+      const c = viewer.controls;
+      if (c) {
+        c.target.set(target[0], target[1], target[2]);
+        c.enablePan = false;
+        c.enableDamping = true;
+        c.dampingFactor = 0.08;
+        c.autoRotate = true;      // 천천히 한 바퀴씩
+        c.autoRotateSpeed = 0.9;
+        c.update();
+      }
+      setStatus('미리보기 로드 완료');
+    }
+
+    window.updatePreview = async function (plyUrl) {
+      previewPending = plyUrl;
+      if (previewBusy || !viewer) return;
+      previewBusy = true;
+      try {
+        while (previewPending) {
+          const url = previewPending;
+          previewPending = null;
+          while (viewer.isLoadingOrUnloading && viewer.isLoadingOrUnloading()) {
+            await new Promise((r) => setTimeout(r, 150));
+          }
+          const { GS } = await importLibs();
+          const old = viewer.getSceneCount();
+          await viewer.addSplatScene(url, {
+            format: GS.SceneFormat.Ply, showLoadingUI: false, splatAlphaRemovalThreshold: 5,
+          });
+          while (viewer.isLoadingOrUnloading && viewer.isLoadingOrUnloading()) {
+            await new Promise((r) => setTimeout(r, 100));
+          }
+          if (old > 0) await viewer.removeSplatScenes([...Array(old).keys()], false);
+        }
+      } catch (err) {
+        console.error('[preview] 교체 실패', err);
+      } finally {
+        previewBusy = false;
       }
     };
 
+    const pageMode = new URLSearchParams(location.search).get('mode');
+    if (pageMode === 'preview') {
+      loadPreview('/model.ply');
+    } else {
     setStatus('자동 로드 중...');
-
-    // 페이지가 shelf 서버 (http://localhost:PORT) 에서 로드됐다 가정.
-    // /cameras.json 있으면 받고, /model.ply 는 무조건 GS3D에 전달.
+    // shelf 로컬 서버(http://localhost:PORT)에서 로드됐다고 가정.
     (async () => {
       let cameras = null;
       try {
         const res = await fetch('/cameras.json');
         if (res.ok) cameras = await res.json();
       } catch (_) {}
+      let views = null;
+      try { const r = await fetch('/views.json'); if (r.ok) views = await r.json(); } catch (_) {}
+      try { const r = await fetch('/room.json'); if (r.ok) window.roomData = await r.json(); } catch (_) {}
+      try { const r = await fetch('/poses.json'); if (r.ok) window.posesData = await r.json(); } catch (_) {}
+      window.viewsData = views; // 없으면 null → 촬영 순서대로
       window.loadModel('/model.ply', cameras);
     })();
+    }
   </script>
 </body>
 </html>
