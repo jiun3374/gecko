@@ -9,13 +9,13 @@ import 'package:gecko/models/photo.dart';
 import 'package:gecko/services/poses_exporter.dart';
 
 Photo photo(String name, {CapturePose? pose}) => Photo(
-      id: name,
-      scanId: 's1',
-      filePath: '/data/scans/s1/$name',
-      capturedAt: DateTime(2026, 9, 27),
-      pose: pose,
-      sharpness: pose == null ? null : 120,
-    );
+  id: name,
+  scanId: 's1',
+  filePath: '/data/scans/s1/$name',
+  capturedAt: DateTime(2026, 9, 27),
+  pose: pose,
+  sharpness: pose == null ? null : 120,
+);
 
 const pose = CapturePose(
   position: [1, 2, 3],
@@ -51,8 +51,9 @@ void main() {
 
   test('Photo JSON 왕복(포즈 포함)', () {
     final back = Photo.fromJson(
-        jsonDecode(jsonEncode(photo('photo_001.jpg', pose: pose).toJson()))
-            as Map<String, dynamic>);
+      jsonDecode(jsonEncode(photo('photo_001.jpg', pose: pose).toJson()))
+          as Map<String, dynamic>,
+    );
     expect(back.pose!.fx, 1450);
     expect(back.sharpness, 120);
   });
@@ -62,11 +63,12 @@ void main() {
   });
 
   test('frames: 포즈 있는 사진만, cameras.json 키 + OpenCV 회전', () {
-    final m = PosesExporter.build([
-      photo('photo_001.jpg', pose: pose),
-      photo('photo_002.jpg'),
-      photo('photo_003.jpg', pose: pose),
-    ])!;
+    final m =
+        PosesExporter.build([
+          photo('photo_001.jpg', pose: pose),
+          photo('photo_002.jpg'),
+          photo('photo_003.jpg', pose: pose),
+        ])!;
     expect(m['version'], 1);
     expect(m['source'], 'arcore');
     expect(m['convention'], 'opencv_c2w');
@@ -89,8 +91,9 @@ void main() {
   test('write: 파일을 만들고 경로를 돌려준다', () async {
     final dir = await Directory.systemTemp.createTemp('poses');
     addTearDown(() => dir.delete(recursive: true));
-    final path =
-        await PosesExporter.write([photo('photo_001.jpg', pose: pose)], dir);
+    final path = await PosesExporter.write([
+      photo('photo_001.jpg', pose: pose),
+    ], dir);
     expect(path, '${dir.path}/poses.json');
     final json = jsonDecode(await File(path!).readAsString());
     expect((json['frames'] as List).length, 1);

@@ -15,25 +15,30 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets('contractor sees 관리 tab, client sees 알림·보고서', (tester) async {
-    final auth =
-        AuthProvider(auth: MockFirebaseAuth(), db: FakeFirebaseFirestore());
+    final auth = AuthProvider(
+      auth: MockFirebaseAuth(),
+      db: FakeFirebaseFirestore(),
+    );
     await auth.signUp(
-        name: 'x',
-        email: 'a@b.com',
-        password: 'pw123456',
-        role: UserRole.contractor);
+      name: 'x',
+      email: 'a@b.com',
+      password: 'pw123456',
+      role: UserRole.contractor,
+    );
 
     Widget app() => MultiProvider(
-          providers: [
-            ChangeNotifierProvider.value(value: auth),
-            ChangeNotifierProvider(
-                create: (_) => ProjectProvider(
-                    repo: ProjectRepository(db: FakeFirebaseFirestore()))
-                  ..bindUser('uidA')),
-            ChangeNotifierProvider(create: (_) => ChatProvider()..loadAll()),
-          ],
-          child: const MaterialApp(home: MainShell()),
-        );
+      providers: [
+        ChangeNotifierProvider.value(value: auth),
+        ChangeNotifierProvider(
+          create:
+              (_) => ProjectProvider(
+                repo: ProjectRepository(db: FakeFirebaseFirestore()),
+              )..bindUser('uidA'),
+        ),
+        ChangeNotifierProvider(create: (_) => ChatProvider()..loadAll()),
+      ],
+      child: const MaterialApp(home: MainShell()),
+    );
 
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();

@@ -5,13 +5,14 @@ import 'package:gecko/models/chat_message.dart';
 import 'package:gecko/models/user_role.dart';
 
 ChatMessage _m(String id, String pid, {String? att}) => ChatMessage(
-    id: id,
-    projectId: pid,
-    senderName: 'x',
-    senderRole: UserRole.contractor,
-    text: 't',
-    sentAt: DateTime(2025, 1, int.parse(id.substring(1))),
-    attachmentName: att);
+  id: id,
+  projectId: pid,
+  senderName: 'x',
+  senderRole: UserRole.contractor,
+  text: 't',
+  sentAt: DateTime(2025, 1, int.parse(id.substring(1))),
+  attachmentName: att,
+);
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));

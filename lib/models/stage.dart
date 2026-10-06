@@ -30,29 +30,32 @@ class Stage {
   int get recordCount => records.length;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'order': order,
-        'createdAt': createdAt.toIso8601String(),
-        'startedAt': startedAt?.toIso8601String(),
-        'completedAt': completedAt?.toIso8601String(),
-        'records': records.map((r) => r.toJson()).toList(),
-      };
+    'id': id,
+    'name': name,
+    'order': order,
+    'createdAt': createdAt.toIso8601String(),
+    'startedAt': startedAt?.toIso8601String(),
+    'completedAt': completedAt?.toIso8601String(),
+    'records': records.map((r) => r.toJson()).toList(),
+  };
 
   factory Stage.fromJson(Map<String, dynamic> json) => Stage(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        order: json['order'] as int? ?? 0,
-        createdAt: DateTime.parse(json['createdAt'] as String),
-        startedAt: json['startedAt'] == null
+    id: json['id'] as String,
+    name: json['name'] as String,
+    order: json['order'] as int? ?? 0,
+    createdAt: DateTime.parse(json['createdAt'] as String),
+    startedAt:
+        json['startedAt'] == null
             ? null
             : DateTime.parse(json['startedAt'] as String),
-        completedAt: json['completedAt'] == null
+    completedAt:
+        json['completedAt'] == null
             ? null
             : DateTime.parse(json['completedAt'] as String),
-        records: (json['records'] as List?)
-                ?.map((e) => SiteRecord.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            [],
-      );
+    records:
+        (json['records'] as List?)
+            ?.map((e) => SiteRecord.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        [],
+  );
 }

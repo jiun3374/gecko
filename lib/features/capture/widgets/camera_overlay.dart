@@ -32,7 +32,7 @@ class _CameraOverlayState extends State<CameraOverlay>
     with SingleTickerProviderStateMixin {
   // 센서 구독
   double _pitch = 0; // 앞뒤 기울기 (수평계)
-  double _roll = 0;  // 좌우 기울기 (수평계)
+  double _roll = 0; // 좌우 기울기 (수평계)
 
   bool _isTooFast = false;
 
@@ -55,34 +55,40 @@ class _CameraOverlayState extends State<CameraOverlay>
       CurvedAnimation(parent: _warningController, curve: Curves.easeInOut),
     );
 
-    _subscriptions.add(_SensorSubscription(
-      accelerometerEventStream(samplingPeriod: SensorInterval.uiInterval)
-          .listen((event) {
-        // 중력 벡터로부터 pitch/roll 계산
-        final x = event.x;
-        final y = event.y;
-        final z = event.z;
-        if (!mounted) return;
-        setState(() {
-          _pitch = math.atan2(y, math.sqrt(x * x + z * z));
-          _roll = math.atan2(x, z);
-        });
-      }),
-    ));
+    _subscriptions.add(
+      _SensorSubscription(
+        accelerometerEventStream(
+          samplingPeriod: SensorInterval.uiInterval,
+        ).listen((event) {
+          // 중력 벡터로부터 pitch/roll 계산
+          final x = event.x;
+          final y = event.y;
+          final z = event.z;
+          if (!mounted) return;
+          setState(() {
+            _pitch = math.atan2(y, math.sqrt(x * x + z * z));
+            _roll = math.atan2(x, z);
+          });
+        }),
+      ),
+    );
 
-    _subscriptions.add(_SensorSubscription(
-      gyroscopeEventStream(samplingPeriod: SensorInterval.uiInterval)
-          .listen((event) {
-        final magnitude = math.sqrt(
-          event.x * event.x + event.y * event.y + event.z * event.z,
-        );
-        if (!mounted) return;
-        setState(() {
-          // 임계값: 1.2 rad/s 초과 시 경고
-          _isTooFast = magnitude > 1.2;
-        });
-      }),
-    ));
+    _subscriptions.add(
+      _SensorSubscription(
+        gyroscopeEventStream(samplingPeriod: SensorInterval.uiInterval).listen((
+          event,
+        ) {
+          final magnitude = math.sqrt(
+            event.x * event.x + event.y * event.y + event.z * event.z,
+          );
+          if (!mounted) return;
+          setState(() {
+            // 임계값: 1.2 rad/s 초과 시 경고
+            _isTooFast = magnitude > 1.2;
+          });
+        }),
+      ),
+    );
   }
 
   @override
@@ -122,18 +128,13 @@ class _CameraOverlayState extends State<CameraOverlay>
   Widget _buildGhostImage() {
     return Opacity(
       opacity: 0.35,
-      child: Image.memory(
-        widget.ghostImageBytes!,
-        fit: BoxFit.cover,
-      ),
+      child: Image.memory(widget.ghostImageBytes!, fit: BoxFit.cover),
     );
   }
 
   // ── 3x3 그리드 ────────────────────────────────────────────────────────────
   Widget _buildGrid() {
-    return CustomPaint(
-      painter: _GridPainter(),
-    );
+    return CustomPaint(painter: _GridPainter());
   }
 
   // ── 수평계 ────────────────────────────────────────────────────────────────
@@ -155,15 +156,17 @@ class _CameraOverlayState extends State<CameraOverlay>
   Widget _buildWarningBorder() {
     return AnimatedBuilder(
       animation: _warningAnimation,
-      builder: (_, __) => Container(
-        decoration: BoxDecoration(
-          border: Border.all(
-            color: GeckoColors.error
-                .withValues(alpha: 0.4 + _warningAnimation.value * 0.5),
-            width: 4,
+      builder:
+          (_, __) => Container(
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: GeckoColors.error.withValues(
+                  alpha: 0.4 + _warningAnimation.value * 0.5,
+                ),
+                width: 4,
+              ),
+            ),
           ),
-        ),
-      ),
     );
   }
 
@@ -175,36 +178,43 @@ class _CameraOverlayState extends State<CameraOverlay>
       right: 24,
       child: AnimatedBuilder(
         animation: _warningAnimation,
-        builder: (_, __) => Opacity(
-          opacity: 0.7 + _warningAnimation.value * 0.3,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            decoration: BoxDecoration(
-              color: GeckoColors.error.withValues(alpha: 0.85),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.warning_amber_rounded,
-                    color: Colors.white, size: 18),
-                SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    '천천히, 부드럽게 이동해 주세요',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
+        builder:
+            (_, __) => Opacity(
+              opacity: 0.7 + _warningAnimation.value * 0.3,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
                 ),
-              ],
+                decoration: BoxDecoration(
+                  color: GeckoColors.error.withValues(alpha: 0.85),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      color: Colors.white,
+                      size: 18,
+                    ),
+                    SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        '천천히, 부드럽게 이동해 주세요',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
-        ),
       ),
     );
   }
@@ -214,10 +224,11 @@ class _CameraOverlayState extends State<CameraOverlay>
 class _GridPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.25)
-      ..strokeWidth = 0.8
-      ..style = PaintingStyle.stroke;
+    final paint =
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.25)
+          ..strokeWidth = 0.8
+          ..style = PaintingStyle.stroke;
 
     // 세로선 2개
     for (int i = 1; i <= 2; i++) {
@@ -232,10 +243,11 @@ class _GridPainter extends CustomPainter {
     }
 
     // 중앙 십자선 (약간 더 밝게)
-    final centerPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.5)
-      ..strokeWidth = 1.2
-      ..style = PaintingStyle.stroke;
+    final centerPaint =
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.5)
+          ..strokeWidth = 1.2
+          ..style = PaintingStyle.stroke;
 
     final cx = size.width / 2;
     final cy = size.height / 2;
@@ -262,28 +274,33 @@ class _LevelerPainter extends CustomPainter {
     final cy = size.height / 2;
 
     // 수평 기준선 (회색)
-    final basePaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.3)
-      ..strokeWidth = 1.5
-      ..style = PaintingStyle.stroke;
+    final basePaint =
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.3)
+          ..strokeWidth = 1.5
+          ..style = PaintingStyle.stroke;
 
-    canvas.drawLine(
-        Offset(cx - 60, cy), Offset(cx + 60, cy), basePaint);
+    canvas.drawLine(Offset(cx - 60, cy), Offset(cx + 60, cy), basePaint);
 
     // 실제 기울기에 따라 움직이는 선
     // roll이 0에 가까울수록 초록, 멀수록 빨강
     final deviation = roll.abs(); // rad
     final isLevel = deviation < 0.05; // ~3도 이내
-    final color = isLevel
-        ? GeckoColors.success
-        : Color.lerp(GeckoColors.warning, GeckoColors.error,
-            (deviation - 0.05).clamp(0, 0.5) / 0.5)!;
+    final color =
+        isLevel
+            ? GeckoColors.success
+            : Color.lerp(
+              GeckoColors.warning,
+              GeckoColors.error,
+              (deviation - 0.05).clamp(0, 0.5) / 0.5,
+            )!;
 
-    final levelPaint = Paint()
-      ..color = color
-      ..strokeWidth = 2.5
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
+    final levelPaint =
+        Paint()
+          ..color = color
+          ..strokeWidth = 2.5
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round;
 
     // 기울기만큼 선을 회전
     canvas.save();
@@ -293,11 +310,7 @@ class _LevelerPainter extends CustomPainter {
     canvas.restore();
 
     // 중앙 원
-    canvas.drawCircle(
-      Offset(cx, cy),
-      4,
-      Paint()..color = color,
-    );
+    canvas.drawCircle(Offset(cx, cy), 4, Paint()..color = color);
 
     // 수평 레이블
     if (isLevel) {
@@ -305,10 +318,11 @@ class _LevelerPainter extends CustomPainter {
         text: const TextSpan(
           text: 'LEVEL',
           style: TextStyle(
-              color: GeckoColors.success,
-              fontSize: 9,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 1),
+            color: GeckoColors.success,
+            fontSize: 9,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 1,
+          ),
         ),
         textDirection: TextDirection.ltr,
       )..layout();

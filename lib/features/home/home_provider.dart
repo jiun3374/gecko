@@ -137,8 +137,7 @@ class HomeProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> updateSessionVideoPath(
-      String scanId, String videoPath) async {
+  Future<void> updateSessionVideoPath(String scanId, String videoPath) async {
     final idx = _sessions.indexWhere((s) => s.id == scanId);
     if (idx == -1) return;
     _sessions[idx].videoPath = videoPath;
@@ -146,8 +145,7 @@ class HomeProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> updateSessionServerId(
-      String scanId, String serverId) async {
+  Future<void> updateSessionServerId(String scanId, String serverId) async {
     final idx = _sessions.indexWhere((s) => s.id == scanId);
     if (idx == -1) return;
     _sessions[idx].serverId = serverId;
@@ -156,7 +154,9 @@ class HomeProvider extends ChangeNotifier {
   }
 
   Future<void> updateSessionUploadScanId(
-      String scanId, String uploadScanId) async {
+    String scanId,
+    String uploadScanId,
+  ) async {
     final idx = _sessions.indexWhere((s) => s.id == scanId);
     if (idx == -1) return;
     _sessions[idx].uploadScanId = uploadScanId;
@@ -173,8 +173,7 @@ class HomeProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> updateSessionModelPath(
-      String scanId, String modelPath) async {
+  Future<void> updateSessionModelPath(String scanId, String modelPath) async {
     final idx = _sessions.indexWhere((s) => s.id == scanId);
     if (idx == -1) return;
     _sessions[idx].modelPath = modelPath;
@@ -183,7 +182,9 @@ class HomeProvider extends ChangeNotifier {
   }
 
   Future<void> updateSessionCamerasPath(
-      String scanId, String camerasPath) async {
+    String scanId,
+    String camerasPath,
+  ) async {
     final idx = _sessions.indexWhere((s) => s.id == scanId);
     if (idx == -1) return;
     _sessions[idx].camerasPath = camerasPath;

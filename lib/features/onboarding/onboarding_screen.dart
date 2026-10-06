@@ -103,11 +103,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   width: active ? 24 : 8,
                   height: 8,
                   decoration: BoxDecoration(
-                    color: active
-                        ? _pages[_page].accent
-                        : GeckoColors.textSecondary.withValues(alpha: 0.25),
-                    borderRadius:
-                        BorderRadius.circular(GeckoDimensions.radiusFull),
+                    color:
+                        active
+                            ? _pages[_page].accent
+                            : GeckoColors.textSecondary.withValues(alpha: 0.25),
+                    borderRadius: BorderRadius.circular(
+                      GeckoDimensions.radiusFull,
+                    ),
                   ),
                 );
               }),
@@ -122,7 +124,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
               child: GeckoPrimaryButton(
                 text: _isLast ? '시작하기' : '다음',
-                icon: _isLast ? Icons.check_rounded : Icons.arrow_forward_rounded,
+                icon:
+                    _isLast ? Icons.check_rounded : Icons.arrow_forward_rounded,
                 onPressed: _next,
               ),
             ),
@@ -194,21 +197,20 @@ class _OnbPage extends StatelessWidget {
             data.title,
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.5,
-                ),
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.5,
+            ),
           ),
           const SizedBox(height: GeckoDimensions.md),
           Text(
             data.body,
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.6),
-                  height: 1.55,
-                ),
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurface.withValues(alpha: 0.6),
+              height: 1.55,
+            ),
           ),
         ],
       ),

@@ -4,11 +4,12 @@ import 'package:gecko/models/user_role.dart';
 
 void main() {
   final u = AppUser(
-      id: 'u1',
-      name: '김시공',
-      email: 'a@b.com',
-      company: '대한건설',
-      role: UserRole.contractor);
+    id: 'u1',
+    name: '김시공',
+    email: 'a@b.com',
+    company: '대한건설',
+    role: UserRole.contractor,
+  );
 
   test('json round-trip', () {
     final back = AppUser.fromJson(u.toJson());

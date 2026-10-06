@@ -26,10 +26,14 @@ class FadeSlideIn extends StatefulWidget {
 
 class _FadeSlideInState extends State<FadeSlideIn>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c =
-      AnimationController(vsync: this, duration: widget.duration);
-  late final Animation<double> _t =
-      CurvedAnimation(parent: _c, curve: GeckoMotion.standard);
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: widget.duration,
+  );
+  late final Animation<double> _t = CurvedAnimation(
+    parent: _c,
+    curve: GeckoMotion.standard,
+  );
 
   @override
   void initState() {
@@ -50,13 +54,14 @@ class _FadeSlideInState extends State<FadeSlideIn>
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: _t,
-      builder: (context, child) => Opacity(
-        opacity: _t.value,
-        child: Transform.translate(
-          offset: Offset(0, (1 - _t.value) * widget.offset),
-          child: child,
-        ),
-      ),
+      builder:
+          (context, child) => Opacity(
+            opacity: _t.value,
+            child: Transform.translate(
+              offset: Offset(0, (1 - _t.value) * widget.offset),
+              child: child,
+            ),
+          ),
       child: widget.child,
     );
   }

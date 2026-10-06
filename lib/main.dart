@@ -28,9 +28,7 @@ String? _migrateUrl(String? url) {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   final storage = LocalStorageService();
   final savedUrl = _migrateUrl(await storage.loadServerUrl());
   if (savedUrl != null) {
@@ -50,15 +48,14 @@ void main() async {
         ChangeNotifierProvider(create: (_) => HomeProvider()..loadSessions()),
         ChangeNotifierProxyProvider<AuthProvider, ProjectProvider>(
           create: (_) => ProjectProvider(),
-          update: (_, auth, project) =>
-              (project ?? ProjectProvider())..bindUser(auth.uid),
+          update:
+              (_, auth, project) =>
+                  (project ?? ProjectProvider())..bindUser(auth.uid),
         ),
-        ChangeNotifierProvider(
-            create: (_) => AnnotationProvider()..loadAll()),
+        ChangeNotifierProvider(create: (_) => AnnotationProvider()..loadAll()),
         ChangeNotifierProvider(create: (_) => ChatProvider()..loadAll()),
         ChangeNotifierProvider(
-          create: (_) =>
-              ThemeProvider(storage: storage, initial: themeMode),
+          create: (_) => ThemeProvider(storage: storage, initial: themeMode),
         ),
       ],
       child: GeckoApp(),

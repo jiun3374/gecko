@@ -41,8 +41,7 @@ class _UploadScreenState extends State<UploadScreen> {
     if (session == null) return;
 
     // 상태 업데이트: uploading
-    await homeProvider.updateSessionStatus(
-        widget.scanId, ScanStatus.uploading);
+    await homeProvider.updateSessionStatus(widget.scanId, ScanStatus.uploading);
     if (!mounted) return;
 
     await homeProvider.updateSessionPhotos(
@@ -61,8 +60,8 @@ class _UploadScreenState extends State<UploadScreen> {
       serverId = await uploadProvider.uploadToServer(
         widget.scanId,
         session,
-        onUploadScanCreated: (id) =>
-            homeProvider.updateSessionUploadScanId(widget.scanId, id),
+        onUploadScanCreated:
+            (id) => homeProvider.updateSessionUploadScanId(widget.scanId, id),
       );
     } finally {
       await _setWakelock(false);
@@ -75,12 +74,13 @@ class _UploadScreenState extends State<UploadScreen> {
       await homeProvider.clearSessionUploadScanId(widget.scanId);
       if (!mounted) return;
       await homeProvider.updateSessionStatus(
-          widget.scanId, ScanStatus.processing);
+        widget.scanId,
+        ScanStatus.processing,
+      );
       if (mounted) context.push('/processing/${widget.scanId}');
     } else {
       // 실패: 상태를 failed로 변경 (에러 메시지는 provider가 보유)
-      await homeProvider.updateSessionStatus(
-          widget.scanId, ScanStatus.failed);
+      await homeProvider.updateSessionStatus(widget.scanId, ScanStatus.failed);
     }
   }
 
@@ -99,7 +99,8 @@ class _UploadScreenState extends State<UploadScreen> {
     final canUpload =
         (hasEnoughPhotos || provider.hasVideo) && !provider.isUploading;
     final session = context.watch<HomeProvider>().getSession(widget.scanId);
-    final interrupted = session?.uploadScanId != null &&
+    final interrupted =
+        session?.uploadScanId != null &&
         !provider.isUploading &&
         session!.status != ScanStatus.processing &&
         session.status != ScanStatus.completed;
@@ -111,8 +112,8 @@ class _UploadScreenState extends State<UploadScreen> {
         actions: [
           if (isPhotoSession && !provider.isUploading)
             TextButton.icon(
-              onPressed: () =>
-                  context.pushReplacement('/capture/${widget.scanId}'),
+              onPressed:
+                  () => context.pushReplacement('/capture/${widget.scanId}'),
               icon: const Icon(Icons.add_a_photo_outlined),
               label: const Text('더 찍기'),
             ),
@@ -122,35 +123,39 @@ class _UploadScreenState extends State<UploadScreen> {
         children: [
           // Photo grid
           Expanded(
-            child: provider.isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : provider.photos.isEmpty && !provider.hasVideo
+            child:
+                provider.isLoading
+                    ? const Center(child: CircularProgressIndicator())
+                    : provider.photos.isEmpty && !provider.hasVideo
                     ? _buildEmptyState()
                     : provider.photos.isEmpty && provider.hasVideo
-                        ? _buildVideoOnlyState(provider)
-                        : GridView.builder(
-                        padding: const EdgeInsets.all(GeckoDimensions.md),
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 3,
-                          crossAxisSpacing: 8,
-                          mainAxisSpacing: 8,
-                        ),
-                        itemCount: provider.photos.length,
-                        itemBuilder: (context, index) {
-                          final photo = provider.photos[index];
-                          return PhotoGridTile(
-                            filePath: photo.filePath,
-                            index: index,
-                            onDelete: provider.isUploading
-                                ? null
-                                : () {
+                    ? _buildVideoOnlyState(provider)
+                    : GridView.builder(
+                      padding: const EdgeInsets.all(GeckoDimensions.md),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 3,
+                            crossAxisSpacing: 8,
+                            mainAxisSpacing: 8,
+                          ),
+                      itemCount: provider.photos.length,
+                      itemBuilder: (context, index) {
+                        final photo = provider.photos[index];
+                        return PhotoGridTile(
+                          filePath: photo.filePath,
+                          index: index,
+                          onDelete:
+                              provider.isUploading
+                                  ? null
+                                  : () {
                                     provider.deletePhoto(
-                                        widget.scanId, photo.id);
+                                      widget.scanId,
+                                      photo.id,
+                                    );
                                   },
-                          );
-                        },
-                      ),
+                        );
+                      },
+                    ),
           ),
 
           // Bottom section
@@ -217,12 +222,14 @@ class _UploadScreenState extends State<UploadScreen> {
                 if (provider.isUploading) ...[
                   const SizedBox(height: 12),
                   ClipRRect(
-                    borderRadius:
-                        BorderRadius.circular(GeckoDimensions.radiusFull),
+                    borderRadius: BorderRadius.circular(
+                      GeckoDimensions.radiusFull,
+                    ),
                     child: LinearProgressIndicator(
                       value: provider.uploadProgress,
-                      backgroundColor:
-                          GeckoColors.primary.withValues(alpha: 0.15),
+                      backgroundColor: GeckoColors.primary.withValues(
+                        alpha: 0.15,
+                      ),
                       color: GeckoColors.primary,
                       minHeight: 7,
                     ),
@@ -243,21 +250,29 @@ class _UploadScreenState extends State<UploadScreen> {
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
                       color: GeckoColors.warning.withValues(alpha: 0.12),
-                      borderRadius:
-                          BorderRadius.circular(GeckoDimensions.radiusMd),
-                    ),
-                    child: const Row(children: [
-                      Icon(Icons.cloud_off_outlined,
-                          color: GeckoColors.warning, size: 18),
-                      SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '업로드가 중단됐어요. 이어서 올릴 수 있어요.',
-                          style: TextStyle(
-                              fontSize: 13, color: GeckoColors.warning),
-                        ),
+                      borderRadius: BorderRadius.circular(
+                        GeckoDimensions.radiusMd,
                       ),
-                    ]),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(
+                          Icons.cloud_off_outlined,
+                          color: GeckoColors.warning,
+                          size: 18,
+                        ),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '업로드가 중단됐어요. 이어서 올릴 수 있어요.',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: GeckoColors.warning,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
 
                 // 업로드 에러
@@ -277,9 +292,10 @@ class _UploadScreenState extends State<UploadScreen> {
 
                 // 업로드 버튼
                 GeckoPrimaryButton(
-                  text: provider.isUploading
-                      ? '${provider.phaseLabel}...'
-                      : interrupted
+                  text:
+                      provider.isUploading
+                          ? '${provider.phaseLabel}...'
+                          : interrupted
                           ? '이어서 올리기'
                           : '서버에 업로드',
                   icon: Icons.cloud_upload,
@@ -319,8 +335,11 @@ class _UploadScreenState extends State<UploadScreen> {
                 color: GeckoColors.primary.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.videocam,
-                  size: 38, color: GeckoColors.primary),
+              child: const Icon(
+                Icons.videocam,
+                size: 38,
+                color: GeckoColors.primary,
+              ),
             ),
           ),
           const SizedBox(height: 16),
@@ -356,8 +375,11 @@ class _UploadScreenState extends State<UploadScreen> {
                 ],
               ),
             ),
-            child: Icon(Icons.photo_library_outlined,
-                size: 52, color: GeckoColors.roseGold.withValues(alpha: 0.8)),
+            child: Icon(
+              Icons.photo_library_outlined,
+              size: 52,
+              color: GeckoColors.roseGold.withValues(alpha: 0.8),
+            ),
           ),
           const SizedBox(height: GeckoDimensions.md),
           Text(

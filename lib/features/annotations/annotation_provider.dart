@@ -10,7 +10,7 @@ class AnnotationProvider extends ChangeNotifier {
   List<Annotation> _items = [];
 
   AnnotationProvider({LocalStorageService? storage})
-      : _storage = storage ?? LocalStorageService();
+    : _storage = storage ?? LocalStorageService();
 
   Future<void> loadAll() async {
     _items = await _storage.loadAnnotations();
@@ -26,9 +26,15 @@ class AnnotationProvider extends ChangeNotifier {
     await _persist();
   }
 
-  Future<void> reply(String id, String text,
-      {AnnotationStatus status = AnnotationStatus.resolved}) async {
-    _replace(id, (a) => a.copyWith(reply: text, status: status, replyAt: DateTime.now()));
+  Future<void> reply(
+    String id,
+    String text, {
+    AnnotationStatus status = AnnotationStatus.resolved,
+  }) async {
+    _replace(
+      id,
+      (a) => a.copyWith(reply: text, status: status, replyAt: DateTime.now()),
+    );
     await _persist();
   }
 

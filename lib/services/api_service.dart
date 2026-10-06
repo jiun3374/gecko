@@ -12,23 +12,25 @@ class ApiService implements ScanUploadApi {
 
   /// [adapter]는 테스트에서 네트워크 대신 요청을 가로챌 때만 쓴다.
   ApiService({String? baseUrl, HttpClientAdapter? adapter}) {
-    _dio = Dio(BaseOptions(
-      baseUrl: baseUrl ?? ApiConstants.baseUrl,
-      connectTimeout:
-          Duration(milliseconds: ApiConstants.connectTimeout),
-      receiveTimeout:
-          Duration(milliseconds: ApiConstants.receiveTimeout),
-    ));
+    _dio = Dio(
+      BaseOptions(
+        baseUrl: baseUrl ?? ApiConstants.baseUrl,
+        connectTimeout: Duration(milliseconds: ApiConstants.connectTimeout),
+        receiveTimeout: Duration(milliseconds: ApiConstants.receiveTimeout),
+      ),
+    );
 
     if (adapter != null) _dio.httpClientAdapter = adapter;
 
     // 디버깅용: release에서도 서버 응답 본문을 logcat에 노출.
     // multipart 본문이 길어 requestBody는 끔. responseBody만.
-    _dio.interceptors.add(LogInterceptor(
-      requestBody: false,
-      responseBody: true,
-      logPrint: (o) => debugPrint('[Dio] $o'),
-    ));
+    _dio.interceptors.add(
+      LogInterceptor(
+        requestBody: false,
+        responseBody: true,
+        logPrint: (o) => debugPrint('[Dio] $o'),
+      ),
+    );
   }
 
   /// 현재 서버 base URL
@@ -54,12 +56,20 @@ class ApiService implements ScanUploadApi {
 
     final formData = FormData();
     for (final p in photoPaths) {
-      formData.files.add(MapEntry(
-          'files', await MultipartFile.fromFile(p, filename: fileNameOf(p))));
+      formData.files.add(
+        MapEntry(
+          'files',
+          await MultipartFile.fromFile(p, filename: fileNameOf(p)),
+        ),
+      );
     }
     if (posesPath != null) {
-      formData.files.add(MapEntry('poses',
-          await MultipartFile.fromFile(posesPath, filename: 'poses.json')));
+      formData.files.add(
+        MapEntry(
+          'poses',
+          await MultipartFile.fromFile(posesPath, filename: 'poses.json'),
+        ),
+      );
     }
     formData.fields.addAll([
       MapEntry('trainer', trainer),
@@ -88,8 +98,11 @@ class ApiService implements ScanUploadApi {
   }
 
   /// 공통 POST + job_id 추출
-  Future<String> _postJob(String endpoint, FormData formData,
-      void Function(double)? onProgress) async {
+  Future<String> _postJob(
+    String endpoint,
+    FormData formData,
+    void Function(double)? onProgress,
+  ) async {
     try {
       final response = await _dio.post(
         endpoint,
@@ -120,8 +133,9 @@ class ApiService implements ScanUploadApi {
           e.type == DioExceptionType.receiveTimeout ||
           e.type == DioExceptionType.connectionTimeout) {
         throw Exception(
-            '업로드/서버 응답 시간 초과입니다. 영상이 너무 길거나 네트워크가 느릴 수 있어요. '
-            '더 짧은 영상으로, Wi-Fi에서 다시 시도해주세요.');
+          '업로드/서버 응답 시간 초과입니다. 영상이 너무 길거나 네트워크가 느릴 수 있어요. '
+          '더 짧은 영상으로, Wi-Fi에서 다시 시도해주세요.',
+        );
       }
       // 서버 거부 시 정확한 spec 진단을 위해 응답 본문을 메시지에 포함
       final status = e.response?.statusCode;
@@ -169,9 +183,9 @@ class ApiService implements ScanUploadApi {
   // ── 새 서버 계약 (FeatureFlags.scanApiV2) ─────────────────────
 
   Options get _longOptions => Options(
-        sendTimeout: Duration(milliseconds: ApiConstants.uploadTimeout),
-        receiveTimeout: Duration(milliseconds: ApiConstants.uploadTimeout),
-      );
+    sendTimeout: Duration(milliseconds: ApiConstants.uploadTimeout),
+    receiveTimeout: Duration(milliseconds: ApiConstants.uploadTimeout),
+  );
 
   @override
   Future<String> createScan() async {
@@ -186,11 +200,18 @@ class ApiService implements ScanUploadApi {
   Future<void> uploadPhotoBatch(String scanId, List<String> photoPaths) async {
     final form = FormData();
     for (final p in photoPaths) {
-      form.files.add(MapEntry(
-          'files', await MultipartFile.fromFile(p, filename: fileNameOf(p))));
+      form.files.add(
+        MapEntry(
+          'files',
+          await MultipartFile.fromFile(p, filename: fileNameOf(p)),
+        ),
+      );
     }
-    await _dio.post(ApiConstants.scanPhotosEndpoint(scanId),
-        data: form, options: _longOptions);
+    await _dio.post(
+      ApiConstants.scanPhotosEndpoint(scanId),
+      data: form,
+      options: _longOptions,
+    );
   }
 
   @override
@@ -206,13 +227,18 @@ class ApiService implements ScanUploadApi {
     final form = FormData.fromMap({
       'file': await MultipartFile.fromFile(posesPath, filename: 'poses.json'),
     });
-    await _dio.post(ApiConstants.scanPosesEndpoint(scanId),
-        data: form, options: _longOptions);
+    await _dio.post(
+      ApiConstants.scanPosesEndpoint(scanId),
+      data: form,
+      options: _longOptions,
+    );
   }
 
   @override
   Future<void> startProcessing(String scanId, {required int iterations}) async {
-    await _dio.post(ApiConstants.scanProcessEndpoint(scanId),
-        data: {'iterations': iterations});
+    await _dio.post(
+      ApiConstants.scanProcessEndpoint(scanId),
+      data: {'iterations': iterations},
+    );
   }
 }

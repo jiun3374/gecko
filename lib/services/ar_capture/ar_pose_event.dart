@@ -47,31 +47,31 @@ class ArPoseEvent {
   bool get isTracking => tracking == ArTracking.tracking;
 
   ArPoseEvent withSegment(int value) => ArPoseEvent(
-        tracking: tracking,
-        failureReason: failureReason,
-        position: position,
-        rotation: rotation,
-        lightIntensity: lightIntensity,
-        timestampNs: timestampNs,
-        segment: value,
-        featureCount: featureCount,
-        viewProj: viewProj,
-      );
+    tracking: tracking,
+    failureReason: failureReason,
+    position: position,
+    rotation: rotation,
+    lightIntensity: lightIntensity,
+    timestampNs: timestampNs,
+    segment: value,
+    featureCount: featureCount,
+    viewProj: viewProj,
+  );
 
   factory ArPoseEvent.fromMap(Map<dynamic, dynamic> m) => ArPoseEvent(
-        tracking: ArTracking.values.firstWhere(
-          (t) => t.name == m['tracking'],
-          orElse: () => ArTracking.stopped,
-        ),
-        failureReason: (m['failureReason'] as String?) ?? 'none',
-        position: _doubles(m['position'], const [0, 0, 0]),
-        rotation: _doubles(m['rotation'], const [0, 0, 0, 1]),
-        lightIntensity: (m['lightIntensity'] as num?)?.toDouble(),
-        timestampNs: (m['timestampNs'] as num?)?.toInt() ?? 0,
-        segment: (m['segment'] as num?)?.toInt() ?? 0,
-        featureCount: (m['featureCount'] as num?)?.toInt(),
-        viewProj: _floats16(m['viewProj']),
-      );
+    tracking: ArTracking.values.firstWhere(
+      (t) => t.name == m['tracking'],
+      orElse: () => ArTracking.stopped,
+    ),
+    failureReason: (m['failureReason'] as String?) ?? 'none',
+    position: _doubles(m['position'], const [0, 0, 0]),
+    rotation: _doubles(m['rotation'], const [0, 0, 0, 1]),
+    lightIntensity: (m['lightIntensity'] as num?)?.toDouble(),
+    timestampNs: (m['timestampNs'] as num?)?.toInt() ?? 0,
+    segment: (m['segment'] as num?)?.toInt() ?? 0,
+    featureCount: (m['featureCount'] as num?)?.toInt(),
+    viewProj: _floats16(m['viewProj']),
+  );
 }
 
 /// `capture` 메서드 반환값.
@@ -105,19 +105,19 @@ class ArCaptureResult {
   });
 
   factory ArCaptureResult.fromMap(Map<dynamic, dynamic> m) => ArCaptureResult(
-        path: m['path'] as String,
-        width: (m['width'] as num).toInt(),
-        height: (m['height'] as num).toInt(),
-        fx: (m['fx'] as num).toDouble(),
-        fy: (m['fy'] as num).toDouble(),
-        cx: (m['cx'] as num).toDouble(),
-        cy: (m['cy'] as num).toDouble(),
-        position: _doubles(m['position'], const [0, 0, 0]),
-        rotation: _doubles(m['rotation'], const [0, 0, 0, 1]),
-        sharpness: (m['sharpness'] as num).toDouble(),
-        timestampNs: (m['timestampNs'] as num).toInt(),
-        segment: (m['segment'] as num?)?.toInt() ?? 0,
-      );
+    path: m['path'] as String,
+    width: (m['width'] as num).toInt(),
+    height: (m['height'] as num).toInt(),
+    fx: (m['fx'] as num).toDouble(),
+    fy: (m['fy'] as num).toDouble(),
+    cx: (m['cx'] as num).toDouble(),
+    cy: (m['cy'] as num).toDouble(),
+    position: _doubles(m['position'], const [0, 0, 0]),
+    rotation: _doubles(m['rotation'], const [0, 0, 0, 1]),
+    sharpness: (m['sharpness'] as num).toDouble(),
+    timestampNs: (m['timestampNs'] as num).toInt(),
+    segment: (m['segment'] as num?)?.toInt() ?? 0,
+  );
 }
 
 class ArCaptureException implements Exception {

@@ -45,9 +45,12 @@ class ProjectDetailScreen extends StatelessWidget {
       ),
       body: GeckoBackdrop(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(GeckoDimensions.md,
-              GeckoDimensions.sm, GeckoDimensions.md,
-              GeckoDimensions.xxl + GeckoDimensions.lg),
+          padding: const EdgeInsets.fromLTRB(
+            GeckoDimensions.md,
+            GeckoDimensions.sm,
+            GeckoDimensions.md,
+            GeckoDimensions.xxl + GeckoDimensions.lg,
+          ),
           children: [
             _HeaderCard(project: project),
             const SizedBox(height: GeckoDimensions.md),
@@ -60,8 +63,9 @@ class ProjectDetailScreen extends StatelessWidget {
             ],
             const SizedBox(height: GeckoDimensions.md),
             _FilesCard(
-                project: project,
-                onAll: () => context.push('/project/$projectId/stages')),
+              project: project,
+              onAll: () => context.push('/project/$projectId/stages'),
+            ),
             if (project.participants.isNotEmpty) ...[
               const SizedBox(height: GeckoDimensions.md),
               _ParticipantsCard(project: project),
@@ -83,33 +87,54 @@ class _HeaderCard extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final d = project.dDay;
     return SoftCard(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          StatusBadge(status: project.status),
-          const Spacer(),
-          if (d != null)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                  color: cs.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(GeckoDimensions.radiusFull)),
-              child: Text(d >= 0 ? 'D-$d' : 'D+${-d}',
-                  style: TextStyle(color: cs.primary, fontWeight: FontWeight.w800)),
-            ),
-        ]),
-        const SizedBox(height: GeckoDimensions.sm),
-        Text(project.name,
-            style: Theme.of(context)
-                .textTheme
-                .titleLarge
-                ?.copyWith(fontWeight: FontWeight.w800)),
-        if (project.contractNo != null) ...[
-          const SizedBox(height: 4),
-          Text('계약번호 ${project.contractNo}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              StatusBadge(status: project.status),
+              const Spacer(),
+              if (d != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cs.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(
+                      GeckoDimensions.radiusFull,
+                    ),
+                  ),
+                  child: Text(
+                    d >= 0 ? 'D-$d' : 'D+${-d}',
+                    style: TextStyle(
+                      color: cs.primary,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: GeckoDimensions.sm),
+          Text(
+            project.name,
+            style: Theme.of(
+              context,
+            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+          ),
+          if (project.contractNo != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              '계약번호 ${project.contractNo}',
               style: TextStyle(
-                  fontSize: 12, color: cs.onSurface.withValues(alpha: 0.55))),
+                fontSize: 12,
+                color: cs.onSurface.withValues(alpha: 0.55),
+              ),
+            ),
+          ],
         ],
-      ]),
+      ),
     );
   }
 }
@@ -119,51 +144,66 @@ class _InfoCard extends StatelessWidget {
   const _InfoCard({required this.project});
   @override
   Widget build(BuildContext context) {
-    final rows = <(String, String?)>[
-      ('발주처', project.ownerName),
-      ('시공사', project.companyName),
-      ('계약 금액', project.contractAmount),
-      ('현장 위치', project.address),
-    ].where((e) => e.$2 != null && e.$2!.isNotEmpty).toList();
+    final rows =
+        <(String, String?)>[
+          ('발주처', project.ownerName),
+          ('시공사', project.companyName),
+          ('계약 금액', project.contractAmount),
+          ('현장 위치', project.address),
+        ].where((e) => e.$2 != null && e.$2!.isNotEmpty).toList();
     return _CardSection(
-        title: '프로젝트 기본 정보',
-        child: rows.isEmpty
-            ? const _Muted('등록된 기본 정보가 없습니다')
-            : Column(children: [for (final (k, v) in rows) _kv(context, k, v!)]));
+      title: '프로젝트 기본 정보',
+      child:
+          rows.isEmpty
+              ? const _Muted('등록된 기본 정보가 없습니다')
+              : Column(
+                children: [for (final (k, v) in rows) _kv(context, k, v!)],
+              ),
+    );
   }
 }
 
 class _ProgressCard extends StatelessWidget {
   final Project project;
   const _ProgressCard({required this.project});
-  String _fmt(DateTime? d) => d == null
-      ? '—'
-      : '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  String _fmt(DateTime? d) =>
+      d == null
+          ? '—'
+          : '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return _CardSection(
-        title: '진행 상태 및 주요 일정',
-        child: Column(children: [
-          Row(children: [
-            const Text('전체 진행률'),
-            const Spacer(),
-            Text('${(project.progress * 100).round()}%',
-                style: const TextStyle(fontWeight: FontWeight.w800)),
-          ]),
+      title: '진행 상태 및 주요 일정',
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const Text('전체 진행률'),
+              const Spacer(),
+              Text(
+                '${(project.progress * 100).round()}%',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ],
+          ),
           const SizedBox(height: 6),
           ClipRRect(
-              borderRadius: BorderRadius.circular(GeckoDimensions.radiusFull),
-              child: LinearProgressIndicator(
-                  value: project.progress,
-                  minHeight: 7,
-                  backgroundColor: cs.surfaceContainerHighest)),
+            borderRadius: BorderRadius.circular(GeckoDimensions.radiusFull),
+            child: LinearProgressIndicator(
+              value: project.progress,
+              minHeight: 7,
+              backgroundColor: cs.surfaceContainerHighest,
+            ),
+          ),
           const SizedBox(height: GeckoDimensions.md),
           _kv(context, '착공일', _fmt(project.startDate)),
           _kv(context, '준공 예정일', _fmt(project.dueDate)),
           _kv(context, '현재 공정 단계', project.currentStageLabel ?? '—'),
           _kv(context, '다음 마일스톤', project.nextMilestone ?? '—'),
-        ]));
+        ],
+      ),
+    );
   }
 }
 
@@ -172,11 +212,13 @@ class _DeliverablesCard extends StatelessWidget {
   const _DeliverablesCard({required this.items});
   @override
   Widget build(BuildContext context) => _CardSection(
-      title: '상세 설명 및 산출물',
-      child: Wrap(
-          spacing: GeckoDimensions.xs,
-          runSpacing: GeckoDimensions.xs,
-          children: [for (final d in items) Chip(label: Text(d))]));
+    title: '상세 설명 및 산출물',
+    child: Wrap(
+      spacing: GeckoDimensions.xs,
+      runSpacing: GeckoDimensions.xs,
+      children: [for (final d in items) Chip(label: Text(d))],
+    ),
+  );
 }
 
 class _FilesCard extends StatelessWidget {
@@ -190,21 +232,30 @@ class _FilesCard extends StatelessWidget {
     return _CardSection(
       title: '관련 파일 및 첨부 자료',
       trailing: TextButton(onPressed: onAll, child: const Text('공정·기록 보기')),
-      child: records.isEmpty
-          ? const _Muted('첨부된 기록이 없습니다')
-          : Column(children: [
-              for (final r in records.take(4))
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.insert_drive_file_outlined,
-                      color: cs.primary),
-                  title: Text(r.caption ?? '기록',
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(
-                      '${r.type.name} · ${r.capturedAt.year}-${r.capturedAt.month.toString().padLeft(2, '0')}-${r.capturedAt.day.toString().padLeft(2, '0')}',
-                      style: const TextStyle(fontSize: 11)),
-                ),
-            ]),
+      child:
+          records.isEmpty
+              ? const _Muted('첨부된 기록이 없습니다')
+              : Column(
+                children: [
+                  for (final r in records.take(4))
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        Icons.insert_drive_file_outlined,
+                        color: cs.primary,
+                      ),
+                      title: Text(
+                        r.caption ?? '기록',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        '${r.type.name} · ${r.capturedAt.year}-${r.capturedAt.month.toString().padLeft(2, '0')}-${r.capturedAt.day.toString().padLeft(2, '0')}',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    ),
+                ],
+              ),
     );
   }
 }
@@ -216,20 +267,28 @@ class _ParticipantsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return _CardSection(
-        title: '참여자 및 담당자',
-        child: Column(children: [
+      title: '참여자 및 담당자',
+      child: Column(
+        children: [
           for (final p in project.participants)
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: CircleAvatar(
-                  backgroundColor: cs.primary.withValues(alpha: 0.14),
-                  child: Text(p.name.characters.first,
-                      style: TextStyle(
-                          color: cs.primary, fontWeight: FontWeight.w700))),
+                backgroundColor: cs.primary.withValues(alpha: 0.14),
+                child: Text(
+                  p.name.characters.first,
+                  style: TextStyle(
+                    color: cs.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
               title: Text(p.name),
               subtitle: Text(p.role, style: const TextStyle(fontSize: 12)),
             ),
-        ]));
+        ],
+      ),
+    );
   }
 }
 
@@ -239,38 +298,50 @@ class _ActionButtons extends StatelessWidget {
   const _ActionButtons({required this.projectId, required this.canEdit});
   @override
   Widget build(BuildContext context) {
-    return Column(children: [
-      SizedBox(
+    return Column(
+      children: [
+        SizedBox(
           width: double.infinity,
           height: 50,
           child: FilledButton.icon(
-              onPressed: () => context.push('/project/$projectId/timeline'),
-              icon: const Icon(Icons.view_in_ar_outlined),
-              label: const Text('3D 모델 타임라인'))),
-      const SizedBox(height: GeckoDimensions.sm),
-      Row(children: [
-        Expanded(
-            child: OutlinedButton.icon(
+            onPressed: () => context.push('/project/$projectId/timeline'),
+            icon: const Icon(Icons.view_in_ar_outlined),
+            label: const Text('3D 모델 타임라인'),
+          ),
+        ),
+        const SizedBox(height: GeckoDimensions.sm),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
                 onPressed: () => context.push('/project/$projectId/stages'),
                 icon: const Icon(Icons.layers_outlined),
-                label: const Text('공정·기록'))),
-        const SizedBox(width: GeckoDimensions.sm),
-        Expanded(
-            child: OutlinedButton.icon(
-                onPressed: () =>
-                    context.push('/project/$projectId/annotations'),
+                label: const Text('공정·기록'),
+              ),
+            ),
+            const SizedBox(width: GeckoDimensions.sm),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed:
+                    () => context.push('/project/$projectId/annotations'),
                 icon: const Icon(Icons.comment_outlined),
-                label: const Text('주석'))),
-      ]),
-      const SizedBox(height: GeckoDimensions.sm),
-      SizedBox(
+                label: const Text('주석'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: GeckoDimensions.sm),
+        SizedBox(
           width: double.infinity,
           height: 50,
           child: OutlinedButton.icon(
-              onPressed: () => context.push('/project/$projectId/manage'),
-              icon: const Icon(Icons.dashboard_outlined),
-              label: const Text('예산·일정 관리'))),
-    ]);
+            onPressed: () => context.push('/project/$projectId/manage'),
+            icon: const Icon(Icons.dashboard_outlined),
+            label: const Text('예산·일정 관리'),
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -279,48 +350,66 @@ class _CardSection extends StatelessWidget {
   final String title;
   final Widget child;
   final Widget? trailing;
-  const _CardSection(
-      {required this.title, required this.child, this.trailing});
+  const _CardSection({required this.title, required this.child, this.trailing});
   @override
   Widget build(BuildContext context) => SoftCard(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Text(title,
-                style: Theme.of(context)
-                    .textTheme
-                    .titleSmall
-                    ?.copyWith(fontWeight: FontWeight.w700)),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              title,
+              style: Theme.of(
+                context,
+              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+            ),
             const Spacer(),
             if (trailing != null) trailing!,
-          ]),
-          const SizedBox(height: GeckoDimensions.sm),
-          child,
-        ]),
-      );
+          ],
+        ),
+        const SizedBox(height: GeckoDimensions.sm),
+        child,
+      ],
+    ),
+  );
 }
 
 Widget _kv(BuildContext context, String k, String v) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SizedBox(
-            width: 96,
-            child: Text(k,
-                style: TextStyle(
-                    fontSize: 13,
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.55)))),
-        Expanded(
-            child: Text(v,
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
-      ]));
+  padding: const EdgeInsets.symmetric(vertical: 5),
+  child: Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SizedBox(
+        width: 96,
+        child: Text(
+          k,
+          style: TextStyle(
+            fontSize: 13,
+            color: Theme.of(
+              context,
+            ).colorScheme.onSurface.withValues(alpha: 0.55),
+          ),
+        ),
+      ),
+      Expanded(
+        child: Text(
+          v,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+      ),
+    ],
+  ),
+);
 
 class _Muted extends StatelessWidget {
   final String text;
   const _Muted(this.text);
   @override
-  Widget build(BuildContext context) => Text(text,
-      style: TextStyle(
-          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5)));
+  Widget build(BuildContext context) => Text(
+    text,
+    style: TextStyle(
+      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5),
+    ),
+  );
 }

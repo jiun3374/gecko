@@ -86,10 +86,16 @@ export function rotateVec(q, v) {
 /** three.js 카메라(−z 전방, +y 위) 기준 yaw(+y축 회전)와 pitch. */
 export function yawPitchFromForward(f) {
   const n = normalize(f);
-  return {
-    yaw: Math.atan2(-n[0], -n[2]),
-    pitch: Math.asin(Math.max(-1, Math.min(1, n[1]))),
-  };
+  // 수직 하향/상향 시 singularity(특이점) 방지를 위한 clamp 보정
+  const pitchVal = Math.max(-1, Math.min(1, n[1]));
+  const pitch = Math.asin(pitchVal);
+
+  // 수직 시점(PIP Top-View)에서 n[0], n[2]가 0에 가까워질 때 yaw 연산 수치 안정화
+  let yaw = 0;
+  if (Math.abs(n[0]) > 1e-6 || Math.abs(n[2]) > 1e-6) {
+    yaw = Math.atan2(-n[0], -n[2]);
+  }
+  return { yaw, pitch };
 }
 
 /**

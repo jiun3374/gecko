@@ -84,10 +84,7 @@ class GeckoApp extends StatelessWidget {
           ),
         ],
       ),
-      GoRoute(
-        path: '/shell',
-        builder: (context, state) => const MainShell(),
-      ),
+      GoRoute(path: '/shell', builder: (context, state) => const MainShell()),
       GoRoute(
         path: '/home',
         builder: (context, state) => const ProjectsHomeScreen(),
@@ -98,64 +95,65 @@ class GeckoApp extends StatelessWidget {
       ),
       GoRoute(
         path: '/project/:id',
-        builder: (context, state) => ProjectDetailScreen(
-          projectId: state.pathParameters['id']!,
-        ),
+        builder:
+            (context, state) =>
+                ProjectDetailScreen(projectId: state.pathParameters['id']!),
         routes: [
           GoRoute(
             path: 'stages',
-            builder: (context, state) => ProjectStagesScreen(
-              projectId: state.pathParameters['id']!,
-            ),
+            builder:
+                (context, state) =>
+                    ProjectStagesScreen(projectId: state.pathParameters['id']!),
           ),
           GoRoute(
             path: 'timeline',
-            builder: (context, state) => ModelTimelineScreen(
-              projectId: state.pathParameters['id']!,
-            ),
+            builder:
+                (context, state) =>
+                    ModelTimelineScreen(projectId: state.pathParameters['id']!),
           ),
           GoRoute(
             path: 'annotations',
-            builder: (context, state) => AnnotationScreen(
-              projectId: state.pathParameters['id']!,
-            ),
+            builder:
+                (context, state) =>
+                    AnnotationScreen(projectId: state.pathParameters['id']!),
           ),
           GoRoute(
             path: 'manage',
-            builder: (context, state) => ProjectManageHub(
-              projectId: state.pathParameters['id']!,
-            ),
+            builder:
+                (context, state) =>
+                    ProjectManageHub(projectId: state.pathParameters['id']!),
           ),
           GoRoute(
             path: 'budget',
-            builder: (context, state) => BudgetScreen(
-              projectId: state.pathParameters['id']!,
-            ),
+            builder:
+                (context, state) =>
+                    BudgetScreen(projectId: state.pathParameters['id']!),
           ),
           GoRoute(
             path: 'schedule',
-            builder: (context, state) => ScheduleScreen(
-              projectId: state.pathParameters['id']!,
-            ),
+            builder:
+                (context, state) =>
+                    ScheduleScreen(projectId: state.pathParameters['id']!),
           ),
           GoRoute(
             path: 'reports',
-            builder: (context, state) => ReportsScreen(
-              projectId: state.pathParameters['id']!,
-            ),
+            builder:
+                (context, state) =>
+                    ReportsScreen(projectId: state.pathParameters['id']!),
           ),
           GoRoute(
             path: 'report/:rid',
-            builder: (context, state) => ReportDetailScreen(
-              projectId: state.pathParameters['id']!,
-              reportId: state.pathParameters['rid']!,
-            ),
+            builder:
+                (context, state) => ReportDetailScreen(
+                  projectId: state.pathParameters['id']!,
+                  reportId: state.pathParameters['rid']!,
+                ),
           ),
           GoRoute(
             path: 'chat',
-            builder: (context, state) => ChatRoomScreen(
-              projectId: state.pathParameters['id']!,
-            ),
+            builder:
+                (context, state) =>
+                    ChatRoomScreen(projectId: state.pathParameters['id']!),
           ),
         ],
       ),
@@ -165,9 +163,9 @@ class GeckoApp extends StatelessWidget {
       ),
       GoRoute(
         path: '/compare/:id',
-        builder: (context, state) => ProjectCompareScreen(
-          projectId: state.pathParameters['id']!,
-        ),
+        builder:
+            (context, state) =>
+                ProjectCompareScreen(projectId: state.pathParameters['id']!),
       ),
       // 구 스캔 목록 홈 (전환 전 백업 — 파이프라인 직접 진입용, 임시 보존)
       GoRoute(
@@ -180,7 +178,7 @@ class GeckoApp extends StatelessWidget {
           final scanId = state.pathParameters['scanId']!;
           final mode =
               context.read<HomeProvider>().getSession(scanId)?.captureMode ??
-                  CaptureMode.photo;
+              CaptureMode.photo;
           if (mode == CaptureMode.photo) {
             return ChangeNotifierProvider(
               create: (_) => ArCaptureProvider(),
@@ -201,38 +199,39 @@ class GeckoApp extends StatelessWidget {
       ),
       GoRoute(
         path: '/upload/:scanId',
-        builder: (context, state) => ChangeNotifierProvider(
-          create: (ctx) => UploadProvider(
-            repository: ScanRepository(api: ctx.read<ApiService>()),
-          ),
-          child: UploadScreen(
-            scanId: state.pathParameters['scanId']!,
-          ),
-        ),
+        builder:
+            (context, state) => ChangeNotifierProvider(
+              create:
+                  (ctx) => UploadProvider(
+                    repository: ScanRepository(api: ctx.read<ApiService>()),
+                  ),
+              child: UploadScreen(scanId: state.pathParameters['scanId']!),
+            ),
       ),
       GoRoute(
         path: '/processing/:id',
-        builder: (context, state) => ChangeNotifierProvider(
-          create: (ctx) => ProcessingProvider(
-            repository: ScanRepository(api: ctx.read<ApiService>()),
-          ),
-          child: ProcessingScreen(
-            scanId: state.pathParameters['id']!,
-          ),
-        ),
+        builder:
+            (context, state) => ChangeNotifierProvider(
+              create:
+                  (ctx) => ProcessingProvider(
+                    repository: ScanRepository(api: ctx.read<ApiService>()),
+                  ),
+              child: ProcessingScreen(scanId: state.pathParameters['id']!),
+            ),
       ),
       GoRoute(
         path: '/viewer/:id',
-        builder: (context, state) => ViewerScreen(
-          scanId: state.pathParameters['id']!,
-        ),
+        builder:
+            (context, state) =>
+                ViewerScreen(scanId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: '/record-view/:pid/:rid',
-        builder: (context, state) => RecordViewerLoaderScreen(
-          projectId: state.pathParameters['pid']!,
-          recordId: state.pathParameters['rid']!,
-        ),
+        builder:
+            (context, state) => RecordViewerLoaderScreen(
+              projectId: state.pathParameters['pid']!,
+              recordId: state.pathParameters['rid']!,
+            ),
       ),
       GoRoute(
         path: '/settings',

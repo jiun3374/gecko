@@ -30,9 +30,8 @@ class _ProjectListScreenState extends State<ProjectListScreen> {
     final role = context.watch<AuthProvider>().currentUser?.role;
     final canCreate = role?.canCreateProject ?? false;
     final all = provider.projects;
-    final list = _filter == null
-        ? all
-        : all.where((p) => p.status == _filter).toList();
+    final list =
+        _filter == null ? all : all.where((p) => p.status == _filter).toList();
 
     return Scaffold(
       appBar: AppBar(title: const Text('프로젝트 목록')),
@@ -40,43 +39,54 @@ class _ProjectListScreenState extends State<ProjectListScreen> {
         child: Column(
           children: [
             _FilterBar(
-                selected: _filter,
-                onSelect: (f) => setState(() => _filter = f)),
+              selected: _filter,
+              onSelect: (f) => setState(() => _filter = f),
+            ),
             Expanded(
-              child: list.isEmpty
-                  ? const Center(child: Text('해당 상태의 프로젝트가 없습니다'))
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(
+              child:
+                  list.isEmpty
+                      ? const Center(child: Text('해당 상태의 프로젝트가 없습니다'))
+                      : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(
                           GeckoDimensions.md,
                           GeckoDimensions.sm,
                           GeckoDimensions.md,
-                          GeckoDimensions.xxl + GeckoDimensions.xl),
-                      itemCount: list.length,
-                      separatorBuilder: (_, __) =>
-                          const SizedBox(height: GeckoDimensions.md),
-                      itemBuilder: (context, i) => FadeSlideIn(
-                        index: i,
-                        child: ProjectCard(
-                          project: list[i],
-                          onTap: () => context.push('/project/${list[i].id}'),
-                          onDelete: canCreate
-                              ? () => _confirmDelete(context, list[i])
-                              : null,
+                          GeckoDimensions.xxl + GeckoDimensions.xl,
                         ),
+                        itemCount: list.length,
+                        separatorBuilder:
+                            (_, __) =>
+                                const SizedBox(height: GeckoDimensions.md),
+                        itemBuilder:
+                            (context, i) => FadeSlideIn(
+                              index: i,
+                              child: ProjectCard(
+                                project: list[i],
+                                onTap:
+                                    () =>
+                                        context.push('/project/${list[i].id}'),
+                                onDelete:
+                                    canCreate
+                                        ? () => _confirmDelete(context, list[i])
+                                        : null,
+                              ),
+                            ),
                       ),
-                    ),
             ),
           ],
         ),
       ),
-      floatingActionButton: canCreate
-          ? FloatingActionButton.extended(
-              onPressed: () => showNewProjectDialog(context),
-              icon: const Icon(Icons.add),
-              label: const Text('새 현장',
-                  style: TextStyle(fontWeight: FontWeight.w700)),
-            )
-          : null,
+      floatingActionButton:
+          canCreate
+              ? FloatingActionButton.extended(
+                onPressed: () => showNewProjectDialog(context),
+                icon: const Icon(Icons.add),
+                label: const Text(
+                  '새 현장',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              )
+              : null,
     );
   }
 
@@ -112,7 +122,9 @@ class _FilterBar extends StatelessWidget {
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(
-            horizontal: GeckoDimensions.md, vertical: GeckoDimensions.sm),
+          horizontal: GeckoDimensions.md,
+          vertical: GeckoDimensions.sm,
+        ),
         children: [
           for (final (label, status) in items)
             Padding(

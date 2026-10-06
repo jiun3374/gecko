@@ -15,7 +15,8 @@ void main() {
 
     final client = HttpClient();
     addTearDown(client.close);
-    final res = await (await client.get('127.0.0.1', port, '/model.ply')).close();
+    final res =
+        await (await client.get('127.0.0.1', port, '/model.ply')).close();
     await res.drain<void>();
 
     expect(res.statusCode, 200);

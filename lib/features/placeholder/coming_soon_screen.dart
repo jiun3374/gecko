@@ -26,25 +26,33 @@ class ComingSoonScreen extends StatelessWidget {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: RadialGradient(colors: [
-                    GeckoColors.roseGold.withValues(alpha: 0.14),
-                    GeckoColors.roseGold.withValues(alpha: 0.0),
-                  ]),
+                  gradient: RadialGradient(
+                    colors: [
+                      GeckoColors.roseGold.withValues(alpha: 0.14),
+                      GeckoColors.roseGold.withValues(alpha: 0.0),
+                    ],
+                  ),
                 ),
-                child: Icon(icon,
-                    size: 52,
-                    color: GeckoColors.roseGold.withValues(alpha: 0.8)),
+                child: Icon(
+                  icon,
+                  size: 52,
+                  color: GeckoColors.roseGold.withValues(alpha: 0.8),
+                ),
               ),
               const SizedBox(height: GeckoDimensions.md),
-              Text('준비 중입니다',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700)),
+              Text(
+                '준비 중입니다',
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
               const SizedBox(height: GeckoDimensions.xs),
-              Text('곧 제공될 기능이에요.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: cs.onSurface.withValues(alpha: 0.55))),
+              Text(
+                '곧 제공될 기능이에요.',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: cs.onSurface.withValues(alpha: 0.55),
+                ),
+              ),
             ],
           ),
         ),

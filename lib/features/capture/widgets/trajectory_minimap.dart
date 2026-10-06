@@ -70,9 +70,9 @@ class _MinimapPainter extends CustomPainter {
     final cz = (minZ + maxZ) / 2;
     final scale = (size.width - _pad * 2) / extent;
     Offset map(List<double> p) => Offset(
-          size.width / 2 + (p[0] - cx) * scale,
-          size.height / 2 + (p[1] - cz) * scale,
-        );
+      size.width / 2 + (p[0] - cx) * scale,
+      size.height / 2 + (p[1] - cz) * scale,
+    );
 
     final r = room;
     if (r != null && r.length == 4) {
@@ -82,11 +82,12 @@ class _MinimapPainter extends CustomPainter {
       }
       path.close();
       canvas.drawPath(
-          path,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5
-            ..color = GeckoColors.glassTextMuted);
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = GeckoColors.glassTextMuted,
+      );
     }
 
     if (shots.isNotEmpty) {
@@ -110,11 +111,18 @@ class _MinimapPainter extends CustomPainter {
       final o = map(c);
       final dir = (h == null) ? const Offset(0, -1) : Offset(h[0], h[1]);
       final side = Offset(-dir.dy, dir.dx);
-      final path = Path()
-        ..moveTo(o.dx + dir.dx * 8, o.dy + dir.dy * 8)
-        ..lineTo(o.dx - dir.dx * 5 + side.dx * 5, o.dy - dir.dy * 5 + side.dy * 5)
-        ..lineTo(o.dx - dir.dx * 5 - side.dx * 5, o.dy - dir.dy * 5 - side.dy * 5)
-        ..close();
+      final path =
+          Path()
+            ..moveTo(o.dx + dir.dx * 8, o.dy + dir.dy * 8)
+            ..lineTo(
+              o.dx - dir.dx * 5 + side.dx * 5,
+              o.dy - dir.dy * 5 + side.dy * 5,
+            )
+            ..lineTo(
+              o.dx - dir.dx * 5 - side.dx * 5,
+              o.dy - dir.dy * 5 - side.dy * 5,
+            )
+            ..close();
       canvas.drawPath(path, Paint()..color = GeckoColors.secondary);
     }
   }

@@ -102,7 +102,8 @@ class _SplashScreenState extends State<SplashScreen>
                             boxShadow: [
                               BoxShadow(
                                 color: GeckoColors.roseGold.withValues(
-                                    alpha: 0.35 + 0.25 * _glow.value),
+                                  alpha: 0.35 + 0.25 * _glow.value,
+                                ),
                                 blurRadius: 30 + 20 * _glow.value,
                                 spreadRadius: 2,
                               ),

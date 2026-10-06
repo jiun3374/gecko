@@ -38,28 +38,36 @@ class AuthLandingScreen extends StatelessWidget {
                       ),
                     ],
                   ),
-                  child: const Icon(Icons.architecture,
-                      size: 50, color: Colors.white),
+                  child: const Icon(
+                    Icons.architecture,
+                    size: 50,
+                    color: Colors.white,
+                  ),
                 ),
                 const SizedBox(height: GeckoDimensions.lg),
-                const Text('Gecko',
-                    style: TextStyle(
-                        fontSize: 34,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                        letterSpacing: 1.2)),
+                const Text(
+                  'Gecko',
+                  style: TextStyle(
+                    fontSize: 34,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                    letterSpacing: 1.2,
+                  ),
+                ),
                 const SizedBox(height: 8),
-                Text('시공의 모든 순간을 기록하다',
-                    style:
-                        TextStyle(color: Colors.white.withValues(alpha: 0.78))),
+                Text(
+                  '시공의 모든 순간을 기록하다',
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.78)),
+                ),
                 const Spacer(),
                 SizedBox(
                   width: double.infinity,
                   height: 52,
                   child: FilledButton(
                     style: FilledButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: GeckoColors.primary),
+                      backgroundColor: Colors.white,
+                      foregroundColor: GeckoColors.primary,
+                    ),
                     onPressed: () => context.push('/auth/login'),
                     child: const Text('로그인'),
                   ),
@@ -70,8 +78,9 @@ class AuthLandingScreen extends StatelessWidget {
                   height: 52,
                   child: OutlinedButton(
                     style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        side: const BorderSide(color: Colors.white70)),
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: Colors.white70),
+                    ),
                     onPressed: () => context.push('/auth/signup'),
                     child: const Text('회원가입'),
                   ),

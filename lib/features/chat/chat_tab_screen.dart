@@ -18,71 +18,101 @@ class ChatTabScreen extends StatelessWidget {
     final projects = context.watch<ProjectProvider>().projects;
     final chat = context.watch<ChatProvider>();
     return Scaffold(
-      appBar: AppBar(title: const Text('채팅'), actions: [
-        IconButton(
+      appBar: AppBar(
+        title: const Text('채팅'),
+        actions: [
+          IconButton(
             icon: const Icon(Icons.folder_outlined),
             tooltip: '파일 보관함',
-            onPressed: () => context.push('/files')),
-        const SizedBox(width: 4),
-      ]),
+            onPressed: () => context.push('/files'),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
       body: GeckoBackdrop(
-        child: projects.isEmpty
-            ? const Center(child: Text('채팅할 프로젝트가 없습니다'))
-            : ListView.separated(
-                padding: const EdgeInsets.fromLTRB(GeckoDimensions.md,
-                    GeckoDimensions.md, GeckoDimensions.md, GeckoDimensions.xxl),
-                itemCount: projects.length,
-                separatorBuilder: (_, __) =>
-                    const SizedBox(height: GeckoDimensions.sm),
-                itemBuilder: (context, i) {
-                  final p = projects[i];
-                  final last = chat.lastFor(p.id);
-                  final cs = Theme.of(context).colorScheme;
-                  final preview = last == null
-                      ? '대화를 시작하세요'
-                      : last.text.isNotEmpty
-                          ? last.text
-                          : '📎 ${last.attachmentName ?? '파일'}';
-                  return FadeSlideIn(
-                    index: i,
-                    child: SoftCard(
-                      onTap: () => context.push('/project/${p.id}/chat'),
-                      child: Row(children: [
-                        CircleAvatar(
-                            backgroundColor: cs.primary.withValues(alpha: 0.14),
-                            child: Text(p.name.characters.first,
+        child:
+            projects.isEmpty
+                ? const Center(child: Text('채팅할 프로젝트가 없습니다'))
+                : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(
+                    GeckoDimensions.md,
+                    GeckoDimensions.md,
+                    GeckoDimensions.md,
+                    GeckoDimensions.xxl,
+                  ),
+                  itemCount: projects.length,
+                  separatorBuilder:
+                      (_, __) => const SizedBox(height: GeckoDimensions.sm),
+                  itemBuilder: (context, i) {
+                    final p = projects[i];
+                    final last = chat.lastFor(p.id);
+                    final cs = Theme.of(context).colorScheme;
+                    final preview =
+                        last == null
+                            ? '대화를 시작하세요'
+                            : last.text.isNotEmpty
+                            ? last.text
+                            : '📎 ${last.attachmentName ?? '파일'}';
+                    return FadeSlideIn(
+                      index: i,
+                      child: SoftCard(
+                        onTap: () => context.push('/project/${p.id}/chat'),
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                              backgroundColor: cs.primary.withValues(
+                                alpha: 0.14,
+                              ),
+                              child: Text(
+                                p.name.characters.first,
                                 style: TextStyle(
-                                    color: cs.primary,
-                                    fontWeight: FontWeight.w700))),
-                        const SizedBox(width: GeckoDimensions.md),
-                        Expanded(
-                            child: Column(
+                                  color: cs.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: GeckoDimensions.md),
+                            Expanded(
+                              child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                              Text(p.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w700)),
-                              const SizedBox(height: 2),
-                              Text(preview,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
+                                  Text(
+                                    p.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    preview,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
                                       fontSize: 12,
-                                      color:
-                                          cs.onSurface.withValues(alpha: 0.6))),
-                            ])),
-                        if (last != null)
-                          Text(relativeTime(last.sentAt),
-                              style: TextStyle(
+                                      color: cs.onSurface.withValues(
+                                        alpha: 0.6,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (last != null)
+                              Text(
+                                relativeTime(last.sentAt),
+                                style: TextStyle(
                                   fontSize: 11,
-                                  color: cs.onSurface.withValues(alpha: 0.45))),
-                      ]),
-                    ),
-                  );
-                },
-              ),
+                                  color: cs.onSurface.withValues(alpha: 0.45),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
       ),
     );
   }

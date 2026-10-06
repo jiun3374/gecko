@@ -31,9 +31,7 @@ Future<void> openLocalPly(BuildContext context) async {
   final src = res?.files.first.path;
   if (src == null) return;
   if (!src.toLowerCase().endsWith('.ply')) {
-    messenger.showSnackBar(
-      const SnackBar(content: Text('.ply 파일을 선택해주세요')),
-    );
+    messenger.showSnackBar(const SnackBar(content: Text('.ply 파일을 선택해주세요')));
     return;
   }
   try {
@@ -42,14 +40,16 @@ Future<void> openLocalPly(BuildContext context) async {
     if (!await dir.exists()) await dir.create(recursive: true);
     final dest = '${dir.path}/model.ply';
     await File(src).copy(dest);
-    await home.addOrUpdateSession(ScanSession(
-      id: id,
-      name: '불러온 모델',
-      createdAt: DateTime.now(),
-      captureMode: CaptureMode.video,
-      status: ScanStatus.completed,
-      modelPath: dest,
-    ));
+    await home.addOrUpdateSession(
+      ScanSession(
+        id: id,
+        name: '불러온 모델',
+        createdAt: DateTime.now(),
+        captureMode: CaptureMode.video,
+        status: ScanStatus.completed,
+        modelPath: dest,
+      ),
+    );
     router.push('/viewer/$id');
   } catch (e) {
     messenger.showSnackBar(SnackBar(content: Text('모델 열기 실패: $e')));

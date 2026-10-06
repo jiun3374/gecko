@@ -36,7 +36,7 @@ class ProcessingProvider extends ChangeNotifier {
   };
 
   ProcessingProvider({required ScanRepository repository})
-      : _repository = repository;
+    : _repository = repository;
 
   double get progress => _progress;
   String get stage => _stage;
@@ -133,7 +133,9 @@ class ProcessingProvider extends ChangeNotifier {
   }
 
   Future<void> _downloadGsBundle(
-      ProcessingStatusResponse status, String scanId) async {
+    ProcessingStatusResponse status,
+    String scanId,
+  ) async {
     try {
       _stage = 'downloading';
       _progress = 0.0;

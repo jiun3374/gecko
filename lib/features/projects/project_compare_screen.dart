@@ -33,10 +33,12 @@ class _ProjectCompareScreenState extends State<ProjectCompareScreen> {
     final project = provider.getProject(widget.projectId);
     if (project == null) return [];
     return project.allRecords
-        .where((r) =>
-            r.type == RecordType.photo &&
-            r.filePath != null &&
-            File(r.filePath!).existsSync())
+        .where(
+          (r) =>
+              r.type == RecordType.photo &&
+              r.filePath != null &&
+              File(r.filePath!).existsSync(),
+        )
         .toList();
   }
 
@@ -62,26 +64,28 @@ class _ProjectCompareScreenState extends State<ProjectCompareScreen> {
     return Scaffold(
       appBar: const GeckoAppBar(title: '비교'),
       body: GeckoBackdrop(
-        child: photos.length < 2
-            ? const _NeedMorePhotos()
-            : Column(
-                children: [
-                  Expanded(
-                    child: (_left != null && _right != null)
-                        ? _BeforeAfterSlider(
-                            before: File(_left!.filePath!),
-                            after: File(_right!.filePath!),
-                          )
-                        : const Center(child: Text('사진 두 장을 선택하세요')),
-                  ),
-                  _SelectorBar(
-                    photos: photos,
-                    left: _left,
-                    right: _right,
-                    onPick: (side) => _pick(photos, side),
-                  ),
-                ],
-              ),
+        child:
+            photos.length < 2
+                ? const _NeedMorePhotos()
+                : Column(
+                  children: [
+                    Expanded(
+                      child:
+                          (_left != null && _right != null)
+                              ? _BeforeAfterSlider(
+                                before: File(_left!.filePath!),
+                                after: File(_right!.filePath!),
+                              )
+                              : const Center(child: Text('사진 두 장을 선택하세요')),
+                    ),
+                    _SelectorBar(
+                      photos: photos,
+                      left: _left,
+                      right: _right,
+                      onPick: (side) => _pick(photos, side),
+                    ),
+                  ],
+                ),
       ),
     );
   }
@@ -145,16 +149,8 @@ class _BeforeAfterSliderState extends State<_BeforeAfterSlider> {
                   child: Image.file(widget.before, fit: BoxFit.contain),
                 ),
                 // 라벨
-                const Positioned(
-                  left: 10,
-                  top: 10,
-                  child: _Tag(text: '전'),
-                ),
-                const Positioned(
-                  right: 10,
-                  top: 10,
-                  child: _Tag(text: '후'),
-                ),
+                const Positioned(left: 10, top: 10, child: _Tag(text: '전')),
+                const Positioned(right: 10, top: 10, child: _Tag(text: '후')),
                 // 구분선 + 핸들
                 Positioned(
                   left: _pos * w - 1,
@@ -196,9 +192,11 @@ class _BeforeAfterSliderState extends State<_BeforeAfterSlider> {
                           ),
                         ],
                       ),
-                      child: Icon(Icons.unfold_more,
-                          size: 20,
-                          color: GeckoColors.roseGoldDark), // 좌우 드래그 핸들
+                      child: Icon(
+                        Icons.unfold_more,
+                        size: 20,
+                        color: GeckoColors.roseGoldDark,
+                      ), // 좌우 드래그 핸들
                     ),
                   ),
                 ),
@@ -220,8 +218,7 @@ class _LeftClipper extends CustomClipper<Rect> {
       Rect.fromLTWH(0, 0, size.width * fraction, size.height);
 
   @override
-  bool shouldReclip(_LeftClipper oldClipper) =>
-      oldClipper.fraction != fraction;
+  bool shouldReclip(_LeftClipper oldClipper) => oldClipper.fraction != fraction;
 }
 
 class _Tag extends StatelessWidget {
@@ -317,37 +314,46 @@ class _SelectorTile extends StatelessWidget {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(GeckoDimensions.radiusSm),
-            child: record != null && record!.filePath != null
-                ? Image.file(File(record!.filePath!),
-                    width: 40, height: 40, fit: BoxFit.cover)
-                : Container(
-                    width: 40,
-                    height: 40,
-                    color: cs.surfaceContainerHighest,
-                    child: const Icon(Icons.image_outlined, size: 20),
-                  ),
+            child:
+                record != null && record!.filePath != null
+                    ? Image.file(
+                      File(record!.filePath!),
+                      width: 40,
+                      height: 40,
+                      fit: BoxFit.cover,
+                    )
+                    : Container(
+                      width: 40,
+                      height: 40,
+                      color: cs.surfaceContainerHighest,
+                      child: const Icon(Icons.image_outlined, size: 20),
+                    ),
           ),
           const SizedBox(width: GeckoDimensions.sm),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('$label 사진',
-                    style: Theme.of(context)
-                        .textTheme
-                        .labelMedium
-                        ?.copyWith(fontWeight: FontWeight.w700)),
+                Text(
+                  '$label 사진',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 Text(
                   record?.phase.label ?? '선택',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: cs.onSurface.withValues(alpha: 0.6),
-                      ),
+                    color: cs.onSurface.withValues(alpha: 0.6),
+                  ),
                 ),
               ],
             ),
           ),
-          Icon(Icons.expand_more,
-              size: 20, color: cs.onSurface.withValues(alpha: 0.5)),
+          Icon(
+            Icons.expand_more,
+            size: 20,
+            color: cs.onSurface.withValues(alpha: 0.5),
+          ),
         ],
       ),
     );
@@ -378,10 +384,9 @@ class _PhotoPickerSheet extends StatelessWidget {
               ),
               child: Text(
                 '사진 선택',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
             Flexible(
@@ -398,8 +403,9 @@ class _PhotoPickerSheet extends StatelessWidget {
                   return GestureDetector(
                     onTap: () => Navigator.pop(context, r),
                     child: ClipRRect(
-                      borderRadius:
-                          BorderRadius.circular(GeckoDimensions.radiusMd),
+                      borderRadius: BorderRadius.circular(
+                        GeckoDimensions.radiusMd,
+                      ),
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
@@ -447,26 +453,28 @@ class _NeedMorePhotos extends StatelessWidget {
                   ],
                 ),
               ),
-              child: Icon(Icons.compare_outlined,
-                  size: 52, color: GeckoColors.roseGold.withValues(alpha: 0.8)),
+              child: Icon(
+                Icons.compare_outlined,
+                size: 52,
+                color: GeckoColors.roseGold.withValues(alpha: 0.8),
+              ),
             ),
             const SizedBox(height: GeckoDimensions.lg),
             Text(
               '비교하려면 사진이 2장 이상 필요합니다',
               textAlign: TextAlign.center,
-              style: Theme.of(context)
-                  .textTheme
-                  .titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: GeckoDimensions.sm),
             Text(
               '현장 상세에서 시공 전·중·후 사진을 먼저 기록하세요.',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: cs.onSurface.withValues(alpha: 0.55),
-                    height: 1.5,
-                  ),
+                color: cs.onSurface.withValues(alpha: 0.55),
+                height: 1.5,
+              ),
             ),
           ],
         ),

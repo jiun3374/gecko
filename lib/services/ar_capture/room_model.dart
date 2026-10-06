@@ -30,7 +30,9 @@ class ArPlane {
     final n = vertexCount;
     for (var i = 0; i < n; i++) {
       final j = (i + 1) % n;
-      a += polygon[i * 3] * polygon[j * 3 + 2] - polygon[j * 3] * polygon[i * 3 + 2];
+      a +=
+          polygon[i * 3] * polygon[j * 3 + 2] -
+          polygon[j * 3] * polygon[i * 3 + 2];
     }
     return a.abs() / 2;
   }
@@ -42,10 +44,12 @@ class ArPlane {
       kind: (m['kind'] as String?) ?? 'other',
       center: (m['center'] as List).map((e) => (e as num).toDouble()).toList(),
       normal: (m['normal'] as List).map((e) => (e as num).toDouble()).toList(),
-      polygon: poly is Float32List
-          ? poly
-          : Float32List.fromList(
-              (poly as List).map((e) => (e as num).toDouble()).toList()),
+      polygon:
+          poly is Float32List
+              ? poly
+              : Float32List.fromList(
+                (poly as List).map((e) => (e as num).toDouble()).toList(),
+              ),
     );
   }
 }
@@ -77,9 +81,9 @@ class RoomOutline {
 
   /// 방 좌표(s: u축, t: v축) → 월드 [x, z]
   List<double> toWorld(double s, double t) => [
-        center[0] + u[0] * s + v[0] * t,
-        center[1] + u[1] * s + v[1] * t,
-      ];
+    center[0] + u[0] * s + v[0] * t,
+    center[1] + u[1] * s + v[1] * t,
+  ];
 
   /// 월드 [x, z] → 방 좌표 [s, t]
   List<double> toLocal(List<double> xz) {
@@ -89,11 +93,11 @@ class RoomOutline {
   }
 
   List<List<double>> corners() => [
-        toWorld(-halfU, -halfV),
-        toWorld(halfU, -halfV),
-        toWorld(halfU, halfV),
-        toWorld(-halfU, halfV),
-      ];
+    toWorld(-halfU, -halfV),
+    toWorld(halfU, -halfV),
+    toWorld(halfU, halfV),
+    toWorld(-halfU, halfV),
+  ];
 }
 
 /// 공간 인식: ARCore 평면 + 깊이 점 → 바닥 높이와 방 윤곽.
@@ -291,11 +295,11 @@ class ArPlaneSet {
   ArPlaneSet withSegment(int value) => ArPlaneSet(planes, timestampNs, value);
 
   factory ArPlaneSet.fromMap(Map<dynamic, dynamic> m) => ArPlaneSet(
-        [
-          for (final p in (m['planes'] as List? ?? const []))
-            ArPlane.fromMap(p as Map),
-        ],
-        (m['timestampNs'] as num?)?.toInt() ?? 0,
-        (m['segment'] as num?)?.toInt() ?? 0,
-      );
+    [
+      for (final p in (m['planes'] as List? ?? const []))
+        ArPlane.fromMap(p as Map),
+    ],
+    (m['timestampNs'] as num?)?.toInt() ?? 0,
+    (m['segment'] as num?)?.toInt() ?? 0,
+  );
 }

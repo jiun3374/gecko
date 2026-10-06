@@ -46,9 +46,10 @@ class UploadProvider extends ChangeNotifier {
   int get totalPhotos => _totalPhotos;
 
   /// 진행 문구: 사진이면 "업로드 45/120장", 영상이면 "업로드 중 37%".
-  String get progressLabel => _totalPhotos > 0 && _phaseLabel == '업로드 중'
-      ? '업로드 $_uploadedPhotos/$_totalPhotos장'
-      : '$_phaseLabel ${(_uploadProgress * 100).toInt()}%';
+  String get progressLabel =>
+      _totalPhotos > 0 && _phaseLabel == '업로드 중'
+          ? '업로드 $_uploadedPhotos/$_totalPhotos장'
+          : '$_phaseLabel ${(_uploadProgress * 100).toInt()}%';
 
   String get formattedSize {
     if (_totalSizeBytes < 1024 * 1024) {

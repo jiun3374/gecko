@@ -19,13 +19,16 @@ Future<int> resumePendingProjectScans({
   required ProjectProvider projects,
   required ScanRepository scanRepo,
 }) async {
-  final pending = home.sessions
-      .where((s) =>
-          s.projectId == projectId &&
-          s.serverId != null &&
-          (s.status == ScanStatus.processing ||
-              s.status == ScanStatus.uploading))
-      .toList();
+  final pending =
+      home.sessions
+          .where(
+            (s) =>
+                s.projectId == projectId &&
+                s.serverId != null &&
+                (s.status == ScanStatus.processing ||
+                    s.status == ScanStatus.uploading),
+          )
+          .toList();
 
   var imported = 0;
   for (final s in pending) {
@@ -50,7 +53,13 @@ Future<int> resumePendingProjectScans({
       if (added) {
         imported++;
         if (r.modelPath != null) {
-          _uploadToCloud(projects, projectId, s.id, r.modelPath!, r.camerasPath);
+          _uploadToCloud(
+            projects,
+            projectId,
+            s.id,
+            r.modelPath!,
+            r.camerasPath,
+          );
         }
       }
     } catch (e) {
@@ -61,19 +70,34 @@ Future<int> resumePendingProjectScans({
 }
 
 /// 모델/카메라를 Storage에 올리고 기록에 URL 저장(백그라운드).
-Future<void> _uploadToCloud(ProjectProvider projects, String projectId,
-    String recordId, String modelPath, String? camerasPath) async {
+Future<void> _uploadToCloud(
+  ProjectProvider projects,
+  String projectId,
+  String recordId,
+  String modelPath,
+  String? camerasPath,
+) async {
   try {
     final storage = StorageRepository();
-    final modelUrl =
-        await storage.uploadModel(projectId, recordId, File(modelPath));
+    final modelUrl = await storage.uploadModel(
+      projectId,
+      recordId,
+      File(modelPath),
+    );
     String? camerasUrl;
     if (camerasPath != null && File(camerasPath).existsSync()) {
-      camerasUrl =
-          await storage.uploadCameras(projectId, recordId, File(camerasPath));
+      camerasUrl = await storage.uploadCameras(
+        projectId,
+        recordId,
+        File(camerasPath),
+      );
     }
-    await projects.setRecordModelUrls(projectId, recordId,
-        modelUrl: modelUrl, camerasUrl: camerasUrl);
+    await projects.setRecordModelUrls(
+      projectId,
+      recordId,
+      modelUrl: modelUrl,
+      camerasUrl: camerasUrl,
+    );
   } catch (e) {
     debugPrint('이어붙인 모델 업로드 실패: $e');
   }

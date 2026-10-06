@@ -29,7 +29,8 @@ class LocalViewerServer {
   String? camerasPath;
 
   int? get port => _server?.port;
-  String? get baseUrl => _server == null ? null : 'http://localhost:${_server!.port}';
+  String? get baseUrl =>
+      _server == null ? null : 'http://localhost:${_server!.port}';
 
   Future<int> start() async {
     if (_server != null) return _server!.port;
@@ -66,7 +67,10 @@ class LocalViewerServer {
     return shelf.Response.notFound('not found: $p');
   }
 
-  Future<shelf.Response> _serveAsset(String assetPath, String contentType) async {
+  Future<shelf.Response> _serveAsset(
+    String assetPath,
+    String contentType,
+  ) async {
     try {
       final data = await rootBundle.load(assetPath);
       return shelf.Response.ok(
@@ -85,7 +89,8 @@ class LocalViewerServer {
   Future<shelf.Response> _serveFile(String? path, String contentType) async {
     if (path == null) return shelf.Response.notFound('path not set');
     final file = File(path);
-    if (!await file.exists()) return shelf.Response.notFound('file missing: $path');
+    if (!await file.exists())
+      return shelf.Response.notFound('file missing: $path');
     final size = await file.length();
     return shelf.Response.ok(
       file.openRead(),

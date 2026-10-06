@@ -32,9 +32,9 @@ class ScanRepository {
     required ApiService api,
     LocalStorageService? storage,
     bool? useScanApiV2,
-  })  : _api = api,
-        _storage = storage ?? LocalStorageService(),
-        _useV2 = useScanApiV2 ?? FeatureFlags.scanApiV2;
+  }) : _api = api,
+       _storage = storage ?? LocalStorageService(),
+       _useV2 = useScanApiV2 ?? FeatureFlags.scanApiV2;
 
   /// 사진 N장 또는 영상 1개를 서버에 업로드하고 처리 작업 생성.
   /// video가 있으면 영상 모드, 없으면 사진 모드. 둘 다 비면 에러.
@@ -57,10 +57,13 @@ class ScanRepository {
     void report(double p) => onProgress?.call(p);
     report(0.0);
 
-    final posesPath = video == null
-        ? await PosesExporter.write(
-            photos, await _storage.getScanDirectory(session.id))
-        : null;
+    final posesPath =
+        video == null
+            ? await PosesExporter.write(
+              photos,
+              await _storage.getScanDirectory(session.id),
+            )
+            : null;
     final photoPaths = photos.map((p) => p.filePath).toList();
 
     if (_useV2 && video == null) {
@@ -79,20 +82,23 @@ class ScanRepository {
       return id;
     }
 
-    final jobId = video != null
-        ? await _api.createJobFromVideo(
-            videoPath: video.filePath,
-            onProgress: (p) => report(p * 0.95),
-          )
-        : await _api.createJobFromPhotos(
-            photoPaths: photoPaths,
-            posesPath: posesPath,
-            onProgress: (p) {
-              report(p * 0.95);
-              onPhotoProgress?.call(
-                  (p * photoPaths.length).floor(), photoPaths.length);
-            },
-          );
+    final jobId =
+        video != null
+            ? await _api.createJobFromVideo(
+              videoPath: video.filePath,
+              onProgress: (p) => report(p * 0.95),
+            )
+            : await _api.createJobFromPhotos(
+              photoPaths: photoPaths,
+              posesPath: posesPath,
+              onProgress: (p) {
+                report(p * 0.95);
+                onPhotoProgress?.call(
+                  (p * photoPaths.length).floor(),
+                  photoPaths.length,
+                );
+              },
+            );
     report(1.0);
     return jobId;
   }
@@ -117,7 +123,10 @@ class ScanRepository {
         } catch (_) {}
       }
       return ScanResolveResult(
-          completed: true, modelPath: modelPath, camerasPath: camerasPath);
+        completed: true,
+        modelPath: modelPath,
+        camerasPath: camerasPath,
+      );
     }
     // 모델 URL이 없으면(번들/없음) 완료만 표시.
     return const ScanResolveResult(completed: true);
@@ -126,20 +135,14 @@ class ScanRepository {
   /// (legacy) 단일 모델 다운로드 → 로컬 경로 반환
   Future<String> downloadModel(String modelUrl, String scanId) async {
     final savePath = await _storage.getModelPath(scanId);
-    await _api.downloadModel(
-      modelUrl: modelUrl,
-      savePath: savePath,
-    );
+    await _api.downloadModel(modelUrl: modelUrl, savePath: savePath);
     return savePath;
   }
 
   /// 카메라 메타데이터(JSON) 다운로드 → 로컬 경로 반환
   Future<String> downloadCameras(String camerasUrl, String scanId) async {
     final savePath = await _storage.getCamerasPath(scanId);
-    await _api.downloadModel(
-      modelUrl: camerasUrl,
-      savePath: savePath,
-    );
+    await _api.downloadModel(modelUrl: camerasUrl, savePath: savePath);
     return savePath;
   }
 

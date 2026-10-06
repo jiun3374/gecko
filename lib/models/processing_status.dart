@@ -58,28 +58,25 @@ class ProcessingStatusResponse {
   factory ProcessingStatusResponse.fromJson(Map<String, dynamic> json) =>
       ProcessingStatusResponse(
         serverId:
-            (json['job_id'] ?? json['scan_id'] ?? json['id'] ?? '')
-                .toString(),
+            (json['job_id'] ?? json['scan_id'] ?? json['id'] ?? '').toString(),
         status: (json['status'] as String?) ?? 'unknown',
         progress: _parseProgress(json),
-        stage: json['stage'] as String? ??
-            json['current_stage'] as String?,
+        stage: json['stage'] as String? ?? json['current_stage'] as String?,
         chunkUrl: json['chunk_url'] as String?,
         colorUrl: json['color_url'] as String?,
         otherUrl: json['other_url'] as String?,
         posUrl: json['pos_url'] as String?,
         shUrl: json['sh_url'] as String?,
         camerasUrl: json['cameras_url'] as String?,
-        modelUrl: json['model_url'] as String? ??
-            json['result_url'] as String?,
+        modelUrl: json['model_url'] as String? ?? json['result_url'] as String?,
         estimatedRemainingSeconds:
-            json['estimated_remaining_seconds'] as int? ??
-                json['eta'] as int?,
-        errorMessage: json['error_message'] as String? ??
-            json['error'] as String?,
-        message: (json['message'] as String?)?.trim().isEmpty ?? true
-            ? null
-            : json['message'] as String,
+            json['estimated_remaining_seconds'] as int? ?? json['eta'] as int?,
+        errorMessage:
+            json['error_message'] as String? ?? json['error'] as String?,
+        message:
+            (json['message'] as String?)?.trim().isEmpty ?? true
+                ? null
+                : json['message'] as String,
       );
 
   static double _parseProgress(Map<String, dynamic> json) {
