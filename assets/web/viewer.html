@@ -109,7 +109,7 @@
   </script>
 
   <script type="module">
-    import { buildSceneFrame, yawPitchFromForward, percentile, estimateCameraOffset, walkStep, roomToScene, collideWalls, rotateVec } from './lib/scene_math.js';
+    import { buildSceneFrame, yawPitchFromForward, percentile, estimateCameraOffset, walkStep, roomToScene, collideWalls, rotateVec, pairCamerasWithPoses, fitSimilarity } from './lib/scene_math.js';
 
     const statusEl = document.getElementById('status');
     const fallbackEl = document.getElementById('fallback');
@@ -133,11 +133,24 @@
     // 서버 좌표의 위쪽. views.json 의 cameraUp 을 그대로 쓴다(서버 coordinate_version 2 는 [0,1,0] = 이미 똑바로).
     // views.json 이 없는 예전 결과만 COLMAP 규칙(−y가 위)으로 세운다. 틀리면 축 보정 버튼으로.
     const LEGACY_UP = [0, -1, 0];
+    // 위쪽 결정 순서: views.json cameraUp → cameras.json 카메라 자세로 추정(null 이면 추정) → 예전 규칙.
+    // 카메라 추정은 예전 서버(−y 위)·새 서버(+y 위) 모두에서 맞는다(사진에 EXIF 회전이 있어야 함).
+    let upSource = '기본';
     function serverUp() {
       const v = window.viewsData;
-      if (v && Array.isArray(v.cameraUp) && v.cameraUp.length === 3) return v.cameraUp;
-      if (v && v.coordinate_version === 2) return [0, 1, 0];
-      return LEGACY_UP;
+      if (v && Array.isArray(v.cameraUp) && v.cameraUp.length === 3) { upSource = 'views'; return v.cameraUp; }
+      if (v && v.coordinate_version === 2) { upSource = 'views'; return [0, 1, 0]; }
+      upSource = '카메라';
+      return null;
+    }
+    /** 정렬 계산. 카메라 추정이 안 되면(방향 제각각) 예전 규칙으로. */
+    function alignFrame(cams, f, offset) {
+      let fr = buildSceneFrame(cams, f, offset, serverUp());
+      if (!fr.aligned && cams.length) {
+        upSource = '기본';
+        fr = buildSceneFrame(cams, f, offset, LEGACY_UP);
+      }
+      return fr;
     }
     /** 서버(PLY) 좌표 점 → 뷰어 장면 좌표(축 보정·위쪽 정렬·카메라 이동량 반영) */
     let sceneOffset = [0, 0, 0];
@@ -505,7 +518,7 @@
         const cams = normalizeCameras(lastCamerasData);
         const f = [flip.x, flip.y, flip.z];
         sceneOffset = [0, 0, 0];
-        frame = buildSceneFrame(cams, f, undefined, serverUp());
+        frame = alignFrame(cams, f, undefined);
         window.nameToIndex = {};
         frame.cams.forEach((c, i) => { if (c.name != null) window.nameToIndex[c.name] = i; });
         // 정렬 실패(카메라 없음/위쪽 불명)면 수동 보정 버튼을 보여준다.
@@ -559,7 +572,7 @@
           console.log('[viewer] camera offset', est);
           if (est.offset.some((v) => v !== 0)) {
             sceneOffset = est.offset;
-            frame = buildSceneFrame(cams, f, est.offset, serverUp());
+            frame = alignFrame(cams, f, est.offset);
           }
           camsApprox = !est.ok;
         } else {
@@ -571,15 +584,27 @@
 
         // AR 로 찍었으면 실제 바닥·벽을 모델 좌표로 옮겨 걷기에 쓴다(갤러리 사진은 없음)
         sceneWalls = null;
-        const room = roomToScene(window.roomData, frame.cams, window.posesData && window.posesData.frames);
+        const poseFrames = window.posesData && window.posesData.frames;
+        const room = roomToScene(window.roomData, frame.cams, poseFrames);
+        let roomMsg;
         if (room) {
           if (Number.isFinite(room.floorY) && room.floorY < frame.eyeY) floorY = room.floorY;
           if (room.walls.length) {
             sceneWalls = room.walls;
             wallRadius = 0.25 * room.scale; // 벽에서 25cm 안쪽에서 멈춤
           }
+          roomMsg = 'AR 벽 ' + room.walls.length + '개 · 정합 오차 ' + Math.round(room.rmsRatio * 100) + '%';
           console.log('[viewer] AR room', { walls: room.walls.length, scale: room.scale, rmsRatio: room.rmsRatio });
+        } else {
+          // 왜 안 됐는지 — 다음 확인 때 원인을 바로 알 수 있게
+          const pairs = pairCamerasWithPoses(frame.cams, poseFrames, window.roomData && window.roomData.segment);
+          const fit = pairs.src.length >= 3 ? fitSimilarity(pairs.src, pairs.dst) : null;
+          roomMsg = !window.roomData ? 'AR 정보 없음(room.json)'
+            : !poseFrames ? 'AR 정보 없음(poses.json)'
+            : pairs.src.length < 6 ? 'AR 짝 부족(' + pairs.src.length + '장)'
+            : fit ? 'AR 정합 실패(오차 ' + Math.round(fit.rms / Math.max(fit.spread, 1e-9) * 100) + '%)' : 'AR 정합 실패';
         }
+        window.roomMsg = roomMsg;
 
         const cam = viewer.camera;
         cam.near = Math.max(frame.step * 0.02, 0.005);
@@ -600,6 +625,7 @@
         setStatus((splatCount > 0
           ? '로드 완료 — splat ' + splatCount.toLocaleString() + '개'
           : '로드 완료') +
+          '\n방향: ' + upSource + ' · 걷기: ' + roomMsg +
           (camsApprox ? '\n촬영 위치를 모델에 정확히 맞추지 못했어요. 필요하면 상단 조정 버튼으로 보정하세요' : ''));
         setTimeout(() => statusEl.classList.add('hidden'), 2500);
       } catch (err) {
