@@ -11,6 +11,7 @@ import '../../core/constants/app_dimensions.dart';
 import '../../core/widgets/fade_slide_in.dart';
 import '../../core/widgets/gecko_app_bar.dart';
 import '../../core/widgets/gecko_dialog.dart';
+import '../../core/widgets/import_progress.dart';
 import '../../core/widgets/glass_card.dart';
 import '../../core/widgets/soft_card.dart';
 import '../../models/capture_mode.dart';
@@ -18,9 +19,11 @@ import '../../models/project.dart';
 import '../../models/project_status.dart';
 import '../../models/record_phase.dart';
 import '../../models/record_type.dart';
+import '../../models/scan_session.dart';
 import '../../models/scan_status.dart';
 import '../../models/site_record.dart';
 import '../../models/stage.dart';
+import '../../models/photo.dart';
 import '../../models/video.dart';
 import '../../repositories/scan_repository.dart';
 import '../../services/api_service.dart';
@@ -44,7 +47,7 @@ class ProjectStagesScreen extends StatelessWidget {
     if (project == null) {
       return Scaffold(
         appBar: const GeckoAppBar(title: '현장'),
-        body: const Center(child: Text('현장을 찾을 수 없습니다')),
+        body: SafeArea(top: false, child: const Center(child: Text('현장을 찾을 수 없습니다'))),
       );
     }
 
@@ -72,7 +75,7 @@ class ProjectStagesScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(
             GeckoDimensions.md,
@@ -121,7 +124,7 @@ class ProjectStagesScreen extends StatelessWidget {
                 ),
           ],
         ),
-      ),
+      )),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showAddStageDialog(context),
         icon: const Icon(Icons.add),
@@ -319,6 +322,8 @@ class _StageSection extends StatelessWidget {
                   GeckoDimensions.md, GeckoDimensions.sm),
               child: _RecordGrid(records: stage.records, projectId: projectId),
             ),
+          // 진행 중인 3D 스캔(업로드 대기·업로드 중·처리 중·실패) — 나갔다 와도 여기서 다시 진행 화면으로
+          _PendingScans(projectId: projectId, stageId: stage.id),
           // 이 공정의 3D 모델 바로 보기 (스캔 결과가 있으면)
           Builder(builder: (context) {
             final models = stage.records
@@ -541,6 +546,12 @@ class _StageSection extends StatelessWidget {
                 onTap: () => Navigator.pop(ctx, 'camera'),
               ),
               ListTile(
+                leading: const _SheetLeading(icon: Icons.photo_library_outlined),
+                title: const Text('갤러리 사진'),
+                subtitle: const Text('찍어 둔 사진 여러 장 선택 (30장 이상 권장)'),
+                onTap: () => Navigator.pop(ctx, 'gallery_photos'),
+              ),
+              ListTile(
                 leading: const _SheetLeading(icon: Icons.video_library_outlined),
                 title: const Text('갤러리 영상'),
                 onTap: () => Navigator.pop(ctx, 'gallery'),
@@ -579,24 +590,50 @@ class _StageSection extends StatelessWidget {
       return;
     }
 
+    if (source == 'gallery_photos') {
+      await _importGalleryPhotos(context, home, scanName, phase);
+      return;
+    }
+
     // 갤러리 영상 → 업로드 화면 직행 (촬영 단계 생략)
     final messenger = ScaffoldMessenger.of(context);
     final storage = LocalStorageService();
     FilePickerResult? result;
+    ImportProgress? progress;
+    void showProgress(String msg) {
+      if (progress == null && context.mounted) {
+        progress = ImportProgress.show(context, message: msg);
+      } else {
+        progress?.update(msg);
+      }
+    }
+
     try {
-      result = await FilePicker.platform.pickFiles(type: FileType.video);
+      // 고른 뒤 앱으로 가져오는(캐시 복사) 동안에도 진행 창을 띄운다
+      result = await FilePicker.platform.pickFiles(
+        type: FileType.video,
+        onFileLoading: (s) {
+          if (s == FilePickerStatus.picking) showProgress('영상 불러오는 중...');
+        },
+      );
     } catch (e) {
+      progress?.close();
       messenger.showSnackBar(SnackBar(content: Text('영상 선택 실패: $e')));
       return;
     }
-    if (result == null || result.files.isEmpty) return;
+    if (result == null || result.files.isEmpty) {
+      progress?.close();
+      return;
+    }
     final picked = result.files.first.path;
     if (picked == null) {
+      progress?.close();
       messenger.showSnackBar(
         const SnackBar(content: Text('선택한 영상 경로를 읽을 수 없습니다')),
       );
       return;
     }
+    showProgress('영상 준비 중...');
 
     final scanId = await home.createSession(
       scanName,
@@ -611,6 +648,7 @@ class _StageSection extends StatelessWidget {
     try {
       await File(picked).copy(destPath);
     } catch (e) {
+      progress?.close();
       messenger.showSnackBar(SnackBar(content: Text('영상 복사 실패: $e')));
       return;
     }
@@ -623,6 +661,87 @@ class _StageSection extends StatelessWidget {
     await storage.saveVideo(scanId, video);
     await home.updateSessionVideoPath(scanId, destPath);
     await home.updateSessionStatus(scanId, ScanStatus.readyToUpload);
+    progress?.close();
+    if (context.mounted) context.push('/upload/$scanId');
+  }
+
+  /// 갤러리 사진 여러 장 → 사진 세션으로 복사 → 업로드 화면 직행.
+  /// 위치 정보(pose)는 없으므로 서버가 COLMAP으로 계산한다.
+  Future<void> _importGalleryPhotos(
+    BuildContext context,
+    HomeProvider home,
+    String scanName,
+    RecordPhase phase,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    FilePickerResult? result;
+    ImportProgress? progress;
+    void showProgress(String msg, {double? value}) {
+      if (progress == null && context.mounted) {
+        progress = ImportProgress.show(context, message: msg);
+      }
+      progress?.update(msg, value: value);
+    }
+
+    try {
+      // 여러 장을 고르면 앱으로 가져오는(캐시 복사) 데 몇 초 걸린다 → 그동안 진행 창
+      result = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+        allowMultiple: true,
+        onFileLoading: (s) {
+          if (s == FilePickerStatus.picking) showProgress('사진 불러오는 중...');
+        },
+      );
+    } catch (e) {
+      progress?.close();
+      messenger.showSnackBar(SnackBar(content: Text('사진 선택 실패: $e')));
+      return;
+    }
+    if (result == null || result.files.isEmpty) {
+      progress?.close();
+      return;
+    }
+    final paths = result.files.map((f) => f.path).whereType<String>().toList();
+    if (paths.length < 3) {
+      progress?.close();
+      messenger.showSnackBar(
+        const SnackBar(content: Text('사진은 3장 이상 골라 주세요 (30장 이상 권장)')),
+      );
+      return;
+    }
+
+    final scanId = await home.createSession(
+      scanName,
+      CaptureMode.photo,
+      projectId: projectId,
+      stageId: stage.id,
+      recordPhase: phase.name,
+    );
+    final storage = LocalStorageService();
+    final dir = await storage.getScanDirectory(scanId);
+    if (!await dir.exists()) await dir.create(recursive: true);
+    final photos = <Photo>[];
+    for (var i = 0; i < paths.length; i++) {
+      showProgress('사진 정리 중 ${i + 1} / ${paths.length}', value: (i + 1) / paths.length);
+      final ext = paths[i].toLowerCase().endsWith('.png') ? 'png' : 'jpg';
+      final dest = '${dir.path}/photo_${(i + 1).toString().padLeft(3, '0')}.$ext';
+      try {
+        await File(paths[i]).copy(dest);
+      } catch (e) {
+        progress?.close();
+        messenger.showSnackBar(SnackBar(content: Text('사진 복사 실패: $e')));
+        return;
+      }
+      photos.add(Photo(
+        id: const Uuid().v4(),
+        scanId: scanId,
+        filePath: dest,
+        capturedAt: DateTime.now(),
+      ));
+    }
+    await storage.savePhotos(scanId, photos);
+    await home.updateSessionStatus(scanId, ScanStatus.readyToUpload);
+    progress?.close();
     if (context.mounted) context.push('/upload/$scanId');
   }
 
@@ -847,6 +966,77 @@ class _StatusChip extends StatelessWidget {
 // ══════════════════════════════════════════════════════════════════════
 // 현장 진입 시 처리 중이던 스캔 자동 이어붙이기 (렌더 없음)
 // ══════════════════════════════════════════════════════════════════════
+
+/// 이 공정에서 아직 끝나지 않은 3D 스캔 목록. 누르면 처리 화면(진행 상황·미리보기) 또는 업로드 화면으로.
+class _PendingScans extends StatelessWidget {
+  const _PendingScans({required this.projectId, required this.stageId});
+
+  final String projectId;
+  final String stageId;
+
+  @override
+  Widget build(BuildContext context) {
+    final sessions = context
+        .watch<HomeProvider>()
+        .sessions
+        .where((s) =>
+            s.projectId == projectId &&
+            s.stageId == stageId &&
+            (s.status == ScanStatus.processing ||
+                s.status == ScanStatus.uploading ||
+                s.status == ScanStatus.readyToUpload ||
+                s.status == ScanStatus.failed))
+        .toList();
+    if (sessions.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          GeckoDimensions.md, 0, GeckoDimensions.md, GeckoDimensions.sm),
+      child: Column(children: [
+        for (final s in sessions) _PendingScanTile(session: s),
+      ]),
+    );
+  }
+}
+
+class _PendingScanTile extends StatelessWidget {
+  const _PendingScanTile({required this.session});
+
+  final ScanSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    final processing = session.status == ScanStatus.processing;
+    final (IconData icon, Color color, String title, String sub) = switch (session.status) {
+      ScanStatus.processing => (Icons.auto_awesome, GeckoColors.secondary, '3D 모델 만드는 중', '눌러서 진행 상황·미리보기 보기'),
+      ScanStatus.uploading => (Icons.cloud_upload_outlined, GeckoColors.secondary, '업로드 중이던 스캔', '눌러서 이어서 올리기'),
+      ScanStatus.failed => (Icons.error_outline, GeckoColors.error, '3D 처리 실패', '눌러서 다시 올리기'),
+      _ => (Icons.cloud_upload_outlined, GeckoColors.warning, '업로드 전 스캔', '눌러서 업로드하기'),
+    };
+    return Container(
+      margin: const EdgeInsets.only(top: GeckoDimensions.xs),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: ListTile(
+        dense: true,
+        leading: processing
+            ? SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.5, color: color),
+              )
+            : Icon(icon, color: color),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text(sub),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => context.push(
+            processing ? '/processing/${session.id}' : '/upload/${session.id}'),
+      ),
+    );
+  }
+}
 
 class _ResumeOnEnter extends StatefulWidget {
   final String projectId;

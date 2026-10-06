@@ -71,6 +71,23 @@ class ArCapturePlugin(
                     else -> view.requestCapture(path, call.argument<Int>("burst") ?: 3, result)
                 }
             }
+            "hitTest" -> {
+                val view = activeView
+                val x = call.argument<Double>("x")
+                val y = call.argument<Double>("y")
+                when {
+                    view == null -> result.error("NO_VIEW", "촬영 화면이 준비되지 않았습니다", null)
+                    x == null || y == null -> result.error("BAD_ARGS", "x, y가 없습니다", null)
+                    else -> view.requestHit(x.toFloat(), y.toFloat(), result)
+                }
+            }
+            "setRoom" -> {
+                val angle = (call.argument<Double>("angle") ?: 0.0).toFloat()
+                val raw = call.argument<List<List<Double>>>("walls") ?: emptyList()
+                val walls = raw.filter { it.size == 4 }.map { w -> FloatArray(4) { w[it].toFloat() } }
+                activeView?.setRoom(angle, walls)
+                result.success(null)
+            }
             "setPaint" -> {
                 paintMode = when (call.argument<String>("mode")) {
                     "scan" -> SurfacePaint.MODE_SCAN

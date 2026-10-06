@@ -72,7 +72,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(project?.name ?? '채팅')),
-      body: Column(children: [
+      body: SafeArea(top: false, child: Column(children: [
         Expanded(
           child: msgs.isEmpty
               ? const Center(child: Text('첫 메시지를 보내보세요'))
@@ -135,7 +135,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             ]),
           ),
         ),
-      ]),
+      ])),
     );
   }
 }

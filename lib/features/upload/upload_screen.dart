@@ -9,10 +9,13 @@ import '../../core/widgets/gecko_app_bar.dart';
 import '../../core/widgets/gecko_button.dart';
 import '../../models/capture_mode.dart';
 import '../../models/scan_status.dart';
+import '../../models/training_options.dart';
+import '../../services/local_storage_service.dart';
 import '../capture/ar_capture_provider.dart';
 import '../home/home_provider.dart';
 import 'upload_provider.dart';
 import 'widgets/photo_grid_tile.dart';
+import 'widgets/quality_selector.dart';
 
 class UploadScreen extends StatefulWidget {
   final String scanId;
@@ -25,6 +28,13 @@ class UploadScreen extends StatefulWidget {
 
 class _UploadScreenState extends State<UploadScreen> {
   static const int minPhotosRequired = ArCaptureProvider.minPhotos;
+  static const int minImportedPhotos = 3;
+
+  final _storage = LocalStorageService();
+
+  /// 품질 단계: TrainingPreset.name 또는 'custom'(개발자 옵션)
+  String _quality = TrainingPreset.standard.name;
+  ({int iterations, String strategy})? _custom;
 
   @override
   void initState() {
@@ -32,6 +42,36 @@ class _UploadScreenState extends State<UploadScreen> {
     Future.microtask(() {
       if (mounted) context.read<UploadProvider>().loadPhotos(widget.scanId);
     });
+    _loadQuality();
+  }
+
+  Future<void> _loadQuality() async {
+    final saved = await _storage.loadTrainingPreset();
+    final custom = await _storage.loadCustomTraining();
+    if (!mounted) return;
+    setState(() {
+      _custom = custom;
+      final valid = TrainingPreset.values.any((p) => p.name == saved) ||
+          (saved == 'custom' && custom != null);
+      _quality = valid ? saved : TrainingPreset.standard.name;
+    });
+  }
+
+  void _setQuality(String q) {
+    setState(() => _quality = q);
+    _storage.saveTrainingPreset(q);
+  }
+
+  /// 고른 품질 → 서버 학습 옵션. '직접'은 기본 단계에 반복 수·방식만 바꾼다.
+  TrainingOptions get _trainingOptions {
+    final c = _custom;
+    if (_quality == 'custom' && c != null) {
+      return TrainingPreset.standard.options
+          .copyWith(iterations: c.iterations, strategy: c.strategy);
+    }
+    return TrainingPreset.values
+        .firstWhere((p) => p.name == _quality, orElse: () => TrainingPreset.standard)
+        .options;
   }
 
   Future<void> _startUpload() async {
@@ -63,6 +103,7 @@ class _UploadScreenState extends State<UploadScreen> {
         session,
         onUploadScanCreated: (id) =>
             homeProvider.updateSessionUploadScanId(widget.scanId, id),
+        training: _trainingOptions,
       );
     } finally {
       await _setWakelock(false);
@@ -95,7 +136,11 @@ class _UploadScreenState extends State<UploadScreen> {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<UploadProvider>();
-    final hasEnoughPhotos = provider.photoCount >= minPhotosRequired;
+    // 갤러리에서 가져온 사진(위치 정보 없음)은 장수 제한을 느슨하게 — 서버 테스트용
+    final isImported =
+        provider.photos.isNotEmpty && provider.photos.every((p) => p.pose == null);
+    final minPhotos = isImported ? minImportedPhotos : minPhotosRequired;
+    final hasEnoughPhotos = provider.photoCount >= minPhotos;
     final canUpload =
         (hasEnoughPhotos || provider.hasVideo) && !provider.isUploading;
     final session = context.watch<HomeProvider>().getSession(widget.scanId);
@@ -118,7 +163,7 @@ class _UploadScreenState extends State<UploadScreen> {
             ),
         ],
       ),
-      body: Column(
+      body: SafeArea(top: false, child: Column(
         children: [
           // Photo grid
           Expanded(
@@ -200,12 +245,12 @@ class _UploadScreenState extends State<UploadScreen> {
                 // 최소 사진 수 경고 (영상이 없을 때만)
                 if (!provider.isUploading &&
                     !provider.hasVideo &&
-                    provider.photoCount < minPhotosRequired &&
+                    provider.photoCount < minPhotos &&
                     provider.photoCount > 0)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
-                      '사진만으로 업로드하려면 최소 $minPhotosRequired장이 필요합니다 (현재 ${provider.photoCount}장)',
+                      '사진만으로 업로드하려면 최소 $minPhotos장이 필요합니다 (현재 ${provider.photoCount}장)',
                       style: const TextStyle(
                         fontSize: 12,
                         color: GeckoColors.warning,
@@ -275,6 +320,18 @@ class _UploadScreenState extends State<UploadScreen> {
 
                 const SizedBox(height: GeckoDimensions.md),
 
+                // 품질 단계 (빠름·기본·고품질 [+ 직접])
+                QualitySelector(
+                  selected: _quality,
+                  onChanged: _setQuality,
+                  enabled: !provider.isUploading,
+                  customLabel: _custom == null
+                      ? null
+                      : '${_custom!.iterations ~/ 1000}k·${_custom!.strategy}',
+                ),
+
+                const SizedBox(height: GeckoDimensions.md),
+
                 // 업로드 버튼
                 GeckoPrimaryButton(
                   text: provider.isUploading
@@ -290,7 +347,7 @@ class _UploadScreenState extends State<UploadScreen> {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 

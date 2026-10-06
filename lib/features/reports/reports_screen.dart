@@ -29,13 +29,13 @@ class ReportsScreen extends StatelessWidget {
     if (project == null) {
       return Scaffold(
           appBar: AppBar(title: const Text('알림·보고서')),
-          body: const Center(child: Text('현장을 찾을 수 없습니다')));
+          body: SafeArea(top: false, child: const Center(child: Text('현장을 찾을 수 없습니다'))));
     }
     final history = context.watch<ProjectProvider>().commsHistory(projectId);
 
     return Scaffold(
       appBar: AppBar(title: const Text('알림·보고서')),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(GeckoDimensions.md,
               GeckoDimensions.md, GeckoDimensions.md,
@@ -126,7 +126,7 @@ class ReportsScreen extends StatelessWidget {
                   ])),
           ],
         ),
-      ),
+      )),
     );
   }
 

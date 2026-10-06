@@ -47,7 +47,7 @@ class _FileVaultScreenState extends State<FileVaultScreen> {
     final list = all.where(_match).toList();
     return Scaffold(
       appBar: AppBar(title: const Text('파일 보관함')),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: Column(children: [
           SizedBox(
               height: 52,
@@ -101,7 +101,7 @@ class _FileVaultScreenState extends State<FileVaultScreen> {
                   ),
           ),
         ]),
-      ),
+      )),
     );
   }
 

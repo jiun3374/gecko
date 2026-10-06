@@ -76,6 +76,7 @@ void main() {
     final f = frames[1] as Map<String, dynamic>;
     expect(f['id'], 1);
     expect(f['file_name'], 'photo_003.jpg');
+    expect(f['upload_index'], isA<int>());
     expect(f['width'], 1920);
     expect(f['position'], [1.0, 2.0, 3.0]);
     // 항등 회전 → diag(1, -1, -1)

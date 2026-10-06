@@ -25,13 +25,13 @@ class ReportDetailScreen extends StatelessWidget {
     if (project == null || report == null) {
       return Scaffold(
           appBar: AppBar(title: const Text('보고서')),
-          body: const Center(child: Text('보고서를 찾을 수 없습니다')));
+          body: SafeArea(top: false, child: const Center(child: Text('보고서를 찾을 수 없습니다'))));
     }
     final cs = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(title: const Text('보고서 상세')),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(GeckoDimensions.md,
               GeckoDimensions.md, GeckoDimensions.md,
@@ -112,7 +112,7 @@ class ReportDetailScreen extends StatelessWidget {
                     label: const Text('저장 / 다운로드'))),
           ],
         ),
-      ),
+      )),
     );
   }
 

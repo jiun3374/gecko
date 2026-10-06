@@ -36,7 +36,7 @@ class _ProjectListScreenState extends State<ProjectListScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('프로젝트 목록')),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: Column(
           children: [
             _FilterBar(
@@ -68,7 +68,7 @@ class _ProjectListScreenState extends State<ProjectListScreen> {
             ),
           ],
         ),
-      ),
+      )),
       floatingActionButton: canCreate
           ? FloatingActionButton.extended(
               onPressed: () => showNewProjectDialog(context),

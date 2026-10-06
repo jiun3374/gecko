@@ -26,7 +26,7 @@ class ModelsTabScreen extends StatelessWidget {
         ),
         const SizedBox(width: 4),
       ]),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: projects.isEmpty
             ? const Center(child: Text('프로젝트가 없습니다'))
             : ListView.separated(
@@ -77,7 +77,7 @@ class ModelsTabScreen extends StatelessWidget {
                   );
                 },
               ),
-      ),
+      )),
     );
   }
 }

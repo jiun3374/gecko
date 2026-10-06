@@ -26,7 +26,7 @@ class BudgetScreen extends StatelessWidget {
     if (project == null) {
       return Scaffold(
           appBar: AppBar(title: const Text('예산')),
-          body: const Center(child: Text('현장을 찾을 수 없습니다')));
+          body: SafeArea(top: false, child: const Center(child: Text('현장을 찾을 수 없습니다'))));
     }
     final cats = project.budgetCategories;
     final overCount = cats.where((c) => c.over).length;
@@ -40,7 +40,7 @@ class BudgetScreen extends StatelessWidget {
                   .seedSampleManagement(projectId),
               child: const Text('샘플 채우기')),
       ]),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(GeckoDimensions.md,
               GeckoDimensions.md, GeckoDimensions.md,
@@ -92,7 +92,7 @@ class BudgetScreen extends StatelessWidget {
                   ])),
           ],
         ),
-      ),
+      )),
       floatingActionButton: canEdit
           ? FloatingActionButton.extended(
               onPressed: () => _editDialog(context, null, null),

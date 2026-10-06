@@ -31,6 +31,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _serverTarget = 'team';
   String? _ourServerUrl;
 
+  /// 개발자 옵션: 직접 정한 학습 반복 수·방식 (null = 꺼짐)
+  ({int iterations, String strategy})? _customTraining;
+
   @override
   void initState() {
     super.initState();
@@ -41,8 +44,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final saved = await _storage.loadServerUrl();
     final target = await _storage.loadServerTarget();
     final ours = await _storage.loadOurServerUrl();
+    final custom = await _storage.loadCustomTraining();
     if (!mounted) return;
     setState(() {
+      _customTraining = custom;
       if (saved != null) _serverUrl = saved;
       _serverTarget = target;
       _ourServerUrl = ours;
@@ -167,6 +172,69 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  /// 개발자 옵션: 학습 반복 수·방식 직접 설정. 켜면 업로드 화면 품질 선택에 '직접' 칸이 생긴다.
+  void _showCustomTrainingDialog() {
+    final c = _customTraining;
+    final itCtl = TextEditingController(text: '${c?.iterations ?? 15000}');
+    var strategy = c?.strategy ?? 'mcmc';
+    showGeckoDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => GeckoDialog(
+          title: '학습 직접 설정',
+          icon: Icons.tune,
+          iconColor: GeckoColors.roseGold,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: itCtl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: '학습 반복 수 (500 ~ 100000)',
+                  prefixIcon: Icon(Icons.repeat),
+                ),
+              ),
+              const SizedBox(height: GeckoDimensions.md),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'mcmc', label: Text('mcmc')),
+                  ButtonSegment(value: 'default', label: Text('default')),
+                ],
+                selected: {strategy},
+                showSelectedIcon: false,
+                onSelectionChanged: (s) => setLocal(() => strategy = s.first),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await _storage.saveCustomTraining(null, 'mcmc');
+                if (mounted) setState(() => _customTraining = null);
+              },
+              child: const Text('끄기'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final it = int.tryParse(itCtl.text.trim());
+                if (it == null || it < 500 || it > 100000) return;
+                Navigator.pop(ctx);
+                await _storage.saveCustomTraining(it, strategy);
+                if (mounted) {
+                  setState(() => _customTraining = (iterations: it, strategy: strategy));
+                }
+              },
+              child: const Text('저장'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// 서버팀 ↔ 우리 서버 토글 (테스트용)
   Widget _buildServerToggle() {
     return Padding(
@@ -241,7 +309,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: const GeckoAppBar(title: '설정'),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: ListView(
           padding: const EdgeInsets.all(GeckoDimensions.pagePadding),
           children: [
@@ -259,6 +327,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   title: _serverTarget == 'ours' ? '우리 서버 주소' : '서버팀 주소',
                   subtitle: _serverUrl,
                   onTap: () => _showServerUrlDialog(forOurs: _serverTarget == 'ours'),
+                ),
+                _buildSettingTile(
+                  icon: Icons.tune,
+                  title: '학습 직접 설정 (개발자)',
+                  subtitle: _customTraining == null
+                      ? '꺼짐 — 업로드 화면에서 빠름·기본·고품질만'
+                      : '${_customTraining!.iterations}회 · ${_customTraining!.strategy}',
+                  onTap: _showCustomTrainingDialog,
                 ),
               ]),
             ),
@@ -301,7 +377,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 

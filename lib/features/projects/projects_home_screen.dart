@@ -52,7 +52,7 @@ class ProjectsHomeScreen extends StatelessWidget {
           const SizedBox(width: 4),
         ],
       ),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: provider.isLoading
             ? const Center(child: CircularProgressIndicator())
             : projects.isEmpty
@@ -76,7 +76,7 @@ class ProjectsHomeScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-      ),
+      )),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showNewProjectDialog(context),
         icon: const Icon(Icons.add),

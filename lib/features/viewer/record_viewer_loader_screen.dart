@@ -123,7 +123,7 @@ class _RecordViewerLoaderScreenState extends State<RecordViewerLoaderScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('3D 모델')),
-      body: Center(
+      body: SafeArea(top: false, child: Center(
         child: Padding(
           padding: const EdgeInsets.all(GeckoDimensions.xl),
           child: Column(
@@ -150,7 +150,7 @@ class _RecordViewerLoaderScreenState extends State<RecordViewerLoaderScreen> {
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 }

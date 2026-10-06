@@ -42,7 +42,7 @@ class ProjectManageHub extends StatelessWidget {
             ]));
     return Scaffold(
       appBar: AppBar(title: const Text('프로젝트 관리')),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: ListView(
           padding: const EdgeInsets.all(GeckoDimensions.md),
           children: [
@@ -57,7 +57,7 @@ class ProjectManageHub extends StatelessWidget {
                 () => context.push('/project/$projectId/reports')),
           ],
         ),
-      ),
+      )),
     );
   }
 }

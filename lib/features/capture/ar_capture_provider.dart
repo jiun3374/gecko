@@ -1,5 +1,6 @@
 // lib/features/capture/ar_capture_provider.dart
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -116,6 +117,60 @@ class ArCaptureProvider extends ChangeNotifier {
   bool get floorFound => _room.floorY != null;
   double? get floorY => _room.floorY;
   RoomOutline? get roomOutline => _room.outline;
+
+  // ───── 모서리 찍기(공간 인식) ─────
+  List<List<double>> get corners => _room.manualCorners;
+  bool get hasManualRoom => _room.hasManualRoom;
+  bool _hitBusy = false;
+
+  /// 화면 가운데가 가리키는 바닥 위 지점을 방 모서리로 추가한다. 찍혔으면 true.
+  Future<bool> addCornerAtCenter() async {
+    if (_hitBusy || _stage != CaptureStage.scanning) return false;
+    final fy = _room.floorY;
+    if (fy == null) return false;
+    _hitBusy = true;
+    try {
+      final hit = await _api.hitTest(0.5, 0.5);
+      if (hit == null) return false;
+      // 모서리는 바닥과 벽이 만나는 곳 — XZ 만 쓰고 높이는 바닥으로
+      final ok = _room.addCorner([hit.position[0], hit.position[2]]);
+      if (ok) {
+        HapticFeedback.lightImpact();
+        await _syncRoom();
+        _notify();
+      }
+      return ok;
+    } catch (_) {
+      return false;
+    } finally {
+      _hitBusy = false;
+    }
+  }
+
+  Future<void> undoCorner() async {
+    _room.removeLastCorner();
+    await _syncRoom();
+    _notify();
+  }
+
+  Future<void> clearCorners() async {
+    _room.clearCorners();
+    await _syncRoom();
+    _notify();
+  }
+
+  /// 찍은 벽을 네이티브 칠하기에 알린다(2개 이상이면 벽, 아니면 자동)
+  Future<void> _syncRoom() async {
+    final walls = _room.manualCorners.length >= 2 ? _room.manualWalls : const <List<double>>[];
+    try {
+      await _api.setRoom(_room.manualAngle ?? 0, walls);
+    } catch (_) {}
+  }
+
+  /// 청사진용: 깊이로 본 바닥 칸·벽 칸 [x, z]
+  List<List<double>> get floorCellsXZ => _room.floorCellsXZ;
+  List<List<double>> get wallCellsXZ => _room.wallCellsXZ;
+  double get roomAngle => _room.displayAngle;
   bool get roomReady => _room.ready;
   int get wallSides => _room.outline?.wallSides ?? 0;
 
@@ -418,6 +473,8 @@ class ArCaptureProvider extends ChangeNotifier {
       _nextIndex++;
       _addCoverageView(r, r.segment + _segmentOffset);
       await _storage.savePhotos(_scanId, _photos);
+      // 촬영 흐름을 늦추지 않게 기다리지 않는다
+      unawaited(_saveRoom(dir));
       _trigger.recordShot(
         position: r.position,
         rotation: r.rotation,
@@ -439,6 +496,15 @@ class ArCaptureProvider extends ChangeNotifier {
       _busy = false;
       _notify();
     }
+  }
+
+  /// 뷰어 걷기 충돌용 room.json 을 스캔 폴더에 쓴다(촬영할 때마다 최신으로).
+  Future<void> _saveRoom(Directory dir) async {
+    final json = _room.toRoomJson(_currentSegment);
+    if (json == null) return;
+    try {
+      await File('${dir.path}/room.json').writeAsString(jsonEncode(json));
+    } catch (_) {}
   }
 
   void _notify() {

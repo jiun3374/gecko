@@ -30,7 +30,9 @@ CoverageFrame wallPoints({double angle = 0, int n = 40}) {
   final pts = <double>[];
   void add(double x, double z) {
     final c = math.cos(angle), s = math.sin(angle);
-    pts.addAll([x * c - z * s, 1.0, x * s + z * c]);
+    for (final y in const [0.4, 1.0, 1.7]) {
+      pts.addAll([x * c - z * s, y, x * s + z * c]);
+    }
   }
 
   for (var i = 0; i < n; i++) {
@@ -146,5 +148,115 @@ void main() {
       expect(c[0].abs(), closeTo(2, 0.15));
       expect(c[1].abs(), closeTo(1.5, 0.15));
     }
+  });
+
+  test('room.json: 바닥 높이 + 인식된 벽 선분 + 방 윤곽 네 변', () {
+    final m = RoomModel();
+    expect(m.toRoomJson(0), isNull, reason: '바닥 전엔 없음');
+    m.updatePlanes([
+      horizontal(1, 0, -2, -1.5, 2, 1.5),
+      wall(2, [-2, -1.5], [2, -1.5], [0, 0, 1]),
+    ]);
+    m.addDepthPoints(wallPoints());
+    final j = m.toRoomJson(3)!;
+    expect(j['segment'], 3);
+    expect(j['floor_y'], 0);
+    final walls = (j['walls'] as List).cast<List<double>>();
+    // 인식된 벽 1개 + 윤곽 4변
+    expect(walls.length, 5);
+    expect(walls.first[1], closeTo(-1.5, 1e-6));
+    expect(walls.first[3], closeTo(-1.5, 1e-6));
+  });
+
+  test('청사진: 깊이로 본 바닥 칸과 벽 칸 (바닥 인식 전엔 바닥 칸 없음)', () {
+    final m = RoomModel();
+    final floorPts = <double>[];
+    // 방 전체 바닥(벽 바로 앞까지)
+    for (var i = 0; i <= 40; i++) {
+      for (var j = 0; j <= 30; j++) {
+        floorPts.addAll([-2 + i * 0.1, 0.02, -1.5 + j * 0.1]);
+      }
+    }
+    m.addDepthPoints(CoverageFrame(
+      mode: 'depth',
+      cols: floorPts.length ~/ 3,
+      rows: 1,
+      world: Float32List.fromList(floorPts),
+      screen: Float32List(floorPts.length ~/ 3 * 2),
+      position: const [0, 1.4, 0],
+      rotation: const [0, 0, 0, 1],
+      timestampNs: 1,
+      segment: 0,
+    ));
+    expect(m.floorCellsXZ, isEmpty);
+    m.updatePlanes([horizontal(1, 0, -1, -1, 1, 1)]);
+    m.addDepthPoints(wallPoints());
+    expect(m.floorCellsXZ.length, greaterThanOrEqualTo(120)); // 200점 → 10cm 칸(경계 반올림으로 일부 겹침)
+    expect(m.wallCellsXZ, isNotEmpty);
+    // 얇은 벽선: 벽 칸은 모두 본 바닥과 맞닿아 있다(두께 1~2칸)
+    expect(m.wallCellsXZ.length, lessThan(m.floorCellsXZ.length));
+    expect(identical(m.floorCellsXZ, m.floorCellsXZ), isTrue, reason: '바뀌기 전엔 같은 목록(다시 그리기 줄임)');
+  });
+
+  test('벽 판정(높이 기둥): 가구(1m 이하)는 벽이 아니고, 키 작은 세로 평면도 벽 선이 아니다', () {
+    final pts = <double>[];
+    // 책상: (0.5, 0.5) 근처, 높이 0.1~0.8m
+    for (final y in const [0.1, 0.4, 0.8]) {
+      pts.addAll([0.52, y, 0.52]);
+    }
+    // 벽: (1.95, 0.05), 높이 0.3~1.9m
+    for (final y in const [0.3, 1.0, 1.9]) {
+      pts.addAll([1.95, y, 0.05]);
+    }
+    final m = RoomModel()
+      ..updatePlanes([
+        horizontal(1, 0, -2, -2, 2, 2),
+        wall(2, [0, 1], [0.6, 1], [0, 0, -1]), // 정상 벽(높이 0~2)
+        ArPlane(
+          id: 3,
+          kind: 'wall',
+          center: const [0.5, 0.3, 0.8],
+          normal: const [0, 0, -1],
+          polygon: Float32List.fromList([0.2, 0, 0.8, 0.8, 0, 0.8, 0.8, 0.6, 0.8, 0.2, 0.6, 0.8]), // 서랍장 앞면
+        ),
+      ])
+      ..addDepthPoints(CoverageFrame(
+        mode: 'depth',
+        cols: pts.length ~/ 3,
+        rows: 1,
+        world: Float32List.fromList(pts),
+        screen: Float32List(pts.length ~/ 3 * 2),
+        position: const [0, 1.4, 0],
+        rotation: const [0, 0, 0, 1],
+        timestampNs: 1,
+        segment: 0,
+      ));
+    final walls = m.wallCellsXZ;
+    expect(walls.where((c) => (c[0] - 0.55).abs() < 0.1 && (c[1] - 0.55).abs() < 0.1), isEmpty, reason: '책상');
+    expect(walls.where((c) => (c[0] - 1.95).abs() < 0.1 && (c[1] - 0.05).abs() < 0.1), hasLength(1), reason: '벽');
+    expect(wallSegmentsOf(m.planes), hasLength(1), reason: '서랍장 앞면 제외');
+  });
+
+  test('찍은 모서리: 벽 선분·방향·윤곽, room.json 은 찍은 벽만', () {
+    final m = RoomModel()..updatePlanes([horizontal(1, 0, -3, -3, 3, 3)]);
+    expect(m.addCorner([0, 0]), isTrue);
+    expect(m.addCorner([0.1, 0.1]), isFalse, reason: '30cm 안 중복');
+    expect(m.addCorner([4, 0]), isTrue);
+    expect(m.manualWalls, [[0, 0, 4, 0]]);
+    expect(m.manualAngle, closeTo(0, 1e-9));
+    expect(m.ready, isFalse);
+    m.addCorner([4, 3]);
+    m.addCorner([0, 3]);
+    expect(m.ready, isTrue);
+    expect(m.manualWalls.length, 4);
+    final o = m.outline!;
+    expect(o.width, closeTo(4, 1e-6));
+    expect(o.depth, closeTo(3, 1e-6));
+    final walls = (m.toRoomJson(0)!['walls'] as List);
+    expect(walls.length, 4);
+    m.removeLastCorner();
+    expect(m.manualWalls.length, 3);
+    m.clearCorners();
+    expect(m.hasManualRoom, isFalse);
   });
 }

@@ -43,7 +43,7 @@ class _AnnotationScreenState extends State<AnnotationScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('주석 관리')),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: Column(children: [
           SizedBox(
             height: 52,
@@ -79,7 +79,7 @@ class _AnnotationScreenState extends State<AnnotationScreen> {
                   ),
           ),
         ]),
-      ),
+      )),
       floatingActionButton: canAdd
           ? FloatingActionButton.extended(
               onPressed: _addDialog,

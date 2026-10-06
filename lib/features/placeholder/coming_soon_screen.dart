@@ -15,7 +15,7 @@ class ComingSoonScreen extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: Text(title)),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -48,7 +48,7 @@ class ComingSoonScreen extends StatelessWidget {
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 }
