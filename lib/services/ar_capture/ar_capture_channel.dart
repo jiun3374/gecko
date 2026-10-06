@@ -37,6 +37,19 @@ abstract class ArCaptureApi {
 
   /// 칠하기 칸 수(약 2Hz) — 채움 % 표시용.
   Stream<PaintStats> get paintEvents;
+
+  /// 화면 비율 좌표(0~1)가 가리키는 3D 지점(모서리 찍기). 못 찾으면 null.
+  Future<ArHit?> hitTest(double x, double y);
+
+  /// 사용자가 찍은 모서리로 만든 벽(월드 XZ 선분)과 방 방향을 칠하기에 알린다. 비우면 자동.
+  Future<void> setRoom(double angle, List<List<double>> walls);
+}
+
+/// hitTest 결과. kind: 'floor' | 'wall' | 'depth'
+class ArHit {
+  final List<double> position;
+  final String kind;
+  const ArHit(this.position, this.kind);
 }
 
 class MethodChannelArCaptureApi implements ArCaptureApi {
@@ -110,6 +123,29 @@ class MethodChannelArCaptureApi implements ArCaptureApi {
       });
     } on MissingPluginException {
       // 칠하기가 없는 플랫폼 — 무시
+    }
+  }
+
+  @override
+  Future<ArHit?> hitTest(double x, double y) async {
+    try {
+      final m = await _method.invokeMapMethod<String, dynamic>('hitTest', {'x': x, 'y': y});
+      if (m == null) return null;
+      final pos = (m['position'] as List).map((e) => (e as num).toDouble()).toList();
+      return ArHit(pos, (m['kind'] as String?) ?? 'depth');
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> setRoom(double angle, List<List<double>> walls) async {
+    try {
+      await _method.invokeMethod<void>('setRoom', {'angle': angle, 'walls': walls});
+    } on MissingPluginException {
+      // 무시
     }
   }
 

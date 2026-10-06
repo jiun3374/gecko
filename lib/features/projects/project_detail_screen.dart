@@ -24,7 +24,7 @@ class ProjectDetailScreen extends StatelessWidget {
     if (project == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('현장')),
-        body: const Center(child: Text('현장을 찾을 수 없습니다')),
+        body: SafeArea(top: false, child: const Center(child: Text('현장을 찾을 수 없습니다'))),
       );
     }
     final canEdit =
@@ -43,7 +43,7 @@ class ProjectDetailScreen extends StatelessWidget {
           const SizedBox(width: 4),
         ],
       ),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(
             GeckoDimensions.md,
@@ -74,7 +74,7 @@ class ProjectDetailScreen extends StatelessWidget {
             _ActionButtons(projectId: projectId, canEdit: canEdit),
           ],
         ),
-      ),
+      )),
     );
   }
 }

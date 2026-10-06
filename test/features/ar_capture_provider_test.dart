@@ -55,6 +55,12 @@ class FakeArApi implements ArCaptureApi {
   Stream<PaintStats> get paintEvents => paint.stream;
   @override
   Future<void> setPaint(PaintMode mode) async => paintModes.add(mode);
+  ArHit? nextHit;
+  final rooms = <List<List<double>>>[];
+  @override
+  Future<ArHit?> hitTest(double x, double y) async => nextHit;
+  @override
+  Future<void> setRoom(double angle, List<List<double>> walls) async => rooms.add(walls);
 
   @override
   Future<ArCaptureResult> capture(String path, {int burst = 3}) async {
@@ -81,12 +87,10 @@ class FakeArApi implements ArCaptureApi {
   }
 
   /// [tSec]부터 0.3초 동안 30Hz로 같은 자세를 보낸다(멈춰 있는 사람).
-  Future<void> emit(
-    double tSec, {
-    List<double> pos = const [0, 0, 0],
-    List<double> rot = const [0, 0, 0, 1],
-    bool tracking = true,
-  }) async {
+  Future<void> emit(double tSec,
+      {List<double> pos = const [0, 0, 0],
+      List<double> rot = const [0, 0, 0, 1],
+      bool tracking = true}) async {
     for (var i = 0; i <= 9; i++) {
       current = ArPoseEvent(
         tracking: tracking ? ArTracking.tracking : ArTracking.paused,
@@ -120,67 +124,41 @@ void main() {
 
   /// 기존 동작(자유 촬영) 테스트용
   ArCaptureProvider make() => ArCaptureProvider(
-    api: api,
-    storage: storage,
-    trigger: ShotTrigger(),
-    scanFirst: false,
-  );
+      api: api, storage: storage, trigger: ShotTrigger(), scanFirst: false);
 
   ArCaptureProvider makeGuided() =>
       ArCaptureProvider(api: api, storage: storage, trigger: ShotTrigger());
 
   /// 바닥(y=0) 4×3m 방 + 벽 점
   Future<void> scanRoom() async {
-    api.planes.add(
-      ArPlaneSet(
-        [
-          ArPlane(
-            id: 1,
-            kind: 'floor',
-            center: const [0, 0, 0],
-            normal: const [0, 1, 0],
-            polygon: Float32List.fromList([
-              -1,
-              0,
-              -1,
-              1,
-              0,
-              -1,
-              1,
-              0,
-              1,
-              -1,
-              0,
-              1,
-            ]),
-          ),
-        ],
-        1,
-        0,
+    api.planes.add(ArPlaneSet([
+      ArPlane(
+        id: 1,
+        kind: 'floor',
+        center: const [0, 0, 0],
+        normal: const [0, 1, 0],
+        polygon: Float32List.fromList([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1]),
       ),
-    );
+    ], 1, 0));
     final pts = <double>[];
     for (var i = 0; i < 40; i++) {
       final s = -1 + 2 * i / 39;
-      pts
-        ..addAll([2 * s, 1, -1.5])
-        ..addAll([2 * s, 1, 1.5])
-        ..addAll([-2, 1, 1.5 * s])
-        ..addAll([2, 1, 1.5 * s]);
+      // 벽은 바닥 근처부터 위까지 이어진다(높이 기둥 규칙)
+      for (final y in const [0.4, 1.0, 1.7]) {
+        pts..addAll([2 * s, y, -1.5])..addAll([2 * s, y, 1.5])..addAll([-2, y, 1.5 * s])..addAll([2, y, 1.5 * s]);
+      }
     }
-    api.coverage.add(
-      CoverageFrame(
-        mode: 'depth',
-        cols: pts.length ~/ 3,
-        rows: 1,
-        world: Float32List.fromList(pts),
-        screen: Float32List(pts.length ~/ 3 * 2),
-        position: const [0, 1.4, 0],
-        rotation: const [0, 0, 0, 1],
-        timestampNs: 1,
-        segment: 0,
-      ),
-    );
+    api.coverage.add(CoverageFrame(
+      mode: 'depth',
+      cols: pts.length ~/ 3,
+      rows: 1,
+      world: Float32List.fromList(pts),
+      screen: Float32List(pts.length ~/ 3 * 2),
+      position: const [0, 1.4, 0],
+      rotation: const [0, 0, 0, 1],
+      timestampNs: 1,
+      segment: 0,
+    ));
     await FakeArApi.settle();
   }
 
@@ -246,6 +224,37 @@ void main() {
       expect(api.paintModes, [PaintMode.scan, PaintMode.coverage]);
       p.dispose();
       expect(api.paintModes.last, PaintMode.off);
+    });
+
+    test('모서리 찍기: 바닥 찾은 뒤 가운데 지점을 모서리로, 3개부터 준비 완료·벽을 칠하기에 전달', () async {
+      final p = makeGuided();
+      await p.start('s1');
+      await api.emit(0, pos: [0, 1.4, 0]);
+      api.nextHit = const ArHit([2, 0, -1.5], 'floor');
+      expect(await p.addCornerAtCenter(), isFalse, reason: '바닥 전');
+      api.planes.add(ArPlaneSet([
+        ArPlane(
+          id: 1,
+          kind: 'floor',
+          center: const [0, 0, 0],
+          normal: const [0, 1, 0],
+          polygon: Float32List.fromList([-2, 0, -1.5, 2, 0, -1.5, 2, 0, 1.5, -2, 0, 1.5]),
+        ),
+      ], 1, 0));
+      await FakeArApi.settle();
+      expect(await p.addCornerAtCenter(), isTrue);
+      expect(await p.addCornerAtCenter(), isFalse, reason: '같은 자리 중복');
+      api.nextHit = const ArHit([2, 0.3, 1.5], 'wall');
+      expect(await p.addCornerAtCenter(), isTrue);
+      expect(p.roomReady, isFalse);
+      api.nextHit = const ArHit([-2, 0, 1.5], 'depth');
+      expect(await p.addCornerAtCenter(), isTrue);
+      expect(p.corners.length, 3);
+      expect(p.roomReady, isTrue);
+      expect(api.rooms.last.length, 3, reason: '닫힌 벽 3변');
+      await p.undoCorner();
+      expect(p.corners.length, 2);
+      expect(api.rooms.last.length, 1, reason: '2개면 한 변');
     });
 
     test('방을 못 찾아도 바로 촬영 시작 가능', () async {
@@ -342,19 +351,17 @@ void main() {
     );
     await storage.savePhotos('s1', [
       Photo(
-        id: 'a',
-        scanId: 's1',
-        filePath: '${root.path}/s1/photo_001.jpg',
-        capturedAt: DateTime(2026),
-        pose: pose,
-      ),
+          id: 'a',
+          scanId: 's1',
+          filePath: '${root.path}/s1/photo_001.jpg',
+          capturedAt: DateTime(2026),
+          pose: pose),
       Photo(
-        id: 'b',
-        scanId: 's1',
-        filePath: '${root.path}/s1/photo_005.jpg',
-        capturedAt: DateTime(2026),
-        pose: pose,
-      ),
+          id: 'b',
+          scanId: 's1',
+          filePath: '${root.path}/s1/photo_005.jpg',
+          capturedAt: DateTime(2026),
+          pose: pose),
     ]);
     final p = make();
     await p.start('s1');
@@ -407,16 +414,16 @@ void main() {
     final p = make();
     await p.start('s1');
     CoverageFrame wall(int ts) => CoverageFrame(
-      mode: 'depth',
-      cols: 1,
-      rows: 1,
-      world: Float32List.fromList([0, 0, -2]),
-      screen: Float32List.fromList([0.5, 0.5]),
-      position: const [0, 0, 0],
-      rotation: const [0, 0, 0, 1],
-      timestampNs: ts,
-      segment: 0,
-    );
+          mode: 'depth',
+          cols: 1,
+          rows: 1,
+          world: Float32List.fromList([0, 0, -2]),
+          screen: Float32List.fromList([0.5, 0.5]),
+          position: const [0, 0, 0],
+          rotation: const [0, 0, 0, 1],
+          timestampNs: ts,
+          segment: 0,
+        );
     await api.emit(0, tracking: false); // 아직 트래킹 전 — 촬영 없음
     api.coverage.add(wall(1));
     await FakeArApi.settle();

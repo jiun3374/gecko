@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import '../core/constants/api_constants.dart';
 import '../core/constants/feature_flags.dart';
 import '../models/photo.dart';
 import '../models/processing_status.dart';
 import '../models/scan_session.dart';
+import '../models/training_options.dart';
 import '../models/video.dart';
 import '../services/api_service.dart';
 import '../services/batch_uploader.dart';
@@ -32,9 +35,9 @@ class ScanRepository {
     required ApiService api,
     LocalStorageService? storage,
     bool? useScanApiV2,
-  }) : _api = api,
-       _storage = storage ?? LocalStorageService(),
-       _useV2 = useScanApiV2 ?? FeatureFlags.scanApiV2;
+  })  : _api = api,
+        _storage = storage ?? LocalStorageService(),
+        _useV2 = useScanApiV2 ?? FeatureFlags.scanApiV2;
 
   /// 사진 N장 또는 영상 1개를 서버에 업로드하고 처리 작업 생성.
   /// video가 있으면 영상 모드, 없으면 사진 모드. 둘 다 비면 에러.
@@ -46,6 +49,7 @@ class ScanRepository {
     required ScanSession session,
     required List<Photo> photos,
     Video? video,
+    TrainingOptions? training,
     void Function(double)? onProgress,
     void Function(int uploaded, int total)? onPhotoProgress,
     void Function(String scanId)? onScanCreated,
@@ -57,13 +61,10 @@ class ScanRepository {
     void report(double p) => onProgress?.call(p);
     report(0.0);
 
-    final posesPath =
-        video == null
-            ? await PosesExporter.write(
-              photos,
-              await _storage.getScanDirectory(session.id),
-            )
-            : null;
+    final posesPath = video == null
+        ? await PosesExporter.write(
+            photos, await _storage.getScanDirectory(session.id))
+        : null;
     final photoPaths = photos.map((p) => p.filePath).toList();
 
     if (_useV2 && video == null) {
@@ -71,7 +72,7 @@ class ScanRepository {
         existingScanId: session.uploadScanId,
         photoPaths: photoPaths,
         posesPath: posesPath,
-        iterations: ApiConstants.defaultIterations,
+        iterations: training?.iterations ?? ApiConstants.defaultIterations,
         onScanCreated: onScanCreated,
         onProgress: (done, total) {
           onPhotoProgress?.call(done, total);
@@ -82,23 +83,22 @@ class ScanRepository {
       return id;
     }
 
-    final jobId =
-        video != null
-            ? await _api.createJobFromVideo(
-              videoPath: video.filePath,
-              onProgress: (p) => report(p * 0.95),
-            )
-            : await _api.createJobFromPhotos(
-              photoPaths: photoPaths,
-              posesPath: posesPath,
-              onProgress: (p) {
-                report(p * 0.95);
-                onPhotoProgress?.call(
-                  (p * photoPaths.length).floor(),
-                  photoPaths.length,
-                );
-              },
-            );
+    final jobId = video != null
+        ? await _api.createJobFromVideo(
+            videoPath: video.filePath,
+            training: training,
+            onProgress: (p) => report(p * 0.95),
+          )
+        : await _api.createJobFromPhotos(
+            photoPaths: photoPaths,
+            posesPath: posesPath,
+            training: training,
+            onProgress: (p) {
+              report(p * 0.95);
+              onPhotoProgress?.call(
+                  (p * photoPaths.length).floor(), photoPaths.length);
+            },
+          );
     report(1.0);
     return jobId;
   }
@@ -122,11 +122,9 @@ class ScanRepository {
           camerasPath = await downloadCameras(status.camerasUrl!, scanId);
         } catch (_) {}
       }
+      await downloadViewsIfAny(status.viewsUrl, scanId);
       return ScanResolveResult(
-        completed: true,
-        modelPath: modelPath,
-        camerasPath: camerasPath,
-      );
+          completed: true, modelPath: modelPath, camerasPath: camerasPath);
     }
     // 모델 URL이 없으면(번들/없음) 완료만 표시.
     return const ScanResolveResult(completed: true);
@@ -135,15 +133,55 @@ class ScanRepository {
   /// (legacy) 단일 모델 다운로드 → 로컬 경로 반환
   Future<String> downloadModel(String modelUrl, String scanId) async {
     final savePath = await _storage.getModelPath(scanId);
-    await _api.downloadModel(modelUrl: modelUrl, savePath: savePath);
+    await _api.downloadModel(
+      modelUrl: modelUrl,
+      savePath: savePath,
+    );
     return savePath;
   }
 
   /// 카메라 메타데이터(JSON) 다운로드 → 로컬 경로 반환
   Future<String> downloadCameras(String camerasUrl, String scanId) async {
     final savePath = await _storage.getCamerasPath(scanId);
-    await _api.downloadModel(modelUrl: camerasUrl, savePath: savePath);
+    await _api.downloadModel(
+      modelUrl: camerasUrl,
+      savePath: savePath,
+    );
     return savePath;
+  }
+
+  /// 학습 미리보기 PLY → 스캔 폴더 preview_{step}.ply. 경로 반환.
+  Future<String> downloadPreview(String url, String scanId, int step) async {
+    final dir = await _storage.getScanDirectory(scanId);
+    if (!await dir.exists()) await dir.create(recursive: true);
+    final path = '${dir.path}/preview_$step.ply';
+    await _api.downloadModel(modelUrl: url, savePath: path);
+    return path;
+  }
+
+  /// 미리보기 PLY 정리(최종 모델을 받은 뒤). [keep] 은 남긴다.
+  Future<void> deletePreviews(String scanId, {String? keep}) async {
+    final dir = await _storage.getScanDirectory(scanId);
+    if (!await dir.exists()) return;
+    await for (final f in dir.list()) {
+      final name = f.path.split(RegExp(r'[\\/]')).last;
+      if (f is File && name.startsWith('preview_') && name.endsWith('.ply') && f.path != keep) {
+        try {
+          await f.delete();
+        } catch (_) {}
+      }
+    }
+  }
+
+  /// views.json(선택) — 있으면 모델 폴더에 저장, 없거나 실패해도 무시.
+  Future<void> downloadViewsIfAny(String? url, String scanId) async {
+    if (url == null) return;
+    try {
+      await _api.downloadModel(
+        modelUrl: url,
+        savePath: await _storage.getViewsPath(scanId),
+      );
+    } catch (_) {}
   }
 
   /// Gaussian Splatting 번들(5개 .bytes) 다운로드.

@@ -52,34 +52,31 @@ class ProjectsHomeScreen extends StatelessWidget {
           const SizedBox(width: 4),
         ],
       ),
-      body: GeckoBackdrop(
-        child:
-            provider.isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : projects.isEmpty
+      body: SafeArea(top: false, child: GeckoBackdrop(
+        child: provider.isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : projects.isEmpty
                 ? const _EmptyState()
                 : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(
-                    GeckoDimensions.md,
-                    GeckoDimensions.sm,
-                    GeckoDimensions.md,
-                    GeckoDimensions.xxl + GeckoDimensions.xl,
-                  ),
-                  itemCount: projects.length,
-                  separatorBuilder:
-                      (_, __) => const SizedBox(height: GeckoDimensions.md),
-                  itemBuilder:
-                      (context, i) => FadeSlideIn(
-                        index: i,
-                        child: _ProjectCard(
-                          project: projects[i],
-                          onTap:
-                              () => context.push('/project/${projects[i].id}'),
-                          onDelete: () => _confirmDelete(context, projects[i]),
-                        ),
+                    padding: const EdgeInsets.fromLTRB(
+                      GeckoDimensions.md,
+                      GeckoDimensions.sm,
+                      GeckoDimensions.md,
+                      GeckoDimensions.xxl + GeckoDimensions.xl,
+                    ),
+                    itemCount: projects.length,
+                    separatorBuilder: (_, __) =>
+                        const SizedBox(height: GeckoDimensions.md),
+                    itemBuilder: (context, i) => FadeSlideIn(
+                      index: i,
+                      child: _ProjectCard(
+                        project: projects[i],
+                        onTap: () => context.push('/project/${projects[i].id}'),
+                        onDelete: () => _confirmDelete(context, projects[i]),
                       ),
-                ),
-      ),
+                    ),
+                  ),
+      )),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showNewProjectDialog(context),
         icon: const Icon(Icons.add),
@@ -97,53 +94,52 @@ class ProjectsHomeScreen extends StatelessWidget {
 
     showGeckoDialog(
       context: context,
-      builder:
-          (ctx) => GeckoDialog(
-            title: '새 현장',
-            icon: Icons.add_home_work_outlined,
-            iconColor: GeckoColors.roseGold,
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameController,
-                  autofocus: true,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: '현장명',
-                    hintText: '예: 강남 ㅇㅇ아파트 리모델링',
-                  ),
-                ),
-                const SizedBox(height: GeckoDimensions.sm),
-                TextField(
-                  controller: clientController,
-                  decoration: const InputDecoration(labelText: '고객명 (선택)'),
-                ),
-              ],
+      builder: (ctx) => GeckoDialog(
+        title: '새 현장',
+        icon: Icons.add_home_work_outlined,
+        iconColor: GeckoColors.roseGold,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameController,
+              autofocus: true,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                labelText: '현장명',
+                hintText: '예: 강남 ㅇㅇ아파트 리모델링',
+              ),
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('취소'),
+            const SizedBox(height: GeckoDimensions.sm),
+            TextField(
+              controller: clientController,
+              decoration: const InputDecoration(
+                labelText: '고객명 (선택)',
               ),
-              FilledButton(
-                onPressed: () async {
-                  final name = nameController.text.trim();
-                  if (name.isEmpty) return;
-                  final client = clientController.text.trim();
-                  final id = await context
-                      .read<ProjectProvider>()
-                      .createProject(
-                        name,
-                        clientName: client.isEmpty ? null : client,
-                      );
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  if (context.mounted) context.push('/project/$id');
-                },
-                child: const Text('만들기'),
-              ),
-            ],
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('취소'),
           ),
+          FilledButton(
+            onPressed: () async {
+              final name = nameController.text.trim();
+              if (name.isEmpty) return;
+              final client = clientController.text.trim();
+              final id = await context.read<ProjectProvider>().createProject(
+                    name,
+                    clientName: client.isEmpty ? null : client,
+                  );
+              if (ctx.mounted) Navigator.pop(ctx);
+              if (context.mounted) context.push('/project/$id');
+            },
+            child: const Text('만들기'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -193,7 +189,9 @@ class ProjectsHomeScreen extends StatelessWidget {
       );
       router.push('/viewer/$scanId');
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('샘플 로드 실패: $e')));
+      messenger.showSnackBar(
+        SnackBar(content: Text('샘플 로드 실패: $e')),
+      );
     }
   }
 }
@@ -226,27 +224,25 @@ class _EmptyState extends StatelessWidget {
                   ],
                 ),
               ),
-              child: Icon(
-                Icons.home_work_outlined,
-                size: 52,
-                color: GeckoColors.roseGold.withValues(alpha: 0.8),
-              ),
+              child: Icon(Icons.home_work_outlined,
+                  size: 52, color: GeckoColors.roseGold.withValues(alpha: 0.8)),
             ),
             const SizedBox(height: GeckoDimensions.lg),
             Text(
               '아직 등록된 현장이 없습니다',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: GeckoDimensions.sm),
             Text(
               '아래 + 버튼으로 첫 현장을 만들어\n시공 전·중·후 기록을 시작하세요.',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: cs.onSurface.withValues(alpha: 0.55),
-                height: 1.5,
-              ),
+                    color: cs.onSurface.withValues(alpha: 0.55),
+                    height: 1.5,
+                  ),
             ),
           ],
         ),
@@ -298,9 +294,10 @@ class _ProjectCard extends StatelessWidget {
                       project.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     if (subtitle.isNotEmpty) ...[
                       const SizedBox(height: 2),
@@ -309,8 +306,8 @@ class _ProjectCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: cs.onSurface.withValues(alpha: 0.6),
-                        ),
+                              color: cs.onSurface.withValues(alpha: 0.6),
+                            ),
                       ),
                     ],
                   ],
@@ -318,20 +315,17 @@ class _ProjectCard extends StatelessWidget {
               ),
               _StatusChip(status: project.status),
               PopupMenuButton<String>(
-                icon: Icon(
-                  Icons.more_vert,
-                  color: cs.onSurface.withValues(alpha: 0.5),
-                ),
+                icon: Icon(Icons.more_vert,
+                    color: cs.onSurface.withValues(alpha: 0.5)),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
                 ),
                 onSelected: (v) {
                   if (v == 'delete') onDelete();
                 },
-                itemBuilder:
-                    (_) => const [
-                      PopupMenuItem(value: 'delete', child: Text('삭제')),
-                    ],
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'delete', child: Text('삭제')),
+                ],
               ),
             ],
           ),
@@ -340,9 +334,8 @@ class _ProjectCard extends StatelessWidget {
             children: [
               Expanded(
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(
-                    GeckoDimensions.radiusFull,
-                  ),
+                  borderRadius:
+                      BorderRadius.circular(GeckoDimensions.radiusFull),
                   child: LinearProgressIndicator(
                     value: project.progress,
                     minHeight: 7,
@@ -359,9 +352,9 @@ class _ProjectCard extends StatelessWidget {
               Text(
                 '${(project.progress * 100).round()}%',
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: cs.onSurface.withValues(alpha: 0.7),
-                ),
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurface.withValues(alpha: 0.7),
+                    ),
               ),
             ],
           ),
@@ -369,8 +362,8 @@ class _ProjectCard extends StatelessWidget {
           Text(
             '공정 ${project.stages.length} · 기록 ${project.recordCount}',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: cs.onSurface.withValues(alpha: 0.55),
-            ),
+                  color: cs.onSurface.withValues(alpha: 0.55),
+                ),
           ),
         ],
       ),
@@ -390,12 +383,8 @@ class _Thumbnail extends StatelessWidget {
     if (path != null && File(path!).existsSync()) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
-        child: Image.file(
-          File(path!),
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-        ),
+        child: Image.file(File(path!),
+            width: size, height: size, fit: BoxFit.cover),
       );
     }
     return Container(

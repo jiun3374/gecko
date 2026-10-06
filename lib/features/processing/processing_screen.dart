@@ -16,6 +16,7 @@ import '../../repositories/storage_repository.dart';
 import '../home/home_provider.dart';
 import '../projects/project_provider.dart';
 import 'processing_provider.dart';
+import 'widgets/training_preview_view.dart';
 
 class ProcessingScreen extends StatefulWidget {
   final String scanId;
@@ -155,7 +156,7 @@ class _ProcessingScreenState extends State<ProcessingScreen>
             onPressed: () => context.go('/shell'),
           ),
         ),
-        body: GeckoBackdrop(
+        body: SafeArea(top: false, child: GeckoBackdrop(
           child: Center(
             child: Padding(
               padding: const EdgeInsets.all(GeckoDimensions.xl),
@@ -201,7 +202,7 @@ class _ProcessingScreenState extends State<ProcessingScreen>
               ),
             ),
           ),
-        ),
+        )),
       );
     }
 
@@ -213,18 +214,33 @@ class _ProcessingScreenState extends State<ProcessingScreen>
           onPressed: () => context.go('/shell'),
         ),
       ),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: Padding(
           padding: const EdgeInsets.all(GeckoDimensions.lg),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // 진행률 원형 (프리미엄 헤일로)
-              _ProgressHalo(
-                progress: provider.progress,
-                isFailed: provider.isFailed,
-                isProcessing: !provider.isCompleted && !provider.isFailed,
-              ),
+              // 학습 미리보기(서버가 스냅샷을 주면) 또는 진행률 원형
+              if (provider.previewPath != null &&
+                  !provider.isFailed &&
+                  !provider.isCompleted)
+                ConstrainedBox(
+                  // 정사각형 창 — 작은 화면에서도 아래 단계 목록이 들어가게 화면 높이의 36% 이하
+                  constraints: BoxConstraints(
+                      maxWidth: (MediaQuery.of(context).size.height * 0.36)
+                          .clamp(200.0, 360.0)),
+                  child: TrainingPreviewView(
+                    plyPath: provider.previewPath!,
+                    preview: provider.preview,
+                    progress: provider.progress,
+                  ),
+                )
+              else
+                _ProgressHalo(
+                  progress: provider.progress,
+                  isFailed: provider.isFailed,
+                  isProcessing: !provider.isCompleted && !provider.isFailed,
+                ),
               const SizedBox(height: GeckoDimensions.xl),
 
               Text(
@@ -344,7 +360,7 @@ class _ProcessingScreenState extends State<ProcessingScreen>
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 

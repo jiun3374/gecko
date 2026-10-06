@@ -11,7 +11,7 @@ class AuthLandingScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Container(
+      body: SafeArea(top: false, child: Container(
         decoration: const BoxDecoration(gradient: GeckoColors.brandHero),
         child: SafeArea(
           child: Padding(
@@ -90,7 +90,7 @@ class AuthLandingScreen extends StatelessWidget {
             ),
           ),
         ),
-      ),
+      )),
     );
   }
 }

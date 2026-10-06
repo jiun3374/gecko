@@ -24,6 +24,8 @@ class PosesExporter {
         for (var i = 0; i < posed.length; i++)
           {
             'id': i,
+            // 업로드 순번(전체 사진 목록 기준). 서버가 파일 이름을 순번으로 바꿔도 짝지을 수 있게.
+            'upload_index': photos.indexOf(posed[i]),
             'file_name': fileNameOf(posed[i].filePath),
             'width': posed[i].pose!.width,
             'height': posed[i].pose!.height,

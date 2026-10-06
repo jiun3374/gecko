@@ -5,6 +5,7 @@ import '../core/constants/api_constants.dart';
 import '../core/constants/feature_flags.dart';
 import '../core/utils/file_name.dart';
 import '../models/processing_status.dart';
+import '../models/training_options.dart';
 import 'batch_uploader.dart';
 
 class ApiService implements ScanUploadApi {
@@ -48,6 +49,7 @@ class ApiService implements ScanUploadApi {
     String? posesPath,
     String trainer = 'gsplat',
     int iterations = ApiConstants.defaultIterations,
+    TrainingOptions? training,
     void Function(double)? onProgress,
   }) async {
     if (photoPaths.isEmpty) {
@@ -73,7 +75,7 @@ class ApiService implements ScanUploadApi {
     }
     formData.fields.addAll([
       MapEntry('trainer', trainer),
-      MapEntry('iterations', iterations.toString()),
+      ..._trainingFields(training, iterations).entries,
     ]);
 
     return _postJob(ApiConstants.jobsImages, formData, onProgress);
@@ -86,16 +88,21 @@ class ApiService implements ScanUploadApi {
     String trainer = 'gsplat',
     int fps = 5,
     int iterations = ApiConstants.defaultIterations,
+    TrainingOptions? training,
     void Function(double)? onProgress,
   }) async {
     final formData = FormData.fromMap({
       'file': await MultipartFile.fromFile(videoPath),
       'trainer': trainer,
       'fps': fps.toString(),
-      'iterations': iterations.toString(),
+      ..._trainingFields(training, iterations),
     });
     return _postJob(ApiConstants.jobs, formData, onProgress);
   }
+
+  /// 학습 옵션 폼 필드. [training]이 없으면 iterations 하나만 보낸다(서버 기본값 사용).
+  static Map<String, String> _trainingFields(TrainingOptions? training, int iterations) =>
+      training?.toFields() ?? {'iterations': '$iterations'};
 
   /// 공통 POST + job_id 추출
   Future<String> _postJob(

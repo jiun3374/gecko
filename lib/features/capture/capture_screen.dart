@@ -210,7 +210,9 @@ class _CaptureScreenState extends State<CaptureScreen>
       left: 0,
       right: 0,
       child: Container(
-        padding: const EdgeInsets.all(GeckoDimensions.lg),
+        padding: EdgeInsets.fromLTRB(GeckoDimensions.lg, GeckoDimensions.lg,
+            GeckoDimensions.lg,
+            GeckoDimensions.lg + MediaQuery.of(context).padding.bottom),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.bottomCenter,

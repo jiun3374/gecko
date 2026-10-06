@@ -69,7 +69,7 @@ class _SignupScreenState extends State<SignupScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: const GeckoAppBar(title: '회원가입'),
-      body: GeckoBackdrop(
+      body: SafeArea(top: false, child: GeckoBackdrop(
         child: ListView(
           padding: const EdgeInsets.all(GeckoDimensions.lg),
           children: [
@@ -122,7 +122,7 @@ class _SignupScreenState extends State<SignupScreen> {
             GeckoPrimaryButton(text: '회원가입', onPressed: _submit),
           ],
         ),
-      ),
+      )),
     );
   }
 }
