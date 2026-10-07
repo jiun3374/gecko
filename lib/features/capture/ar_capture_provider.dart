@@ -18,6 +18,7 @@ import '../../services/ar_capture/paint_event.dart';
 import '../../services/ar_capture/room_model.dart';
 import '../../services/ar_capture/pose_math.dart';
 import '../../services/ar_capture/shot_trigger.dart';
+import '../../services/ar_capture/wall_guide.dart';
 import '../../services/local_storage_service.dart';
 
 /// 촬영 단계: 공간 인식(사진 없음) → 촬영(벽·바닥 빨간 칠을 지우며, 서 있는 자리에서 팔로 옮겨 찍기).
@@ -99,7 +100,9 @@ class ArCaptureProvider extends ChangeNotifier {
 
   /// 방을 한 바퀴 돌았거나 벽·바닥을 70% 이상 채웠는지. 완료 전 확인에 쓴다.
   bool get hasCompletedLoop =>
-      _loopCompleted || (paintStats?.ratio ?? 0) >= 0.7;
+      _loopCompleted ||
+      (paintStats?.ratio ?? 0) >= 0.7 ||
+      (_wallGuide != null && _wallGuide!.progress >= 0.9);
 
   // ───── 공간 인식 ─────
   CaptureStage _stage;
@@ -191,7 +194,30 @@ class ArCaptureProvider extends ChangeNotifier {
     _stage = CaptureStage.free;
     _trigger.disarmManual();
     _syncPaint();
+    _startWallGuide();
     _notify();
+  }
+
+  // ───── 벽 단위 각도 안내(모서리를 찍었을 때) ─────
+  WallGuide? _wallGuide;
+  WallHint? _wallHint;
+
+  WallGuide? get wallGuide => _wallGuide;
+  WallHint? get wallHint => _wallHint;
+
+  void _startWallGuide() {
+    final fy = _room.floorY;
+    if (!_room.hasManualRoom || fy == null) {
+      _wallGuide = null;
+      return;
+    }
+    final g = WallGuide(corners: _room.manualCorners, floorY: fy);
+    // 이미 찍은 사진(같은 세그먼트) 반영
+    for (final p in _photos) {
+      final pose = p.pose;
+      if (pose != null && pose.segment == _currentSegment) g.addPhoto(pose.position, pose.rotation);
+    }
+    _wallGuide = g;
   }
 
   void _onPlanes(ArPlaneSet raw) {
@@ -423,6 +449,9 @@ class ArCaptureProvider extends ChangeNotifier {
     if (_phase != ArCapturePhase.capturing) return;
     _scanStartNs ??= e.timestampNs;
 
+    if (_stage == CaptureStage.free && _wallGuide != null) {
+      _wallHint = _wallGuide!.hint(e.position, e.rotation);
+    }
     final d = _trigger.evaluate(e);
     if (_trigger.consumeLoopCompleted()) {
       _loopHintUntilNs = e.timestampNs + _loopHintNs;
@@ -485,6 +514,8 @@ class ArCaptureProvider extends ChangeNotifier {
       await _storage.savePhotos(_scanId, _photos);
       // 촬영 흐름을 늦추지 않게 기다리지 않는다
       unawaited(_saveRoom(dir));
+      final pose = _photos.last.pose;
+      if (pose != null) _wallGuide?.addPhoto(pose.position, pose.rotation);
       _trigger.recordShot(
         position: r.position,
         rotation: r.rotation,

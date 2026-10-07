@@ -19,6 +19,7 @@ import 'ar_capture_provider.dart';
 import 'widgets/ar_camera_preview.dart';
 import 'widgets/capture_feedback_banner.dart';
 import 'widgets/corner_overlay.dart';
+import '../../services/ar_capture/wall_guide.dart';
 import 'widgets/trajectory_minimap.dart';
 
 enum CameraPermissionResult { granted, denied, permanentlyDenied }
@@ -317,6 +318,11 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
                   padding: const EdgeInsets.only(top: GeckoDimensions.sm),
                   child: _Chip(icon: Icons.square_foot, text: _roomInfo(p)),
                 ),
+              if (p.stage == CaptureStage.free && p.wallGuide != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: GeckoDimensions.sm),
+                  child: _WallCards(guide: p.wallGuide!, current: p.wallHint?.wall),
+                ),
               if (p.showLoopHint)
                 Padding(
                   padding: const EdgeInsets.only(top: GeckoDimensions.sm),
@@ -384,6 +390,9 @@ String? _stageMessage(ArCaptureProvider p) {
       if (n < 4) return '마지막 모서리까지 찍으면 더 정확해요 ($n개 찍음) · 바로 시작해도 돼요';
       return '모서리 $n개 완료! 촬영 시작을 눌러 주세요';
     case CaptureStage.free:
+      final h = p.wallHint;
+      if (h != null) return '벽 ${h.wall + 1} · ${h.message}';
+      if (p.wallGuide != null) return '벽을 정면으로 보며 천천히 걸어 주세요. 멈추면 찍혀요';
       if (p.paintStats == null) return '벽과 바닥을 천천히 비춰 주세요';
       if (p.fillPercent >= 70) return '거의 다 됐어요! 남은 빨간 곳만 채워 주세요';
       return '빨간 곳을 보며 휴대폰을 옆으로 한 뼘씩 옮기세요. 멈추면 찍혀요';
@@ -416,6 +425,7 @@ String? _topTitle(ArCaptureProvider p) {
 }
 
 double? _topProgress(ArCaptureProvider p) {
+  if (p.stage == CaptureStage.free && p.wallGuide != null) return p.wallGuide!.progress;
   switch (p.stage) {
     case CaptureStage.scanning:
       if (!p.floorFound) return 0.1;
@@ -423,6 +433,61 @@ double? _topProgress(ArCaptureProvider p) {
       return 0.3 + 0.2 * p.corners.length;
     case CaptureStage.free:
       return null;
+  }
+}
+
+/// 벽마다 6칸(왼·가운데·오른쪽 × 허리·눈높이) 진행 표시. 지금 보는 벽은 강조.
+class _WallCards extends StatelessWidget {
+  const _WallCards({required this.guide, required this.current});
+
+  final WallGuide guide;
+  final int? current;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: GeckoDimensions.xs,
+      runSpacing: GeckoDimensions.xs,
+      alignment: WrapAlignment.center,
+      children: [
+        for (var w = 0; w < guide.wallCount; w++)
+          Container(
+            key: ValueKey('wall-card-$w'),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: (w == current ? GeckoColors.secondary : GeckoColors.darkBackground)
+                  .withValues(alpha: w == current ? 0.85 : 0.55),
+              borderRadius: BorderRadius.circular(GeckoDimensions.radiusFull),
+              border: Border.all(
+                  color: w == current ? GeckoColors.secondaryLight : GeckoColors.glassBorder),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text('벽 ${w + 1}',
+                  style: const TextStyle(
+                      color: GeckoColors.glassText, fontSize: 12, fontWeight: FontWeight.w700)),
+              const SizedBox(width: 6),
+              // 위 줄: 눈높이 3칸, 아래 줄: 허리 3칸
+              Column(mainAxisSize: MainAxisSize.min, children: [
+                for (final high in const [1, 0])
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    for (var third = 0; third < 3; third++)
+                      Container(
+                        width: 7,
+                        height: 7,
+                        margin: const EdgeInsets.all(1),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: guide.isDone(w, third * 2 + high)
+                              ? GeckoColors.success
+                              : GeckoColors.glassText.withValues(alpha: 0.3),
+                        ),
+                      ),
+                  ]),
+              ]),
+            ]),
+          ),
+      ],
+    );
   }
 }
 

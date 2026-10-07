@@ -9,6 +9,10 @@ class ViewerProvider extends ChangeNotifier {
   String? _errorMessage;
   bool _isModelLoaded = false;
 
+  /// 로드 직후 진단(방향 출처·AR 걷기 정합). 몇 초 보여주고 숨긴다.
+  String? _loadInfo;
+  String? get loadInfo => _loadInfo;
+
   String? get modelPath => _modelPath;
   String? get camerasPath => _camerasPath;
   String? get statusMessage => _statusMessage;
@@ -29,7 +33,11 @@ class ViewerProvider extends ChangeNotifier {
       _errorMessage = message;
     } else {
       _statusMessage = message;
-      if (message.contains('완료')) _isModelLoaded = true;
+      if (message.startsWith('로드 완료')) {
+        _isModelLoaded = true;
+        final nl = message.indexOf('\n');
+        _loadInfo = nl < 0 ? null : message.substring(nl + 1);
+      }
     }
     notifyListeners();
   }
