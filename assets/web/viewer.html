@@ -177,6 +177,7 @@
 
 <script type="module">
     import { buildSceneFrame, yawPitchFromForward, percentile, estimateCameraOffset, walkStep } from './lib/scene_math.js';
+    import { extractFloorPlan, renderFloorPlanCanvas } from './lib/floor_plan_extractor.js';
 
     const statusEl = document.getElementById('status');
     const fallbackEl = document.getElementById('fallback');
@@ -312,6 +313,9 @@
       requestAnimationFrame(tick);
       const dt = lastTick ? Math.min(0.05, (now - lastTick) / 1000) : 0;
       lastTick = now;
+      if (pipMode !== 'off' && viewer && viewer.camera) {
+        drawPip2DMap();
+      }
       if (!viewer || !frame || mode !== 'walk' || !walk.pos || moving) return;
       const [jx, jy] = input.joyVec;
       if (jx !== 0 || jy !== 0) {
@@ -480,31 +484,53 @@
       }
     }
 
-    /** PIP 2D 캔버스에 도면 이미지 렌더링 (Pan & Zoom 지원) */
+    let extractedWalls = [];
+
+    /** 3DGS 스플랫 기반 2D CAD 도면 자동 추출 */
+    function runFloorPlanExtraction() {
+      try {
+        if (!viewer || !frame) return;
+        const splats = sampleSplatCenters();
+        if (splats.length === 0) return;
+        const res = extractFloorPlan(splats, floorY, {
+          minH: 0.8,
+          maxH: 1.8,
+          cellSize: 0.03,
+          minLineLength: 0.4,
+          maxLineGap: 0.3,
+          threshold: 10,
+        });
+        extractedWalls = res.walls;
+        console.log('[viewer] 2D CAD floor plan extracted:', extractedWalls.length, 'walls from', res.points2DCount, 'points');
+        drawPip2DMap();
+      } catch (err) {
+        console.warn('[viewer] runFloorPlanExtraction error:', err);
+      }
+    }
+
+    /** PIP 2D 캔버스에 CAD 도면 및 실시간 사용자/카메라 위치 렌더링 */
     function drawPip2DMap() {
-      if (!pipCanvas || !topViewImage || pipMode === 'off') return;
+      if (!pipCanvas || pipMode === 'off') return;
 
-      const rect = pipCanvas.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
-      pipCanvas.width = Math.round(rect.width * dpr);
-      pipCanvas.height = Math.round(rect.height * dpr);
+      const userPos = (mode === 'walk' && walk.pos)
+        ? walk.pos.toArray()
+        : (viewer && viewer.camera ? viewer.camera.position.toArray() : null);
+      const userYaw = walk.yaw || 0;
+      const cams = frame ? frame.cams : [];
 
-      const ctx = pipCanvas.getContext('2d');
-      if (!ctx) return;
-
-      ctx.clearRect(0, 0, pipCanvas.width, pipCanvas.height);
-      ctx.fillStyle = themeName === 'dark' ? '#101827' : '#f5f5f5';
-      ctx.fillRect(0, 0, pipCanvas.width, pipCanvas.height);
-
-      ctx.save();
-      const cx = pipCanvas.width / 2 + pipPan.x * dpr;
-      const cy = pipCanvas.height / 2 + pipPan.y * dpr;
-      ctx.translate(cx, cy);
-      ctx.scale(pipZoom, pipZoom);
-
-      const drawSize = Math.min(pipCanvas.width, pipCanvas.height) * 0.95;
-      ctx.drawImage(topViewImage, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
-      ctx.restore();
+      renderFloorPlanCanvas(
+        pipCanvas,
+        extractedWalls,
+        cams,
+        userPos,
+        userYaw,
+        {
+          theme: themeName,
+          panX: pipPan.x,
+          panY: pipPan.y,
+          zoom: pipZoom,
+        }
+      );
     }
 
     function resetClippingAndUp() {
@@ -766,8 +792,11 @@
           goToStart();
         }
 
-        // ★ 오프스크린 탑뷰 도면 캡처 실행 (천장 절단)
-        setTimeout(captureTopViewMap, 800);
+        // ★ 온디바이스 2D CAD 도면 자동 추출 및 탑뷰 캡처 실행
+        setTimeout(() => {
+          runFloorPlanExtraction();
+          captureTopViewMap();
+        }, 800);
 
         let splatCount = 0;
         try { splatCount = viewer.splatMesh.getSplatCount(); } catch (_) {}
