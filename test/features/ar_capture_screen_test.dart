@@ -266,9 +266,11 @@ void main() {
     await pumpScreen(tester);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.textContaining('1장은 저장됩니다'), findsOneWidget);
+    expect(find.textContaining('1장은 저장돼요'), findsOneWidget);
+    expect(find.text('나중에 이어 찍기'), findsOneWidget);
+    expect(find.text('지금 업로드'), findsNothing, reason: '30장 미만');
     await tester.tap(find.text('계속 찍기'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('1장은 저장됩니다'), findsNothing);
+    expect(find.textContaining('1장은 저장돼요'), findsNothing);
   });
 }

@@ -142,32 +142,46 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
       return;
     }
     provider.setSuspended(true);
-    final leave = await showGeckoDialog<bool>(
+    final n = provider.photoCount;
+    final canUpload = n >= ArCaptureProvider.minPhotos;
+    // 'stay' | 'later' | 'upload'
+    final choice = await showGeckoDialog<String>(
       context: context,
       builder: (ctx) => GeckoDialog(
         title: '촬영을 멈출까요?',
         icon: Icons.pause_circle_outline,
-        message:
-            '지금까지 찍은 ${provider.photoCount}장은 저장됩니다. 나중에 이어서 찍을 수 있어요.',
+        message: '지금까지 찍은 $n장은 저장돼요. 공정 화면에서 이어 찍거나 업로드할 수 있어요.'
+            '${canUpload ? '' : '\n(업로드는 ${ArCaptureProvider.minPhotos}장부터)'}',
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
+            onPressed: () => Navigator.of(ctx).pop('stay'),
             child: const Text('계속 찍기'),
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('나가기'),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop('later'),
+            child: const Text('나중에 이어 찍기'),
           ),
+          if (canUpload)
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop('upload'),
+              child: const Text('지금 업로드'),
+            ),
         ],
       ),
     );
     if (!mounted) return;
-    if (leave != true) {
+    if (choice == null || choice == 'stay') {
       provider.setSuspended(false);
       return;
     }
     await _saveProgress();
-    if (mounted) navigator.pop();
+    if (!mounted) return;
+    if (choice == 'upload') {
+      await context.read<HomeProvider>().updateSessionStatus(widget.scanId, ScanStatus.readyToUpload);
+      if (mounted) context.pushReplacement('/upload/${widget.scanId}');
+      return;
+    }
+    navigator.pop();
   }
 
   Future<void> _finish() async {
@@ -301,6 +315,14 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
                   message: _stageMessage(p),
                 ),
               ),
+              if (p.stage == CaptureStage.scanning && p.resumedPhotoCount > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: GeckoDimensions.sm),
+                  child: _Chip(
+                    icon: Icons.history,
+                    text: '이어 찍기 · 이전 ${p.resumedPhotoCount}장 포함. 모서리를 다시 찍어 주세요',
+                  ),
+                ),
               if (p.stage == CaptureStage.scanning && p.floorFound)
                 Padding(
                   padding: const EdgeInsets.only(top: GeckoDimensions.sm),

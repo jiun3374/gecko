@@ -425,7 +425,13 @@ class ArCaptureProvider extends ChangeNotifier {
     }
     _segmentOffset = maxSeg + 1;
     _nextIndex = math.max(maxIdx, _photos.length) + 1;
+    _resumedPhotoCount = _photos.length;
   }
+
+  int _resumedPhotoCount = 0;
+
+  /// 이어 찍기로 들어왔을 때 이전에 찍어 둔 사진 수(0이면 새 촬영)
+  int get resumedPhotoCount => _resumedPhotoCount;
 
   void _onPose(ArPoseEvent raw) {
     final e = raw.withSegment(raw.segment + _segmentOffset);
