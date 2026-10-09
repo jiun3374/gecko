@@ -19,6 +19,7 @@ class LocalStorageService {
   static const _serverTargetKey = 'server_target'; // 'team' | 'ours'
   static const _ourServerUrlKey = 'our_server_url';
   static const _trainingPresetKey = 'training_preset';
+  static const _albumSavedKey = 'album_saved'; // 앨범에 저장한 스캔 id 목록
   static const _customTrainingKey = 'custom_training'; // 개발자 옵션: 'iterations,strategy' 또는 없음
   static const _themeModeKey = 'theme_mode';
   static const _onboardingSeenKey = 'onboarding_seen';
@@ -187,6 +188,21 @@ class LocalStorageService {
   Future<void> saveServerTarget(String target) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_serverTargetKey, target);
+  }
+
+  /// 앨범에 저장한 적 있는 스캔인지(중복 저장 안내용)
+  Future<bool> isAlbumSaved(String scanId) async {
+    final prefs = await SharedPreferences.getInstance();
+    return (prefs.getStringList(_albumSavedKey) ?? const []).contains(scanId);
+  }
+
+  Future<void> markAlbumSaved(String scanId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final list = prefs.getStringList(_albumSavedKey) ?? <String>[];
+    if (!list.contains(scanId)) {
+      list.add(scanId);
+      await prefs.setStringList(_albumSavedKey, list);
+    }
   }
 
   /// 마지막으로 고른 품질 단계 이름(fast|standard|quality|custom). 기본 standard.
