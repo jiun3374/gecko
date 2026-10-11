@@ -1,5 +1,6 @@
 // test/features/ar_capture_provider_test.dart
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -257,7 +258,7 @@ void main() {
       expect(api.rooms.last.length, 1, reason: '2개면 한 변');
     });
 
-    test('모서리를 찍고 촬영을 시작하면 벽 안내가 켜지고 사진마다 벽 칸이 찬다', () async {
+    test('모서리를 찍고 촬영을 시작하면 둘레 자리 계획이 켜지고, 자리에서 찍은 사진이 칸을 채운다', () async {
       final p = makeGuided();
       await p.start('s1');
       await api.emit(0, pos: [0, 1.4, 0]);
@@ -276,14 +277,23 @@ void main() {
         expect(await p.addCornerAtCenter(), isTrue);
       }
       p.startCapture();
-      expect(p.wallGuide, isNotNull);
-      expect(p.wallGuide!.wallCount, 4);
-      // 방 가운데서 −z(벽 1)를 보고 멈춤 → 찍힘 → 벽 0 의 칸 하나
+      final plan = p.stationPlan!;
+      expect(plan.total, 8);
+      // 자리 밖(방 가운데): 이동 안내
       await api.emit(1, pos: [0, 1.4, 0]);
-      expect(p.photoCount, 1);
-      expect(p.wallGuide!.doneCount(0), 1);
-      expect(p.wallHint, isNotNull);
-      expect(p.wallHint!.wall, 0);
+      expect(p.stationStatus!.inPlace, isFalse);
+      expect(p.stationStatus!.message, contains('이동'));
+      // 첫 자리에 서서 가운데 방향을 보고 멈춤 → 찍힘 → 칸 1
+      final s = plan.stations.first;
+      final yaw = -math.pi / 2 - s.direction(2);
+      await api.emit(2, pos: [s.position[0], 1.4, s.position[1]], rot: [0, math.sin(yaw / 2), 0, math.cos(yaw / 2)]);
+      expect(p.photoCount, greaterThanOrEqualTo(1));
+      expect(plan.doneSlots(s.id), greaterThanOrEqualTo(1));
+      expect(p.stationStatus!.inPlace, isTrue);
+      // 건너뛰기 → 다른 자리로
+      p.skipStation();
+      expect(plan.isSkipped(s.id), isTrue);
+      expect(p.stationStatus!.station.id, isNot(s.id));
     });
 
     test('방을 못 찾아도 바로 촬영 시작 가능', () async {

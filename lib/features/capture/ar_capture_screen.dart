@@ -19,7 +19,8 @@ import 'ar_capture_provider.dart';
 import 'widgets/ar_camera_preview.dart';
 import 'widgets/capture_feedback_banner.dart';
 import 'widgets/corner_overlay.dart';
-import '../../services/ar_capture/wall_guide.dart';
+import '../../services/ar_capture/station_plan.dart';
+import 'widgets/station_overlay.dart';
 import 'widgets/trajectory_minimap.dart';
 
 enum CameraPermissionResult { granted, denied, permanentlyDenied }
@@ -287,6 +288,13 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
       children: [
         widget.previewBuilder?.call(context) ?? const ArCameraPreview(),
         // 바닥·벽 칠하기(파랑/빨강/노랑)는 네이티브가 카메라 화면에 직접 그린다.
+        if (p.stage == CaptureStage.free && p.stationPlan != null)
+          StationOverlay(
+            plan: p.stationPlan!,
+            status: p.stationStatus,
+            floorY: p.floorY ?? (p.cameraY - 1.4),
+            viewProj: p.viewProj,
+          ),
         if (p.stage == CaptureStage.scanning)
           CornerOverlay(
             corners: p.corners,
@@ -331,10 +339,10 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
                     text: _roomInfo(p),
                   ),
                 ),
-              if (p.stage == CaptureStage.free && p.wallGuide != null)
+              if (p.stage == CaptureStage.free && p.stationPlan != null)
                 Padding(
                   padding: const EdgeInsets.only(top: GeckoDimensions.sm),
-                  child: _WallCards(guide: p.wallGuide!, current: p.wallHint?.wall),
+                  child: _StationChips(plan: p.stationPlan!, current: p.stationStatus?.station.id),
                 ),
               if (p.showLoopHint)
                 Padding(
@@ -359,6 +367,17 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
                     wallCells: p.wallCellsXZ,
                     angle: p.roomAngle,
                     corners: p.corners,
+                    stations: [for (final s in p.stationPlan?.stations ?? const <Station>[]) s.position],
+                    stationStates: [
+                      for (final s in p.stationPlan?.stations ?? const <Station>[])
+                        p.stationPlan!.isComplete(s.id)
+                            ? 1
+                            : p.stationPlan!.isSkipped(s.id)
+                                ? 2
+                                : s.id == p.stationStatus?.station.id
+                                    ? 3
+                                    : 0,
+                    ],
                   ),
                 ),
               ),
@@ -381,6 +400,7 @@ class _ArCaptureScreenState extends State<ArCaptureScreen>
                   onPause: initializing ? null : p.togglePause,
                   onShutter: p.manualCapture,
                   onFinish: _finish,
+                  onSkip: p.stationStatus != null && p.stationStatus!.inPlace ? p.skipStation : null,
                 ),
             ],
           ),
@@ -401,9 +421,9 @@ String? _stageMessage(ArCaptureProvider p) {
       if (n < 4) return '마지막 모서리까지 찍으면 더 정확해요 ($n개 찍음) · 바로 시작해도 돼요';
       return '모서리 $n개 완료! 촬영 시작을 눌러 주세요';
     case CaptureStage.free:
-      final h = p.wallHint;
-      if (h != null) return '벽 ${h.wall + 1} · ${h.message}';
-      if (p.wallGuide != null) return '벽을 정면으로 보며 천천히 걸어 주세요. 멈추면 찍혀요';
+      final st = p.stationStatus;
+      if (st != null) return st.message;
+      if (p.stationPlan != null) return '벽에 등을 대고 방 안쪽을 보세요';
       if (p.paintStats == null) return '벽과 바닥을 천천히 비춰 주세요';
       if (p.fillPercent >= 70) return '거의 다 됐어요! 남은 빨간 곳만 채워 주세요';
       return '빨간 곳을 보며 휴대폰을 옆으로 한 뼘씩 옮기세요. 멈추면 찍혀요';
@@ -434,7 +454,7 @@ String? _topTitle(ArCaptureProvider p) {
 }
 
 double? _topProgress(ArCaptureProvider p) {
-  if (p.stage == CaptureStage.free && p.wallGuide != null) return p.wallGuide!.progress;
+  if (p.stage == CaptureStage.free && p.stationPlan != null) return p.stationPlan!.progress;
   switch (p.stage) {
     case CaptureStage.scanning:
       if (!p.floorFound) return 0.1;
@@ -445,57 +465,50 @@ double? _topProgress(ArCaptureProvider p) {
   }
 }
 
-/// 벽마다 6칸(왼·가운데·오른쪽 × 허리·눈높이) 진행 표시. 지금 보는 벽은 강조.
-class _WallCards extends StatelessWidget {
-  const _WallCards({required this.guide, required this.current});
+/// 자리별 진행(10칸) 칩. 지금 자리는 강조, 끝난 자리는 체크, 건너뛴 자리는 흐리게.
+class _StationChips extends StatelessWidget {
+  const _StationChips({required this.plan, required this.current});
 
-  final WallGuide guide;
+  final StationPlan plan;
   final int? current;
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: GeckoDimensions.xs,
-      runSpacing: GeckoDimensions.xs,
-      alignment: WrapAlignment.center,
-      children: [
-        for (var w = 0; w < guide.wallCount; w++)
-          Container(
-            key: ValueKey('wall-card-$w'),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: (w == current ? GeckoColors.secondary : GeckoColors.darkBackground)
-                  .withValues(alpha: w == current ? 0.85 : 0.55),
-              borderRadius: BorderRadius.circular(GeckoDimensions.radiusFull),
-              border: Border.all(
-                  color: w == current ? GeckoColors.secondaryLight : GeckoColors.glassBorder),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Text('벽 ${w + 1}',
-                  style: const TextStyle(
-                      color: GeckoColors.glassText, fontSize: 12, fontWeight: FontWeight.w700)),
-              const SizedBox(width: 6),
-              // 위 줄: 눈높이 3칸, 아래 줄: 허리 3칸
-              Column(mainAxisSize: MainAxisSize.min, children: [
-                for (final high in const [1, 0])
-                  Row(mainAxisSize: MainAxisSize.min, children: [
-                    for (var third = 0; third < 3; third++)
-                      Container(
-                        width: 7,
-                        height: 7,
-                        margin: const EdgeInsets.all(1),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: guide.isDone(w, third * 2 + high)
-                              ? GeckoColors.success
-                              : GeckoColors.glassText.withValues(alpha: 0.3),
-                        ),
-                      ),
-                  ]),
-              ]),
-            ]),
-          ),
-      ],
+    return SizedBox(
+      height: 30,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: GeckoDimensions.md),
+        children: [
+          for (final s in plan.stations)
+            Builder(builder: (_) {
+              final done = plan.isComplete(s.id);
+              final skipped = plan.isSkipped(s.id);
+              final isCur = s.id == current;
+              final color = skipped
+                  ? GeckoColors.glassTextMuted
+                  : done
+                      ? GeckoColors.success
+                      : isCur
+                          ? GeckoColors.secondary
+                          : GeckoColors.darkBackground;
+              return Container(
+                key: ValueKey('station-chip-${s.id}'),
+                margin: const EdgeInsets.only(right: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: isCur || done ? 0.85 : 0.55),
+                  borderRadius: BorderRadius.circular(GeckoDimensions.radiusFull),
+                  border: Border.all(color: isCur ? GeckoColors.secondaryLight : GeckoColors.glassBorder),
+                ),
+                child: Text(
+                  done ? '${s.id + 1} ✓' : skipped ? '${s.id + 1} 건너뜀' : '${s.id + 1} · ${plan.doneSlots(s.id)}/10',
+                  style: const TextStyle(color: GeckoColors.glassText, fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+              );
+            }),
+        ],
+      ),
     );
   }
 }
@@ -651,8 +664,11 @@ class _BottomControls extends StatelessWidget {
     required this.onPause,
     required this.onShutter,
     required this.onFinish,
+    this.onSkip,
   });
 
+  /// 자리 촬영 중 '자리 건너뛰기'(가구 등으로 못 가는 자리). 없으면 일시정지 버튼
+  final VoidCallback? onSkip;
   final bool paused;
   final bool canShoot;
   final bool canFinish;
@@ -691,11 +707,17 @@ class _BottomControls extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _RoundAction(
-                icon: paused ? Icons.play_arrow : Icons.pause,
-                label: paused ? '재개' : '일시정지',
-                onTap: onPause,
-              ),
+              onSkip != null
+                  ? _RoundAction(
+                      icon: Icons.skip_next,
+                      label: '자리 건너뛰기',
+                      onTap: onSkip,
+                    )
+                  : _RoundAction(
+                      icon: paused ? Icons.play_arrow : Icons.pause,
+                      label: paused ? '재개' : '일시정지',
+                      onTap: onPause,
+                    ),
               GestureDetector(
                 onTap: canShoot ? onShutter : null,
                 child: Container(
