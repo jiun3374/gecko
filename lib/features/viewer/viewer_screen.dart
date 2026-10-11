@@ -296,7 +296,7 @@ class _ViewerBodyState extends State<_ViewerBody> {
               ),
             ),
 
-          // 상단: 뒤로 · 제목(지금 조작법) · 가로/세로 · 더보기
+          // 상단: 뒤로 · (빈 공간) · 가로/세로. 제목 카드·축 보정은 뺐다(모델을 가림).
           Positioned(
             top: pad.top + GeckoDimensions.sm,
             left: pad.left + GeckoDimensions.md,
@@ -308,30 +308,13 @@ class _ViewerBodyState extends State<_ViewerBody> {
                   tooltip: '뒤로',
                   onTap: () => Navigator.of(context).maybePop(),
                 ),
-                const SizedBox(width: GeckoDimensions.sm),
-                Expanded(
-                  child: _TitleCard(
-                    title: '3D 뷰어',
-                    subtitle: provider.isModelLoaded
-                        ? (_viewMode == 'walk'
-                            ? '왼쪽 끌어 이동 · 오른쪽 끌어 둘러보기'
-                            : '한 손가락 회전 · 두 손가락 확대/이동')
-                        : null,
-                  ),
-                ),
-                const SizedBox(width: GeckoDimensions.sm),
+                const Spacer(),
                 _RoundButton(
                   icon: landscape
                       ? Icons.stay_current_portrait
                       : Icons.stay_current_landscape,
                   tooltip: landscape ? '세로로 보기' : '가로로 보기',
                   onTap: _toggleOrientation,
-                ),
-                const SizedBox(width: GeckoDimensions.sm),
-                _MoreButton(
-                  onAxis: () => _webController?.evaluateJavascript(
-                    source: 'window.toggleFlipBar && window.toggleFlipBar();',
-                  ),
                 ),
               ],
             ),
@@ -442,77 +425,6 @@ class _RoundButton extends StatelessWidget {
   }
 }
 
-/// 더보기: 축 보정(자동 정렬이 틀렸을 때)
-class _MoreButton extends StatelessWidget {
-  const _MoreButton({required this.onAxis});
-
-  final VoidCallback onAxis;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 44,
-      height: 44,
-      decoration: _cardDecoration(context, radius: GeckoDimensions.radiusFull),
-      child: PopupMenuButton<String>(
-        tooltip: '더보기',
-        icon: Icon(Icons.more_horiz, size: 20, color: Theme.of(context).colorScheme.onSurface),
-        onSelected: (v) {
-          if (v == 'axis') onAxis();
-        },
-        itemBuilder: (_) => const [
-          PopupMenuItem(
-            value: 'axis',
-            child: ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.threesixty),
-              title: Text('축 보정'),
-              subtitle: Text('방이 뒤집히거나 기울어 보일 때'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TitleCard extends StatelessWidget {
-  const _TitleCard({required this.title, this.subtitle});
-
-  final String title;
-  final String? subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final cs = Theme.of(context).colorScheme;
-    return Container(
-      height: 44,
-      padding: const EdgeInsets.symmetric(horizontal: GeckoDimensions.md),
-      alignment: Alignment.center,
-      decoration: _cardDecoration(context, radius: GeckoDimensions.radiusFull),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(title,
-              style: TextStyle(color: cs.onSurface, fontSize: 14, fontWeight: FontWeight.w700)),
-          if (subtitle != null)
-            Text(
-              subtitle!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: dark ? GeckoColors.darkTextSecondary : GeckoColors.textSecondary,
-                fontSize: 10.5,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 class _StatusCard extends StatelessWidget {
   const _StatusCard({required this.message, required this.isError, this.spinner = true});
 
@@ -556,7 +468,7 @@ class _StatusCard extends StatelessWidget {
   }
 }
 
-/// 하단 조작 패널. 세로: [보기 방식 | 처음 시점] / [촬영 지점 이동] 두 줄, 가로: 한 줄.
+/// 하단 조작 패널(배경 없음). 세로: [보기 방식 | 처음 시점] / [촬영 지점 이동] 두 줄, 가로: 한 줄.
 class _ControlDock extends StatelessWidget {
   const _ControlDock({
     super.key,
@@ -589,9 +501,9 @@ class _ControlDock extends StatelessWidget {
         ? _WaypointScrubber(index: waypointIndex, total: waypointTotal, onChanged: onWaypoint)
         : null;
 
-    return Container(
+    // 배경 없이(투명) 조작 요소만 띄운다 — 모델을 가리지 않게
+    return Padding(
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-      decoration: _cardDecoration(context, radius: 22),
       child: landscape
           ? Row(children: [
               toggle,
