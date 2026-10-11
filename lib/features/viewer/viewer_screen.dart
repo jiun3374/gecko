@@ -399,21 +399,18 @@ class _WaypointRef {
   const _WaypointRef({required this.index, required this.id});
 }
 
-// ───── 뷰어 오버레이 (앱 플랫 테마: 흰 카드 + 1px 보더, 차콜/블루 포인트) ─────
+// ───── 뷰어 오버레이 (앱 플랫 테마, 반투명: 모델이 카드 뒤로 비친다) ─────
 
+/// 뷰어 위 카드. 배경은 서피스 색을 옅게만 깔아(라이트 0.35 / 다크 0.45) 모델을 가리지 않고,
+/// 그림자 없이 얇은 보더만 둬서 글자 가독성은 유지한다.
 BoxDecoration _cardDecoration(BuildContext context, {double radius = 20}) {
   final dark = Theme.of(context).brightness == Brightness.dark;
   return BoxDecoration(
-    color: Theme.of(context).colorScheme.surface.withValues(alpha: dark ? 0.9 : 0.94),
+    color: Theme.of(context).colorScheme.surface.withValues(alpha: dark ? 0.45 : 0.35),
     borderRadius: BorderRadius.circular(radius),
-    border: Border.all(color: dark ? GeckoColors.darkDivider : GeckoColors.border),
-    boxShadow: [
-      BoxShadow(
-        color: GeckoColors.shadowTint.withValues(alpha: dark ? 0.35 : 0.10),
-        blurRadius: 18,
-        offset: const Offset(0, 6),
-      ),
-    ],
+    border: Border.all(
+      color: (dark ? GeckoColors.darkDivider : GeckoColors.border).withValues(alpha: 0.6),
+    ),
   );
 }
 
@@ -674,7 +671,8 @@ class _ModeToggle extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final fill = dark ? GeckoColors.secondary : GeckoColors.primary;
-    final track = dark ? GeckoColors.darkSurfaceVariant : GeckoColors.surfaceVariant;
+    final track =
+        (dark ? GeckoColors.darkSurfaceVariant : GeckoColors.surfaceVariant).withValues(alpha: 0.55);
     final walk = mode == 'walk';
 
     Widget item(String value, IconData icon, String label) {
