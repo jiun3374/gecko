@@ -1,11 +1,50 @@
+import { mapProjection } from './floor_plan_presentation.js';
+import { fitVerticalWallPlanes } from './wall_plane_fitter.js';
+export { fitVerticalWallPlanes } from './wall_plane_fitter.js';
+
 /**
  * 3DGS 스플랫 점군 기반 온디바이스 2D CAD 도면 추출 파이프라인
  *
- * 1. Height Slicing (높이 필터링 및 2D 투영)
- * 2. Density Grid Mapping (2D 밀도 지도 및 이진화 전처리)
- * 3. Line Extraction (Canny Edge Detection & Probabilistic Hough Line Transform)
- * 4. Vector CAD Canvas Rendering (CAD 스타일 도면 및 카메라/시야각 매핑)
+ * 미터/모델 스케일 보정 → 공간 샘플링 → 높이 기둥/국소 방향 검증
+ * → 수직 벽면 RANSAC/TLS 적합 → 관측 구간 분리 → AR/수동 벽 융합.
  */
+
+const validPoint = (p, dimensions) => Array.isArray(p) && p.length >= dimensions
+  && p.slice(0, dimensions).every(Number.isFinite);
+const wallLength = (w) => Math.hypot(w.x2 - w.x1, w.z2 - w.z1);
+const validWall = (w) => w && [w.x1, w.z1, w.x2, w.z2].every(Number.isFinite)
+  && Number.isFinite(wallLength(w)) && wallLength(w) > 1e-8;
+const positive = (value, fallback) => Number.isFinite(value) && value > 0 ? value : fallback;
+
+/** 공간별 대표점을 남기고 주변 공간에도 점이 없는 고립 표본을 제외한다. */
+export function prepareFloorPlanPoints(splats, voxelSize = 0.02, neighborSize = 0.08) {
+  voxelSize = positive(voxelSize, 0.02);
+  neighborSize = Math.max(voxelSize, positive(neighborSize, 0.08));
+  const voxels = new Map();
+  for (const p of splats || []) {
+    if (!validPoint(p, 3)) continue;
+    const key = p.map((v) => Math.floor(v / voxelSize)).slice(0, 3).join(',');
+    if (!voxels.has(key)) voxels.set(key, p);
+  }
+  const cells = new Map();
+  for (const p of voxels.values()) {
+    const key = p.slice(0, 3).map((v) => Math.floor(v / neighborSize)).join(',');
+    cells.set(key, (cells.get(key) || 0) + 1);
+  }
+  return [...voxels.values()].filter((p) => {
+    const [x, y, z] = p.slice(0, 3).map((v) => Math.floor(v / neighborSize));
+    let count = 0;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          count += cells.get(`${x + dx},${y + dy},${z + dz}`) || 0;
+          if (count >= 2) return true;
+        }
+      }
+    }
+    return false;
+  });
+}
 
 /**
  * ① 바닥 높이(floorY) 기준 슬라이싱
@@ -23,7 +62,7 @@ export function sliceSplatsByHeight(splats, floorY = 0, minH = 0.8, maxH = 1.8) 
 
   for (let i = 0; i < splats.length; i++) {
     const p = splats[i];
-    if (p && p.length >= 3) {
+    if (validPoint(p, 3)) {
       const y = p[1];
       if (y >= minY && y <= maxY) {
         out.push([p[0], p[2]]); // X, Z 평면 투영
@@ -40,6 +79,8 @@ export function sliceSplatsByHeight(splats, floorY = 0, minH = 0.8, maxH = 1.8) 
  * @returns {Object} { grid, rows, cols, minX, minZ, maxX, maxZ, cellSize, maxCount }
  */
 export function createDensityGrid(points2D, cellSize = 0.03) {
+  cellSize = positive(cellSize, 0.03);
+  points2D = (points2D || []).filter((p) => validPoint(p, 2));
   if (!points2D || points2D.length === 0) {
     return {
       grid: new Uint8Array(0),
@@ -66,6 +107,13 @@ export function createDensityGrid(points2D, cellSize = 0.03) {
     if (z > maxZ) maxZ = z;
   }
 
+  // 이상 좌표·큰 공간으로 WebView가 거대한 배열을 할당하지 않도록 제한한다.
+  const maxCells = 1024 * 1024;
+  const spanX = maxX - minX, spanZ = maxZ - minZ;
+  if (!Number.isFinite(spanX) || !Number.isFinite(spanZ)) return createDensityGrid([], cellSize);
+  while ((Math.ceil(spanX / cellSize) + 5) * (Math.ceil(spanZ / cellSize) + 5) > maxCells) {
+    cellSize *= 2;
+  }
   // 여백 부여 (패딩 2셀)
   const padding = cellSize * 2;
   minX -= padding;
@@ -94,11 +142,13 @@ export function createDensityGrid(points2D, cellSize = 0.03) {
     }
   }
 
-  // Uint8Array 2D 밀도 맵 정규화 [0, 255]
+  // 상위 밀도 95%에서 포화시키고 로그 정규화: 일부 고밀도 가구가 벽을 가리지 않게 한다.
+  const occupiedCounts = Array.from(countGrid).filter((n) => n > 0).sort((a, b) => a - b);
+  const densityCap = occupiedCounts[Math.floor((occupiedCounts.length - 1) * 0.95)] || 1;
   const grid = new Uint8Array(rows * cols);
   if (maxCount > 0) {
     for (let i = 0; i < countGrid.length; i++) {
-      grid[i] = Math.min(255, Math.round((countGrid[i] / maxCount) * 255));
+      grid[i] = Math.round(Math.log1p(Math.min(countGrid[i], densityCap)) / Math.log1p(densityCap) * 255);
     }
   }
 
@@ -180,25 +230,19 @@ function cannyEdgeDetector(gridData, lowThresh = 30, highThresh = 80) {
     }
   }
 
-  // 3. 이력 연결 (Hysteresis)
-  for (let r = 1; r < rows - 1; r++) {
-    for (let c = 1; c < cols - 1; c++) {
-      const idx = r * cols + c;
-      if (edges[idx] === 128) {
-        const hasStrong =
-          edges[(r - 1) * cols + (c - 1)] === 255 ||
-          edges[(r - 1) * cols + c] === 255 ||
-          edges[(r - 1) * cols + (c + 1)] === 255 ||
-          edges[r * cols + (c - 1)] === 255 ||
-          edges[r * cols + (c + 1)] === 255 ||
-          edges[(r + 1) * cols + (c - 1)] === 255 ||
-          edges[(r + 1) * cols + c] === 255 ||
-          edges[(r + 1) * cols + (c + 1)] === 255;
-
-        edges[idx] = hasStrong ? 255 : 0;
-      }
+  // 3. 강한 엣지에서 연결된 약한 엣지를 끝까지 추적(순회 방향과 무관).
+  const queue = [];
+  for (let i = 0; i < edges.length; i++) if (edges[i] === 255) queue.push(i);
+  for (let head = 0; head < queue.length; head++) {
+    const r = Math.floor(queue[head] / cols), c = queue[head] % cols;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      const rr = r + dr, cc = c + dc;
+      if (rr < 0 || rr >= rows || cc < 0 || cc >= cols) continue;
+      const idx = rr * cols + cc;
+      if (edges[idx] === 128) { edges[idx] = 255; queue.push(idx); }
     }
   }
+  for (let i = 0; i < edges.length; i++) if (edges[i] !== 255) edges[i] = 0;
 
   return edges;
 }
@@ -240,9 +284,11 @@ function probabilisticHoughLines(edges, rows, cols, options = {}) {
 
   const edgeMap = new Uint8Array(edges);
 
-  // Edge 점들을 무작위 순서로 순회하며 직선 검출
+  // 동일 모델을 재로드해도 도면이 바뀌지 않도록 고정 시드로 섞는다.
+  let seed = 0x12345678;
   for (let i = edgePoints.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const j = Math.floor((seed / 4294967296) * (i + 1));
     const tmp = edgePoints[i];
     edgePoints[i] = edgePoints[j];
     edgePoints[j] = tmp;
@@ -251,6 +297,7 @@ function probabilisticHoughLines(edges, rows, cols, options = {}) {
   const lines = [];
 
   for (let i = 0; i < edgePoints.length; i++) {
+    if (lines.length >= 256) break;
     const { r, c } = edgePoints[i];
     if (edgeMap[r * cols + c] === 0) continue;
 
@@ -419,26 +466,124 @@ export function extractWallSegments(gridData, options = {}) {
   return wallSegments;
 }
 
+function wallBasis(w) {
+  const length = wallLength(w);
+  return { length, ux: (w.x2 - w.x1) / length, uz: (w.z2 - w.z1) / length };
+}
+
+/** b가 a와 같은 벽 방향이면 a 위로 투영한 구간을 반환한다. */
+function alignedInterval(a, b, distance, angleDegrees, overlapOnly = false) {
+  const { ux, uz } = wallBasis(a);
+  const v = wallBasis(b);
+  if (Math.abs(ux * v.ux + uz * v.uz) < Math.cos(angleDegrees * Math.PI / 180)) return null;
+  const t1 = (b.x1 - a.x1) * ux + (b.z1 - a.z1) * uz;
+  const t2 = (b.x2 - a.x1) * ux + (b.z2 - a.z1) * uz;
+  const lo = Math.min(t1, t2), hi = Math.max(t1, t2);
+  const targets = overlapOnly ? [Math.max(0, lo), Math.min(wallLength(a), hi)] : [lo, hi];
+  for (const t of targets) {
+    const f = (t - t1) / (t2 - t1);
+    const x = b.x1 + (b.x2 - b.x1) * f, z = b.z1 + (b.z2 - b.z1) * f;
+    if (Math.abs((x - a.x1) * uz - (z - a.z1) * ux) > distance) return null;
+  }
+  return [Math.min(t1, t2), Math.max(t1, t2)];
+}
+
+function subWall(w, lo, hi) {
+  const { ux, uz } = wallBasis(w);
+  return { ...w, x1: w.x1 + ux * lo, z1: w.z1 + uz * lo,
+    x2: w.x1 + ux * hi, z2: w.z1 + uz * hi };
+}
+
+/** 같은 출처/확실성의 중복·인접 선만 합친다. 문처럼 큰 빈 구간은 잇지 않는다. */
+export function mergeWallSegments(walls, options = {}) {
+  const distance = options.distance ?? 0.08;
+  const gap = options.gap ?? 0.06;
+  const angle = options.angleDegrees ?? 5;
+  const pending = (walls || []).filter(validWall).map((w) => ({ ...w }))
+    .sort((a, b) => wallLength(b) - wallLength(a));
+  const merged = [];
+  while (pending.length) {
+    let current = pending.shift();
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (let i = 0; i < pending.length; i++) {
+        const w = pending[i];
+        if (w.source !== current.source || !!w.inferred !== !!current.inferred) continue;
+        const interval = alignedInterval(current, w, distance, angle);
+        const length = wallLength(current);
+        if (!interval || interval[0] > length + gap || interval[1] < -gap) continue;
+        const joined = subWall(current, Math.min(0, interval[0]), Math.max(length, interval[1]));
+        if (Number.isFinite(w.confidence)) joined.confidence = Math.min(current.confidence ?? 1, w.confidence);
+        current = joined;
+        pending.splice(i, 1);
+        changed = true;
+        break;
+      }
+    }
+    merged.push(current);
+  }
+  return merged;
+}
+
+/** 정확한 기준 벽을 우선하고, 다른 출처는 기준 벽이 덮지 않는 구간만 보완한다. */
+export function fuseFloorPlanWalls(extracted = [], references = [], unitsPerMeter = 1) {
+  const unit = positive(unitsPerMeter, 1);
+  const priority = (w) => w.source === 'manual' ? 100 : w.source === 'ar' ? 90
+    : w.source === 'splat' ? (w.inferred ? 40 : 70) : w.source === 'legacy' ? 20 : 10;
+  const ordered = [...references, ...extracted].filter(validWall)
+    .map((w) => ({ ...w })).sort((a, b) => priority(b) - priority(a));
+  const accepted = [];
+  for (const wall of ordered) {
+    let ranges = [[0, wallLength(wall)]];
+    for (const other of accepted) {
+      const sameSurfaceFamily = wall.method === 'surface-plane-ransac' && other.method === wall.method
+        && wall.inferred === other.inferred && wall.planeNormal && other.planeNormal
+        && Math.abs(wall.planeNormal.reduce((sum, value, k) => sum + value * other.planeNormal[k], 0))
+          >= Math.cos(12 * Math.PI / 180);
+      const interval = alignedInterval(wall, other, (sameSurfaceFamily ? 0.2 : 0.12) * unit,
+        sameSurfaceFamily ? 10 : 5, true);
+      if (!interval) continue;
+      const next = [];
+      for (const [lo, hi] of ranges) {
+        if (interval[1] <= lo || interval[0] >= hi) next.push([lo, hi]);
+        else {
+          if (interval[0] > lo) next.push([lo, interval[0]]);
+          if (interval[1] < hi) next.push([interval[1], hi]);
+        }
+      }
+      ranges = next;
+      if (!ranges.length) break;
+    }
+    for (const [lo, hi] of ranges) {
+      if (hi - lo >= 0.08 * unit) accepted.push(subWall(wall, lo, hi));
+    }
+  }
+  return mergeWallSegments(accepted, { distance: 0.06 * unit, gap: 0 })
+    .filter((wall) => wall.method !== 'surface-plane-ransac' || wallLength(wall) >= 0.6 * unit);
+}
+
 /**
- * 전체 2D 도면 추출 통합 함수
- * @param {Array<[number, number, number]>} splats - 3DGS 점군 데이터
- * @param {number} floorY - 바닥 높이
- * @param {Object} options - { minH, maxH, cellSize, minLineLength, maxLineGap, threshold }
+ * 길이 옵션은 미터 단위. unitsPerMeter는 AR 정합의 모델 단위/m이며 없으면 1.
+ * 짧고 약한 후보는 candidateWalls에만 남긴다. 지지가 충분한 긴 추정 면은 점선으로 표시한다.
  */
 export function extractFloorPlan(splats, floorY = 0, options = {}) {
-  const minH = options.minH ?? 0.8;
-  const maxH = options.maxH ?? 1.8;
-  const cellSize = options.cellSize ?? 0.03;
-
-  const points2D = sliceSplatsByHeight(splats, floorY, minH, maxH);
-  const gridData = createDensityGrid(points2D, cellSize);
-  const walls = extractWallSegments(gridData, options);
-
-  return {
-    walls,
-    points2DCount: points2D.length,
-    gridData,
-  };
+  const unit = positive(options.unitsPerMeter, 1);
+  const minH = (options.minH ?? 0.8) * unit;
+  const maxH = (options.maxH ?? 1.8) * unit;
+  const cellSize = positive(options.cellSize, 0.03) * unit;
+  const pointsInBand = (splats || []).filter((p) => validPoint(p, 3)
+    && p[1] >= floorY + minH && p[1] <= floorY + maxH);
+  const points = prepareFloorPlanPoints(pointsInBand, cellSize / 2, cellSize * 3);
+  const gridData = createDensityGrid(sliceSplatsByHeight(points, floorY, minH, maxH), cellSize);
+  const fit = fitVerticalWallPlanes(points, floorY, options);
+  const walls = fuseFloorPlanWalls(
+    mergeWallSegments(fit.walls, { distance: 0.08 * unit, gap: 0 }),
+    options.referenceWalls || [], unit,
+  );
+  return { walls, points2DCount: pointsInBand.length, filteredPointCount: points.length,
+    candidateWalls: [...fit.walls, ...fit.uncertain], diagnostics: fit.diagnostics,
+    gridData, unitsPerMeter: unit };
 }
 
 /**
@@ -447,10 +592,10 @@ export function extractFloorPlan(splats, floorY = 0, options = {}) {
  * @param {Array<{x1, z1, x2, z2}>} walls - 벽선 좌표 배열
  * @param {Array<{position: [number, number, number], forward: [number, number, number]}>} cams - 카메라 포즈
  * @param {[number, number, number]|null} userPos - 현재 사용자 3D 위치
- * @param {number} userYaw - 현재 사용자 카메라 Yaw 회전각 (라디안)
+ * @param {[number, number, number]|number|null} userForward - 현재 사용자 카메라 전방 벡터 [fx, fy, fz] 또는 yaw 각도
  * @param {Object} options - { theme, panX, panY, zoom }
  */
-export function renderFloorPlanCanvas(canvas, walls = [], cams = [], userPos = null, userYaw = 0, options = {}) {
+export function renderFloorPlanCanvas(canvas, walls = [], cams = [], userPos = null, userForward = null, options = {}) {
   if (!canvas) return;
 
   const rect = canvas.getBoundingClientRect();
@@ -470,9 +615,9 @@ export function renderFloorPlanCanvas(canvas, walls = [], cams = [], userPos = n
   const isDark = theme === 'dark';
 
   const bgColor = isDark ? '#101827' : '#F5F5F5';
-  const gridLineColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)';
-  const wallOuterColor = isDark ? '#E6EAF0' : '#1A1A1A';
-  const wallInnerColor = isDark ? '#6E86FF' : '#2563EB';
+  const gridLineColor = isDark ? 'rgba(255,255,255,0.035)' : 'rgba(70,80,90,0.035)';
+  const wallColor = isDark ? '#D6DCE5' : '#414952';
+  const compact = !!options.compact;
   const camColor = isDark ? 'rgba(110,134,255,0.4)' : 'rgba(37,99,235,0.3)';
   const userColor = isDark ? '#F59E0B' : '#D97706';
 
@@ -480,73 +625,47 @@ export function renderFloorPlanCanvas(canvas, walls = [], cams = [], userPos = n
   ctx.fillStyle = bgColor;
   ctx.fillRect(0, 0, width, height);
 
-  // 바운딩 박스 계산
-  let minX = -3, maxX = 3;
-  let minZ = -3, maxZ = 3;
+  const snapshot = options.snapshot;
+  const unit = positive(options.unitsPerMeter, 1);
+  const { angle, scale, origin, worldToCanvas } = mapProjection(walls, cams, snapshot, width, height, dpr, options);
+  const bounds = snapshot?.bounds;
+  const allX = walls.flatMap(w => [w.x1,w.x2]);
+  const allZ = walls.flatMap(w => [w.z1,w.z2]);
+  const minX = Math.min(-3*unit, bounds?.minX ?? 0, ...allX);
+  const maxX = Math.max(3*unit, bounds?.maxX ?? 0, ...allX);
+  const minZ = Math.min(-3*unit, bounds?.minZ ?? 0, ...allZ);
+  const maxZ = Math.max(3*unit, bounds?.maxZ ?? 0, ...allZ);
+  const rangeX = maxX-minX, rangeZ = maxZ-minZ;
 
-  let hasBounds = false;
-  if (walls && walls.length > 0) {
-    minX = Infinity; maxX = -Infinity;
-    minZ = Infinity; maxZ = -Infinity;
-    for (let i = 0; i < walls.length; i++) {
-      const w = walls[i];
-      if (w.x1 < minX) minX = w.x1;
-      if (w.x1 > maxX) maxX = w.x1;
-      if (w.x2 < minX) minX = w.x2;
-      if (w.x2 > maxX) maxX = w.x2;
-      if (w.z1 < minZ) minZ = w.z1;
-      if (w.z1 > maxZ) maxZ = w.z1;
-      if (w.z2 < minZ) minZ = w.z2;
-      if (w.z2 > maxZ) maxZ = w.z2;
+  const displayMode = options.displayMode || 'overlay';
+  if (snapshot?.image && displayMode !== 'plan') {
+    const b = snapshot.bounds;
+    const [x, y] = worldToCanvas(b.minX, b.minZ);
+    ctx.save();
+    ctx.globalAlpha = displayMode === 'image' ? 1 : Math.max(0, Math.min(1, options.imageOpacity ?? .4));
+    const image = displayMode === 'image' || options.imageCleanup === false
+      ? snapshot.image : (snapshot.softImage || snapshot.image);
+    if (angle) {
+      ctx.translate(origin[0],origin[1]);
+      ctx.rotate(angle);
+      ctx.drawImage(image,b.minX*scale,b.minZ*scale,(b.maxX-b.minX)*scale,(b.maxZ-b.minZ)*scale);
+    } else {
+      ctx.drawImage(image, x, y, (b.maxX - b.minX) * scale, (b.maxZ - b.minZ) * scale);
     }
-    hasBounds = true;
+    ctx.restore();
   }
-
-  if (cams && cams.length > 0) {
-    if (!hasBounds) {
-      minX = Infinity; maxX = -Infinity;
-      minZ = Infinity; maxZ = -Infinity;
-    }
-    for (let i = 0; i < cams.length; i++) {
-      const p = cams[i].position;
-      if (p) {
-        if (p[0] < minX) minX = p[0];
-        if (p[0] > maxX) maxX = p[0];
-        if (p[2] < minZ) minZ = p[2];
-        if (p[2] > maxZ) maxZ = p[2];
-      }
-    }
-    hasBounds = true;
-  }
-
-  const rangeX = Math.max(2.0, maxX - minX);
-  const rangeZ = Math.max(2.0, maxZ - minZ);
-  const centerX = (minX + maxX) / 2;
-  const centerZ = (minZ + maxZ) / 2;
-
-  const panX = options.panX ?? 0;
-  const panY = options.panY ?? 0;
-  const zoom = options.zoom ?? 1.0;
-
-  const size = Math.min(width, height) * 0.85 * zoom;
-  const scale = size / Math.max(rangeX, rangeZ);
-
-  const worldToCanvas = (x, z) => {
-    const cx = width / 2 + (x - centerX) * scale + panX * dpr;
-    const cy = height / 2 + (z - centerZ) * scale + panY * dpr;
-    return [cx, cy];
-  };
 
   // 1. CAD 그리드 배경선 (1m 간격)
   ctx.save();
   ctx.strokeStyle = gridLineColor;
   ctx.lineWidth = 1 * dpr;
 
-  const gridStep = 1.0; // 1m
-  const startGridX = Math.floor(minX - 2);
-  const endGridX = Math.ceil(maxX + 2);
-  const startGridZ = Math.floor(minZ - 2);
-  const endGridZ = Math.ceil(maxZ + 2);
+  // 확대 수준에 따라 배수를 조절하고 극단적인 공간에서도 반복 횟수를 제한한다.
+  const gridStep = unit * Math.max(1, Math.ceil(Math.max(rangeX, rangeZ) / unit / 100));
+  const startGridX = Math.floor(minX / gridStep - 2) * gridStep;
+  const endGridX = Math.ceil(maxX / gridStep + 2) * gridStep;
+  const startGridZ = Math.floor(minZ / gridStep - 2) * gridStep;
+  const endGridZ = Math.ceil(maxZ / gridStep + 2) * gridStep;
 
   ctx.beginPath();
   for (let x = startGridX; x <= endGridX; x += gridStep) {
@@ -561,45 +680,46 @@ export function renderFloorPlanCanvas(canvas, walls = [], cams = [], userPos = n
     ctx.moveTo(p1x, p1y);
     ctx.lineTo(p2x, p2y);
   }
-  ctx.stroke();
+  if (!compact) ctx.stroke();
   ctx.restore();
 
   // 2. 2D CAD 벽선 (Wall Strokes) 렌더링
-  if (walls && walls.length > 0) {
+  if (walls && walls.length > 0 && (displayMode !== 'image' || !snapshot?.image)) {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // 외곽 두꺼운 벽체 라인
-    ctx.strokeStyle = wallOuterColor;
-    ctx.lineWidth = Math.max(3 * dpr, 0.12 * scale);
-    ctx.beginPath();
-    for (let i = 0; i < walls.length; i++) {
-      const w = walls[i];
-      const [x1, y1] = worldToCanvas(w.x1, w.z1);
-      const [x2, y2] = worldToCanvas(w.x2, w.z2);
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
+    for (const inferred of [true, false]) {
+      const group = walls.filter((w) => !!w.inferred === inferred);
+      if (!group.length) continue;
+      ctx.setLineDash(inferred ? [6 * dpr, 5 * dpr] : []);
+      ctx.globalAlpha = inferred ? 0.45 : 1;
+      {
+        ctx.strokeStyle = wallColor;
+        ctx.lineWidth = (inferred ? 2.3 : (compact ? 3.6 : 4.2)) * dpr;
+        ctx.beginPath();
+        for (const w of group) {
+          const [x1, y1] = worldToCanvas(w.x1, w.z1);
+          const [x2, y2] = worldToCanvas(w.x2, w.z2);
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+        }
+        ctx.stroke();
+      }
     }
-    ctx.stroke();
-
-    // 중심 CAD 강조 라인
-    ctx.strokeStyle = wallInnerColor;
-    ctx.lineWidth = Math.max(1.5 * dpr, 0.04 * scale);
-    ctx.beginPath();
-    for (let i = 0; i < walls.length; i++) {
-      const w = walls[i];
-      const [x1, y1] = worldToCanvas(w.x1, w.z1);
-      const [x2, y2] = worldToCanvas(w.x2, w.z2);
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-    }
-    ctx.stroke();
     ctx.restore();
   }
 
+  ctx.save();
+  ctx.fillStyle = isDark ? '#AAB5C5' : '#586174';
+  ctx.font = `${Math.round(10 * dpr)}px sans-serif`;
+  ctx.textBaseline = 'bottom';
+  if (!compact) ctx.fillText(displayMode === 'image' && snapshot?.image ? '탑뷰 이미지' :
+    (walls.length ? '점선: 추정 구간' : '확인된 벽면 없음'), 10 * dpr, height - 8 * dpr);
+  ctx.restore();
+
   // 3. 촬영 동선 / 카메라 위치 (Waypoints) 매핑
-  if (cams && cams.length > 0) {
+  if (cams && cams.length > 0 && !compact) {
     ctx.save();
     // 카메라 이동 경로 선
     ctx.strokeStyle = camColor;
@@ -631,25 +751,53 @@ export function renderFloorPlanCanvas(canvas, walls = [], cams = [], userPos = n
     ctx.restore();
   }
 
-  // 4. 현재 사용자 위치 및 시야각(FOV Cone) 매핑
+  // 4. 현재 사용자 위치 및 실시간 시야각(FOV Cone) 매핑
   if (userPos) {
     ctx.save();
     const [ux, uy] = worldToCanvas(userPos[0], userPos[2]);
 
+    // 2D Canvas 방향 각도 연산
+    let centerAngle = 0;
+    if (Array.isArray(userForward) && userForward.length >= 3) {
+      const fx = userForward[0];
+      const fz = userForward[2];
+      if (Math.abs(fx) > 1e-6 || Math.abs(fz) > 1e-6) {
+        centerAngle = Math.atan2(fz, fx);
+      }
+    } else if (typeof userForward === 'number') {
+      centerAngle = userForward - Math.PI / 2;
+    }
+
+    centerAngle += angle;
+
     // 시야각 부채꼴 (FOV Cone)
     const fov = (55 * Math.PI) / 180; // 55도 FOV
     const coneDist = 24 * dpr;
-    const startAngle = userYaw - Math.PI / 2 - fov / 2;
-    const endAngle = userYaw - Math.PI / 2 + fov / 2;
+    const startAngle = centerAngle - fov / 2;
+    const endAngle = centerAngle + fov / 2;
 
     ctx.fillStyle = isDark ? 'rgba(245, 158, 11, 0.25)' : 'rgba(217, 119, 6, 0.2)';
+    ctx.strokeStyle = isDark ? 'rgba(245, 158, 11, 0.6)' : 'rgba(217, 119, 6, 0.5)';
+    ctx.lineWidth = 1 * dpr;
+
     ctx.beginPath();
     ctx.moveTo(ux, uy);
     ctx.arc(ux, uy, coneDist, startAngle, endAngle);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
 
-    // 사용자 내 위치 아이콘
+    // 전방 시선 방향 화살표 가이드선
+    const dirX = ux + Math.cos(centerAngle) * (coneDist * 1.15);
+    const dirY = uy + Math.sin(centerAngle) * (coneDist * 1.15);
+    ctx.strokeStyle = userColor;
+    ctx.lineWidth = 2 * dpr;
+    ctx.beginPath();
+    ctx.moveTo(ux, uy);
+    ctx.lineTo(dirX, dirY);
+    ctx.stroke();
+
+    // 사용자 위치 아이콘
     ctx.fillStyle = userColor;
     ctx.strokeStyle = isDark ? '#101827' : '#FFFFFF';
     ctx.lineWidth = 2 * dpr;
@@ -661,4 +809,45 @@ export function renderFloorPlanCanvas(canvas, walls = [], cams = [], userPos = n
 
     ctx.restore();
   }
+
+  // 5. 북쪽(North -Z) 방위각 나침반 (Compass Badge)
+  ctx.save();
+  const badgeRadius = 14 * dpr;
+  // CSS 픽셀 좌표. 전체화면은 Flutter 닫기 버튼 아래, 미니맵은 기존 우상단.
+  const margin = 10 * dpr;
+  const wantedX = Number.isFinite(options.compassCenterX)
+    ? options.compassCenterX * dpr : width - badgeRadius - margin;
+  const wantedY = Number.isFinite(options.compassTop)
+    ? options.compassTop * dpr + badgeRadius : badgeRadius + margin;
+  const badgeX = Math.max(badgeRadius + margin, Math.min(width - badgeRadius - margin, wantedX));
+  const badgeY = Math.max(badgeRadius + margin, Math.min(height - badgeRadius - margin, wantedY));
+
+  // 배경 원
+  ctx.fillStyle = isDark ? 'rgba(16, 24, 39, 0.75)' : 'rgba(255, 255, 255, 0.85)';
+  ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.15)';
+  ctx.lineWidth = 1 * dpr;
+  ctx.beginPath();
+  ctx.arc(badgeX, badgeY, badgeRadius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Rotate only the arrow; the badge and label stay upright and anchored.
+  const compassPoint = (x,y) => [badgeX+Math.cos(angle)*x-Math.sin(angle)*y,
+    badgeY+Math.sin(angle)*x+Math.cos(angle)*y];
+  ctx.fillStyle = isDark ? '#F87171' : '#DC2626';
+  ctx.beginPath();
+  ctx.moveTo(...compassPoint(0,-badgeRadius*.7));
+  ctx.lineTo(...compassPoint(-badgeRadius*.35,badgeRadius*.2));
+  ctx.lineTo(...compassPoint(badgeRadius*.35,badgeRadius*.2));
+  ctx.closePath();
+  ctx.fill();
+
+  // 'N' 텍스트
+  ctx.fillStyle = isDark ? '#E6EAF0' : '#1A1A1A';
+  ctx.font = `bold ${Math.round(8 * dpr)}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText('N', badgeX, badgeY + badgeRadius * 0.25);
+
+  ctx.restore();
 }

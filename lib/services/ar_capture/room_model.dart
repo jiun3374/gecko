@@ -385,12 +385,19 @@ class RoomModel {
       else
         for (final s in wallSegmentsOf(_planes)) [s[0][0], s[0][1], s[1][0], s[1][1]],
     ];
+    // 충돌용 선분 목록은 유지하고, PIP에서 관측 벽과 보완 윤곽을 구분한다.
+    final wallSources = List<String>.filled(
+      walls.length,
+      hasManualRoom ? 'manual' : 'ar',
+      growable: true,
+    );
     final o = outline;
     if (!hasManualRoom && o != null && o.wallSides >= 3) {
       final c = o.corners();
       for (var i = 0; i < 4; i++) {
         final a = c[i], b = c[(i + 1) % 4];
         walls.add([a[0], a[1], b[0], b[1]]);
+        wallSources.add('outline');
       }
     }
     return {
@@ -400,6 +407,7 @@ class RoomModel {
       'segment': segment,
       'floor_y': fy,
       'walls': walls,
+      'wall_sources': wallSources,
     };
   }
 

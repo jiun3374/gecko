@@ -195,6 +195,7 @@ void main() {
     final walls = (j['walls'] as List).cast<List<double>>();
     // 인식된 벽 1개 + 윤곽 4변
     expect(walls.length, 5);
+    expect(j['wall_sources'], ['ar', 'outline', 'outline', 'outline', 'outline']);
     expect(walls.first[1], closeTo(-1.5, 1e-6));
     expect(walls.first[3], closeTo(-1.5, 1e-6));
   });
@@ -285,6 +286,7 @@ void main() {
     expect(o.depth, closeTo(3, 1e-6));
     final walls = (m.toRoomJson(0)!['walls'] as List);
     expect(walls.length, 4);
+    expect(m.toRoomJson(0)!['wall_sources'], ['manual', 'manual', 'manual', 'manual']);
     m.removeLastCorner();
     expect(m.manualWalls.length, 3);
     m.clearCorners();

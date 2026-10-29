@@ -421,12 +421,26 @@ export function roomToScene(room, cams, frames, { minPairs = 6, maxRmsRatio = 0.
   const fy = Number(room.floor_y);
   const floorY = Number.isFinite(fy) ? applySimilarity(T, [0, fy, 0])[1] : null;
   const y = Number.isFinite(fy) ? fy + 1 : 0;
-  const walls = room.walls.map((w) => {
+  const walls = [];
+  const floorPlanWalls = [];
+  room.walls.forEach((w, i) => {
+    if (!Array.isArray(w) || w.length !== 4 || !w.every(Number.isFinite)) return;
     const p0 = applySimilarity(T, [w[0], y, w[1]]);
     const p1 = applySimilarity(T, [w[2], y, w[3]]);
-    return [p0[0], p0[2], p1[0], p1[2]];
+    if (Math.hypot(p1[0] - p0[0], p1[2] - p0[2]) < 1e-8) return;
+    walls.push([p0[0], p0[2], p1[0], p1[2]]);
+    const rawSource = room.wall_sources?.[i];
+    // 옛 room.json에는 보완 윤곽도 섞여 있으므로 출처를 추정하지 않는다.
+    const source = ['manual', 'ar', 'outline'].includes(rawSource) ? rawSource : 'legacy';
+    const observed = source === 'manual' || source === 'ar';
+    const alignment = Math.max(0, 1 - T.rms / T.spread);
+    floorPlanWalls.push({
+      x1: p0[0], z1: p0[2], x2: p1[0], z2: p1[2], source,
+      confidence: (source === 'manual' ? 1 : source === 'ar' ? 0.85 : 0.3) * alignment,
+      observed, inferred: !observed,
+    });
   });
-  return { floorY, walls, scale: T.s, rmsRatio: T.rms / T.spread };
+  return { floorY, walls, floorPlanWalls, scale: T.s, rmsRatio: T.rms / T.spread };
 }
 
 /** 원(반지름 r)이 벽 선분에 박히지 않게 밀어낸다(벽 따라 미끄러짐). pos 는 [x, y, z], walls 는 XZ 선분. */

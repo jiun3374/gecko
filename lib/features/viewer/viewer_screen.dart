@@ -33,6 +33,8 @@ class _ViewerBody extends StatefulWidget {
 
 class _ViewerBodyState extends State<_ViewerBody> {
   InAppWebViewController? _webController;
+  final _webViewKey = GlobalKey();
+  final _pipHeaderKey = GlobalKey();
   final _server = LocalViewerServer();
   int? _serverPort;
 
@@ -203,6 +205,26 @@ class _ViewerBodyState extends State<_ViewerBody> {
     );
   }
 
+  // Flutter 헤더는 WebView 위에 겹쳐진다. 실제 배치 결과를 웹 나침반에 전달한다.
+  void _syncPipCompassAnchor() {
+    if (!mounted || !_isPipExpanded) return;
+    final header = _pipHeaderKey.currentContext?.findRenderObject();
+    final viewport = _webViewKey.currentContext?.findRenderObject();
+    if (header is! RenderBox || viewport is! RenderBox ||
+        !header.hasSize || !viewport.hasSize || viewport.size.isEmpty) {
+      return;
+    }
+    final origin = viewport.localToGlobal(Offset.zero);
+    final headerOrigin = header.localToGlobal(Offset.zero) - origin;
+    // 닫기 버튼(42dp)의 가로 중앙에 맞추고, 헤더 아래 8dp 간격을 둔다.
+    final centerX = headerOrigin.dx + header.size.width - 21;
+    final top = headerOrigin.dy + header.size.height + GeckoDimensions.sm;
+    _webController?.evaluateJavascript(
+      source: 'window.setPipCompassAnchor && window.setPipCompassAnchor('
+          '$centerX, $top, ${viewport.size.width}, ${viewport.size.height});',
+    );
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -216,6 +238,9 @@ class _ViewerBodyState extends State<_ViewerBody> {
     final dark = theme.brightness == Brightness.dark;
     final topInset = MediaQuery.of(context).padding.top;
     final showStatus = !provider.isModelLoaded || provider.errorMessage != null;
+    if (_isPipExpanded) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _syncPipCompassAnchor());
+    }
 
     return Scaffold(
       backgroundColor: theme.colorScheme.surface,
@@ -224,6 +249,7 @@ class _ViewerBodyState extends State<_ViewerBody> {
           // 1. 메인 WebView (3D Viewer)
           if (_serverPort != null)
             InAppWebView(
+              key: _webViewKey,
               initialUrlRequest: URLRequest(
                 url: WebUri('http://localhost:$_serverPort/viewer.html'),
               ),
@@ -279,7 +305,10 @@ class _ViewerBodyState extends State<_ViewerBody> {
                   },
                 );
               },
-              onLoadStop: (controller, url) => _syncTheme(),
+              onLoadStop: (controller, url) {
+                _syncTheme();
+                _syncPipCompassAnchor();
+              },
               onConsoleMessage: (controller, msg) {
                 debugPrint('[WebView] ${msg.message}');
               },
@@ -298,6 +327,7 @@ class _ViewerBodyState extends State<_ViewerBody> {
             right: GeckoDimensions.md,
             child: _isPipExpanded
                 ? Row(
+                    key: _pipHeaderKey,
                     children: [
                       _RoundButton(
                         icon: Icons.fullscreen_exit,

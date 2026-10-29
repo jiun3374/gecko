@@ -1,7 +1,7 @@
 name: gecko
 description: "3D Space Scanner - 공간을 스캔하고 3D로 확인하세요"
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.0+27
 
 environment:
   sdk: ^3.7.0

@@ -1,183 +1,258 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-    <meta charset="utf-8"/>
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
-    <title>Gecko 3D Viewer</title>
-    <style>
-        :root {
-          --bg-top: #F5F5F5; --bg-bottom: #E3E3E3;
-          --card: rgba(255, 255, 255, 0.96); --border: #E2E2E2;
-          --ink: #222222; --muted: #888888; --accent: #3B5BFF; --button: #2E2C2A; --error: #DC2626;
-        }
-        :root[data-theme="dark"] {
-          --bg-top: #141C2B; --bg-bottom: #0D1320;
-          --card: rgba(20, 28, 43, 0.92); --border: #2A3547;
-          --ink: #E6EAF0; --muted: #93A0B2; --accent: #6E86FF; --button: #3B5BFF; --error: #F87171;
-        }
-        html, body {
-          margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
-          background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
-          color: var(--ink);
-          font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-          touch-action: none; user-select: none; -webkit-user-select: none;
-        }
-        #status { display: none; }
-        #fallback {
-          position: absolute; inset: 0; display: none; flex-direction: column;
-          align-items: center; justify-content: center; gap: 12px; color: var(--error);
-          padding: 20px; text-align: center; font-size: 14px; line-height: 1.5;
-        }
-        #fallback.shown { display: flex; }
-        #flipbar {
-          position: fixed; top: 120px; left: 50%; transform: translateX(-50%); z-index: 30;
-          display: none; gap: 8px; align-items: center;
-          background: var(--card); border: 1px solid var(--border); color: var(--muted);
-          padding: 8px 12px; border-radius: 999px; font-size: 13px;
-        }
-        #flipbar.shown { display: flex; }
-        #flipbar button {
-          background: var(--button); color: #fff; border: none; border-radius: 999px;
-          padding: 8px 16px; font-size: 14px; font-weight: 600;
-        }
-        #joy {
-          position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px;
-          border-radius: 50%; border: 2px solid var(--accent);
-          background: var(--card); opacity: 0.85; display: none; z-index: 20; pointer-events: none;
-        }
-        #joyKnob {
-          position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px;
-          border-radius: 50%; background: var(--accent);
-        }
-        #walkHint {
-          position: fixed; left: 50%; transform: translateX(-50%); bottom: 132px; z-index: 15;
-          padding: 8px 14px; border-radius: 999px;
-          background: var(--card); border: 1px solid var(--border);
-          font-size: 13px; color: var(--ink); pointer-events: none; white-space: nowrap;
-          transition: opacity 0.6s; opacity: 0;
-        }
-        /* PIP 컨테이너 스타일 */
-        #pipContainer {
-          position: fixed;
-          right: 20px;
-          bottom: 100px;
-          width: 210px;
-          height: 220px;
-          border-radius: 16px;
-          border: 2px solid var(--accent);
-          background: var(--card);
-          box-shadow: 0 10px 30px rgba(0,0,0,0.25);
-          display: none;
-          z-index: 25;
-          overflow: hidden;
-          box-sizing: border-box;
-          touch-action: none;
-          flex-direction: column;
-        }
-        #pipContainer.shown { display: flex; }
-        #pipContainer.fullscreen {
-          top: 0; left: 0; right: 0; bottom: 0;
-          width: 100% !important; height: 100% !important;
-          border-radius: 0; border: none;
-          background: var(--card);
-        }
-        #pipHeader {
-          height: 36px;
-          background: var(--card);
-          border-bottom: 1px solid var(--border);
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          padding: 0 10px;
-          cursor: move;
-          user-select: none;
-          z-index: 30;
-          pointer-events: auto;
-          box-sizing: border-box;
-        }
-        #pipContainer.fullscreen #pipHeader {
-          display: none; /* 전체화면 시 HTML 상단 헤더 숨김 (Flutter 헤더 사용) */
-        }
-        .pipDragHandle {
-          font-size: 15px;
-          color: var(--muted);
-          margin-right: 6px;
-        }
-        .pipTitle {
-          font-size: 13px;
-          font-weight: 700;
-          color: var(--ink);
-          flex: 1;
-        }
-        #pipControlsBar {
-          display: flex;
-          gap: 6px;
-          align-items: center;
-        }
-        #pipControlsBar button {
-          width: 26px;
-          height: 26px;
-          border-radius: 50%;
-          border: 1px solid var(--border);
-          background: var(--bg-top);
-          color: var(--ink);
-          font-size: 13px;
-          font-weight: bold;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          padding: 0;
-          box-shadow: 0 1px 4px rgba(0,0,0,0.15);
-        }
-        #pipCanvas {
-          flex: 1;
-          width: 100%;
-          height: 100%;
-          display: block;
-          touch-action: none;
-          background: transparent;
-        }
-    </style>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Gecko 3D Viewer</title>
+  <style>
+    /* 앱 테마(lib/core/constants/app_colors.dart)와 같은 값. Flutter가 setTheme()로 라이트/다크를 고른다. */
+    :root {
+      --bg-top: #F5F5F5; --bg-bottom: #E3E3E3;
+      --card: rgba(255, 255, 255, 0.96); --border: #E2E2E2;
+      --ink: #222222; --muted: #888888; --accent: #3B5BFF; --button: #2E2C2A; --error: #DC2626;
+    }
+    :root[data-theme="dark"] {
+      --bg-top: #141C2B; --bg-bottom: #0D1320;
+      --card: rgba(20, 28, 43, 0.92); --border: #2A3547;
+      --ink: #E6EAF0; --muted: #93A0B2; --accent: #6E86FF; --button: #3B5BFF; --error: #F87171;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
+      color: var(--ink);
+      font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    /* 상태는 Flutter 카드가 보여준다. 여기서는 콘솔 기록용으로만 남긴다. */
+    #status { display: none; }
+    #fallback {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      color: var(--error);
+      padding: 20px;
+      text-align: center;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    #fallback.shown { display: flex; }
+    #flipbar {
+      position: fixed; top: 120px; left: 50%; transform: translateX(-50%); z-index: 30;
+      display: none; gap: 8px; align-items: center;
+      background: var(--card); border: 1px solid var(--border); color: var(--muted);
+      padding: 8px 12px; border-radius: 999px; font-size: 13px;
+    }
+    #flipbar.shown { display: flex; }
+    #flipbar button {
+      background: var(--button); color: #fff; border: none; border-radius: 999px;
+      padding: 8px 16px; font-size: 14px; font-weight: 600;
+    }
+    /* 걷기 모드 가상 조이스틱 — 왼쪽 아래(조작 패널 위)에 항상 보이고, 왼쪽 절반 어디를 끌어도 움직인다 */
+    #joy {
+      position: fixed; width: 112px; height: 112px; margin: -56px 0 0 -56px;
+      left: 84px; top: calc(100% - 220px);
+      border-radius: 50%; border: 1.5px solid var(--border);
+      background: var(--card); box-shadow: 0 6px 18px rgba(0,0,0,0.12);
+      opacity: 0.55; display: none; z-index: 20; pointer-events: none;
+      transition: opacity 0.2s;
+    }
+    #joy.active { opacity: 0.95; border-color: var(--accent); }
+    #joy::after {
+      content: ''; position: absolute; inset: 22px; border-radius: 50%;
+      border: 1px dashed var(--border);
+    }
+    #joyKnob {
+      position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px;
+      border-radius: 50%; background: var(--accent); box-shadow: 0 3px 10px rgba(0,0,0,0.25);
+      transition: transform 0.05s linear; z-index: 1;
+    }
+    #walkHint {
+      position: fixed; left: 50%; transform: translateX(-50%); bottom: var(--hint-bottom, 200px); z-index: 15;
+      padding: 8px 14px; border-radius: 999px;
+      background: var(--card); border: 1px solid var(--border);
+      font-size: 13px; color: var(--ink); pointer-events: none; white-space: nowrap;
+      opacity: 0; transition: opacity 0.6s;
+    }
+    /* 글자가 없으면 아예 숨긴다(빈 말풍선이 흰 타원으로 보였음) */
+    #walkHint:empty { display: none; }
+
+    /* PIP 컨테이너 스타일 */
+    #pipContainer {
+      position: fixed;
+      right: 20px;
+      bottom: 100px;
+      width: 210px;
+      height: 220px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      box-shadow: 0 6px 22px rgba(0,0,0,0.16);
+      display: none;
+      z-index: 25;
+      overflow: hidden;
+      box-sizing: border-box;
+      touch-action: none;
+      flex-direction: column;
+    }
+    #pipContainer.shown { display: flex; }
+    #pipContainer.fullscreen {
+      top: 0; left: 0; right: 0; bottom: 0;
+      width: 100% !important; height: 100% !important;
+      border-radius: 0; border: none;
+      background: var(--card);
+    }
+    #pipHeader {
+      height: 36px;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      cursor: move;
+      user-select: none;
+      z-index: 30;
+      pointer-events: auto;
+      box-sizing: border-box;
+    }
+    #pipContainer.fullscreen #pipHeader {
+      display: none; /* 전체화면 시 HTML 상단 헤더 숨김 (Flutter 헤더 사용) */
+    }
+    .pipDragHandle {
+      font-size: 15px;
+      color: var(--muted);
+      margin-right: 6px;
+    }
+    .pipTitle {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+      flex: 1;
+    }
+    #pipControlsBar {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    #pipControlsBar button {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--bg-top);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.15);
+    }
+    #pipLayers { display: none; position: absolute; left: 12px; top: var(--pip-tools-top, 150px);
+      max-width: calc(100% - 24px); padding: 8px; box-sizing: border-box;
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; z-index: 31; }
+    #pipContainer.fullscreen #pipLayers { display: grid; gap: 6px; }
+    #pipLayers select { color: var(--ink); background: var(--card); padding: 6px; border-radius: 6px; }
+    #pipLayers label, #pipImageStatus { font-size: 12px; }
+    #pipLayers input { width: 110px; vertical-align: middle; touch-action: auto; }
+    #pipImageStatus { color: var(--muted); max-width: 220px; }
+    #pipCanvas {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      background: transparent;
+    }
+  </style>
 </head>
 <body>
-<div id="status">초기화 중...</div>
-<div id="fallback"></div>
-<div id="flipbar">
+  <div id="status">초기화 중...</div>
+  <div id="fallback"></div>
+  <div id="flipbar">
     <span style="opacity:.7;">축 보정</span>
     <button data-axis="x">X</button>
     <button data-axis="y">Y</button>
     <button data-axis="z">Z</button>
-</div>
-<div id="joy">
-    <div id="joyKnob"></div>
-</div>
-<div id="walkHint"></div>
-<div id="pipContainer">
+  </div>
+  <div id="joy"><div id="joyKnob"></div></div>
+  <div id="walkHint"></div>
+  <div id="pipContainer">
     <div id="pipHeader">
-        <span class="pipDragHandle">☰</span>
-        <span class="pipTitle">도면</span>
-        <div id="pipControlsBar">
-            <button id="pipBtnExpand" title="전체화면">⛶</button>
-            <button id="pipBtnClose" title="닫기">✕</button>
-        </div>
+      <span class="pipDragHandle">☰</span>
+      <span class="pipTitle">도면</span>
+      <div id="pipControlsBar">
+        <button id="pipBtnExpand" title="전체화면">⛶</button>
+        <button id="pipBtnClose" title="닫기">✕</button>
+      </div>
     </div>
     <canvas id="pipCanvas"></canvas>
-</div>
+    <div id="pipLayers">
+      <select id="pipLayerMode" aria-label="도면 표시 방식">
+        <option value="overlay">겹쳐 보기</option><option value="plan">도면</option><option value="image">이미지</option>
+      </select>
+      <label id="pipOpacityLabel">이미지 농도 <input id="pipImageOpacity" type="range" min="0" max="100" value="80" aria-label="이미지 농도" /></label>
+      <label><input id="pipImageCleanup" type="checkbox" checked style="width:auto" /> 외곽 번짐 정리</label>
+      <span id="pipImageStatus" role="status">탑뷰 이미지 준비 중</span>
+      <label id="pipUpLabel" title="자동 추정이 맞지 않으면 모델의 위쪽 축을 선택하세요">위쪽 방향 <select id="pipUpAxis" aria-label="모델의 위쪽 방향">
+        <option value="auto">바닥으로 자동 추정</option><option value="y">+Y</option><option value="-y">−Y</option>
+        <option value="z">+Z</option><option value="-z">−Z</option><option value="x">+X</option><option value="-x">−X</option>
+      </select></label>
+    </div>
+  </div>
 
-<script type="importmap">
-    {
-      "imports": {
-        "three": "./lib/three.module.min.js",
-        "@mkkellogg/gaussian-splats-3d": "./lib/gaussian-splats-3d.module.min.js"
-      }
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./lib/three.module.min.js",
+      "@mkkellogg/gaussian-splats-3d": "./lib/gaussian-splats-3d.module.min.js"
     }
-</script>
+  }
+  </script>
 
-<script type="module">
-    import { buildSceneFrame, yawPitchFromForward, percentile, estimateCameraOffset, walkStep } from './lib/scene_math.js';
+  <script type="module">
+    import { buildSceneFrame, yawPitchFromForward, percentile, estimateCameraOffset, walkStep, roomToScene, collideWalls, rotateVec, pairCamerasWithPoses, fitSimilarity } from './lib/scene_math.js';
     import { extractFloorPlan, renderFloorPlanCanvas } from './lib/floor_plan_extractor.js';
+    import { captureTopViewSnapshot } from './lib/top_view_snapshot.js';
+    import { estimateFloorAlignment } from './lib/floor_alignment.js';
+    import { chooseMapRotation, makeSoftMapImage, trimWallOvershoots } from './lib/floor_plan_presentation.js';
+    import { quatFromTo } from './lib/scene_math.js';
+
+    document.getElementById('pipUpAxis').addEventListener('change', () => {
+      if (lastPlyPath) window.loadModel(lastPlyPath, lastCamerasData);
+    });
+
+    let topViewSnapshot = null;
+    let pipMapRotation = 0;
+    let pipDisplayMode = 'overlay';
+    let pipImageOpacity = .8;
+    document.getElementById('pipImageCleanup').addEventListener('change', drawPip2DMap);
+    const layerMode = document.getElementById('pipLayerMode');
+    const opacityInput = document.getElementById('pipImageOpacity');
+    layerMode.addEventListener('change', () => {
+      pipDisplayMode = layerMode.value;
+      document.getElementById('pipOpacityLabel').hidden = pipDisplayMode !== 'overlay';
+      drawPip2DMap();
+    });
+    opacityInput.addEventListener('input', () => {
+      pipImageOpacity = Number(opacityInput.value) / 100;
+      drawPip2DMap();
+    });
+    for (const event of ['touchstart', 'touchmove', 'touchend', 'pointerdown', 'pointermove', 'pointerup']) {
+      document.getElementById('pipLayers').addEventListener(event, e => e.stopPropagation());
+    }
 
     const statusEl = document.getElementById('status');
     const fallbackEl = document.getElementById('fallback');
@@ -185,7 +260,10 @@
     const joyEl = document.getElementById('joy');
     const joyKnobEl = document.getElementById('joyKnob');
     const walkHintEl = document.getElementById('walkHint');
+    const pipCanvas = document.getElementById('pipCanvas');
 
+    // 렌더 해상도 상한: 폰 화면 배율(S22≈3)을 그대로 쓰면 그릴 픽셀이 너무 많아 버벅인다.
+    // three.js/GS3D가 window.devicePixelRatio를 읽으므로 한 번만 덮어쓴다.
     const MAX_PIXEL_RATIO = 1.5;
     (() => {
       const real = window.devicePixelRatio || 1;
@@ -196,22 +274,65 @@
       }
     })();
 
+    // 서버 좌표의 위쪽. views.json 의 cameraUp 을 그대로 쓴다(서버 coordinate_version 2 는 [0,1,0] = 이미 똑바로).
+    // views.json 이 없는 예전 결과만 COLMAP 규칙(−y가 위)으로 세운다. 틀리면 축 보정 버튼으로.
+    const LEGACY_UP = [0, -1, 0];
+    // 위쪽 결정 순서: views.json cameraUp → cameras.json 카메라 자세로 추정(null 이면 추정) → 예전 규칙.
+    // 카메라 추정은 예전 서버(−y 위)·새 서버(+y 위) 모두에서 맞는다(사진에 EXIF 회전이 있어야 함).
+    let upSource = '기본';
+    function serverUp() {
+      const v = window.viewsData;
+      if (v && Array.isArray(v.cameraUp) && v.cameraUp.length === 3) { upSource = 'views'; return v.cameraUp; }
+      if (v && v.coordinate_version === 2) { upSource = 'views'; return [0, 1, 0]; }
+      upSource = '카메라';
+      return null;
+    }
+    /** 정렬 계산. 카메라 추정이 안 되면(방향 제각각) 예전 규칙으로. */
+    function alignFrame(cams, f, offset) {
+      let fr = buildSceneFrame(cams, f, offset, serverUp());
+      if (!fr.aligned && cams.length) {
+        upSource = '기본';
+        fr = buildSceneFrame(cams, f, offset, LEGACY_UP);
+      }
+      return fr;
+    }
+    /** 서버(PLY) 좌표 점 → 뷰어 장면 좌표(축 보정·위쪽 정렬·카메라 이동량 반영) */
+    let sceneOffset = [0, 0, 0];
+    function toScene(p) {
+      const r = rotateVec(frame.quaternion, [p[0] * flip.x, p[1] * flip.y, p[2] * flip.z]);
+      return [r[0] - sceneOffset[0], r[1] - sceneOffset[1], r[2] - sceneOffset[2]];
+    }
     let THREE_ref = null;
     let viewer = null;
     let lastPlyPath = null;
     let lastCamerasData = null;
+    /** 서버가 고른 시작 사진·이동 경로(views.json: {start:{name}, path:[{name}]}). 없으면 null. */
+    window.viewsData = null;
+    /** AR 촬영 때 저장한 바닥·벽(room.json)과 사진별 ARCore 위치(poses.json). 없으면 null. */
+    window.roomData = null;
+    window.posesData = null;
+    /** 모델 좌표로 옮긴 벽 선분(XZ)과 걷기 반지름. null 이면 충돌 없음. */
+    let sceneWalls = null;
+    let wallRadius = 0;
+    /** 사진 이름 → frame.cams 번호 (loadModel 에서 채움) */
+    window.nameToIndex = {};
     const flip = { x: 1, y: 1, z: 1 };
 
+    /** 정렬된 장면 정보(scene_math.buildSceneFrame 결과 + 바닥 높이). */
     let frame = null;
     let floorY = 0;
     let mode = 'walk';
-    let moving = false;
+    let moving = false; // 웨이포인트 이동 애니메이션 중이면 조이스틱 입력 무시
 
-    // ───── PIP (Picture-in-Picture) 전역 변수 ─────
-    let topClippingPlane = null;
+    // ───── PIP 2D Top-View 도면 관리 ─────
+    let extractedWalls = [];
+    let floorPlanReferences = [];
+    let sceneUnitsPerMeter = 1;
+    let floorPlanTimer = null;
     let pipMode = 'off'; // 'off' | 'mini' | 'full'
-    let pipCamera = null;
-    let renderHooked = false;
+    let pipPan = { x: 0, y: 0 };
+    let pipZoom = 1.0;
+    let pipCompassAnchor = null;
 
     // ───── 테마 ─────
     const THEME_BG = { light: 0xececec, dark: 0x101827 };
@@ -222,8 +343,10 @@
       if (viewer && viewer.renderer && THREE_ref) {
         viewer.renderer.setClearColor(new THREE_ref.Color(THEME_BG[themeName]), 1);
       }
+      if (pipMode !== 'off') drawPip2DMap();
     };
 
+    // ───── 상태 전달 ─────
     function setStatus(msg, isError = false) {
       console.log('[viewer]', msg);
       statusEl.textContent = msg;
@@ -257,15 +380,19 @@
 
     const V3 = (a) => new THREE_ref.Vector3(a[0], a[1], a[2]);
 
-    function sampleSplatCenters() {
+    // ───── 장면 크기 (floater에 휘둘리지 않게 분위수 사용) ─────
+    /** 정렬된 월드 좌표의 splat 중심 샘플(기본 2만, 도면 전처리는 최대 10만). */
+    function sampleSplatCenters(targetCount = 20000) {
       const mesh = viewer && viewer.splatMesh;
       if (!mesh || !mesh.getSplatCount) return [];
       const count = mesh.getSplatCount();
-      const step = Math.max(1, Math.floor(count / 20000));
+      const step = Math.max(1, Math.ceil(count / targetCount));
       const out = [];
       const tmp = new THREE_ref.Vector3();
+      mesh.updateWorldMatrix(true, false);
       for (let i = 0; i < count; i += step) {
         mesh.getSplatCenter(i, tmp, true);
+        tmp.applyMatrix4(mesh.matrixWorld);
         if (Number.isFinite(tmp.x) && Number.isFinite(tmp.y) && Number.isFinite(tmp.z)) {
           out.push([tmp.x, tmp.y, tmp.z]);
         }
@@ -273,6 +400,8 @@
       return out;
     }
 
+    /** 카메라 정보를 못 쓸 때: splat 분포로 중심(중앙값)·크기(10~90%)를 잡는다.
+     *  흩어진 조각이 많아도 밀집된 모델 쪽으로 중심이 잡힌다. */
     function frameFromSplats(points) {
       const axis = (k) => points.map((p) => p[k]);
       const lo = [0, 1, 2].map((k) => percentile(axis(k), 0.10) ?? -1);
@@ -289,9 +418,16 @@
     const walk = { pos: null, yaw: 0, pitch: 0 };
     const input = { joyId: null, joyOrigin: null, joyVec: [0, 0], lookId: null, lookLast: null };
     const JOY_RADIUS = 60;
+    // 둘러보기 감도(rad/px).
+    const LOOK_SPEED = 0.0025;
+    // 한 번의 touchmove 에서 받아들이는 최대 이동(px).
+    const LOOK_MAX_STEP = 40;
+    // 눈높이를 촬영 높이보다 살짝 올림(바닥~촬영 높이의 8%)
+    const EYE_LIFT_RATIO = 0.08;
     let lastTick = 0;
 
     function walkSpeed() {
+      // 촬영 간격(한 걸음) × 4 ≈ 초당 1m 안팎
       return Math.max(frame.step * 4, frame.radius * 0.15);
     }
 
@@ -306,6 +442,7 @@
       cam.position.copy(walk.pos);
       const target = walk.pos.clone().add(dir);
       cam.lookAt(target);
+      // 내장 컨트롤이 매 프레임 target을 바라보게 하므로 target을 눈앞에 둔다.
       if (viewer.controls && viewer.controls.target) viewer.controls.target.copy(target);
     }
 
@@ -319,7 +456,8 @@
       if (!viewer || !frame || mode !== 'walk' || !walk.pos || moving) return;
       const [jx, jy] = input.joyVec;
       if (jx !== 0 || jy !== 0) {
-        const next = walkStep(walk.pos.toArray(), walk.yaw, input.joyVec, walkSpeed(), dt);
+        let next = walkStep(walk.pos.toArray(), walk.yaw, input.joyVec, walkSpeed(), dt);
+        if (sceneWalls) next = collideWalls(next, sceneWalls, wallRadius);
         walk.pos.set(next[0], next[1], next[2]);
       }
       applyWalkCamera();
@@ -329,15 +467,14 @@
     function onTouchStart(e) {
       if (mode !== 'walk') return;
       for (const t of e.changedTouches) {
+        if (t.identifier === input.joyId || t.identifier === input.lookId) continue;
         if (t.clientX < window.innerWidth / 2 && input.joyId === null) {
           input.joyId = t.identifier;
           input.joyOrigin = [t.clientX, t.clientY];
           input.joyVec = [0, 0];
-          joyEl.style.left = t.clientX + 'px';
-          joyEl.style.top = t.clientY + 'px';
           joyKnobEl.style.transform = 'translate(0px, 0px)';
-          joyEl.style.display = 'block';
-        } else if (input.lookId === null) {
+          joyEl.classList.add('active');
+        } else if (t.clientX >= window.innerWidth / 2 && input.lookId === null) {
           input.lookId = t.identifier;
           input.lookLast = [t.clientX, t.clientY];
         }
@@ -357,11 +494,12 @@
           joyKnobEl.style.transform = `translate(${dx}px, ${dy}px)`;
           input.joyVec = [dx / JOY_RADIUS, dy / JOY_RADIUS];
         } else if (t.identifier === input.lookId) {
-          const dx = t.clientX - input.lookLast[0];
-          const dy = t.clientY - input.lookLast[1];
+          const clampStep = (v) => Math.max(-LOOK_MAX_STEP, Math.min(LOOK_MAX_STEP, v));
+          const dx = clampStep(t.clientX - input.lookLast[0]);
+          const dy = clampStep(t.clientY - input.lookLast[1]);
           input.lookLast = [t.clientX, t.clientY];
-          walk.yaw += dx * 0.005;
-          walk.pitch = Math.max(-1.3, Math.min(1.3, walk.pitch + dy * 0.005));
+          walk.yaw -= dx * LOOK_SPEED;
+          walk.pitch = Math.max(-1.3, Math.min(1.3, walk.pitch - dy * LOOK_SPEED));
         }
       }
       e.preventDefault();
@@ -372,7 +510,8 @@
         if (t.identifier === input.joyId) {
           input.joyId = null;
           input.joyVec = [0, 0];
-          joyEl.style.display = 'none';
+          joyKnobEl.style.transform = 'translate(0px, 0px)';
+          joyEl.classList.remove('active');
         } else if (t.identifier === input.lookId) {
           input.lookId = null;
         }
@@ -393,115 +532,39 @@
     }
     function hideWalkHint() { walkHintEl.style.opacity = '0'; }
 
-    // ───── PIP 2D Top-View 도면 관리 ─────
-    let topViewImage = null;
-    let pipPan = { x: 0, y: 0 };
-    let pipZoom = 1.0;
-    const pipCanvas = document.getElementById('pipCanvas');
-
-    /** 모델 완료 시 1회 탑뷰(천장 절단) 도면 스냅샷 캡처 */
-    function captureTopViewMap() {
-      try {
-        if (!viewer || !viewer.renderer || !frame || !viewer.splatMesh) return;
-
-        // 1. 메인 카메라/컨트롤 현재 위치 및 타겟 보존
-        const savePos = viewer.camera.position.clone();
-        const saveUp = viewer.camera.up.clone();
-        const saveTarget = viewer.controls ? viewer.controls.target.clone() : null;
-
-        // 2. 수직 하향 탑뷰 시점으로 카메라/컨트롤 임시 변경
-        const r = Math.max(frame.radius, frame.step * 4);
-        const height = Math.max(r * 2.5, 5.0);
-        const target = V3([frame.center[0], floorY + 0.5, frame.center[2]]);
-        const pos = target.clone().add(new THREE_ref.Vector3(0, height, 0));
-
-        viewer.camera.position.copy(pos);
-        viewer.camera.up.set(0, 0, -1); // 상단을 북쪽(-Z)으로 지정
-        viewer.camera.lookAt(target);
-        if (viewer.controls) {
-          viewer.controls.target.copy(target);
-          viewer.controls.update();
-        }
-
-        // 3. 천장 Cut-Off 절단면 적용 (floorY + 2.2m)
-        const cutY = floorY + 2.2;
-        const clipPlane = new THREE_ref.Plane(new THREE_ref.Vector3(0, -1, 0), cutY);
-
-        const renderer = viewer.renderer;
-        const origClipping = renderer.localClippingEnabled;
-        renderer.localClippingEnabled = true;
-
-        let origPlanes = [];
-        if (viewer.splatMesh.material) {
-          origPlanes = viewer.splatMesh.material.clippingPlanes || [];
-          viewer.splatMesh.material.clippingPlanes = [clipPlane];
-          viewer.splatMesh.material.needsUpdate = true;
-        }
-
-        // 4. GS Viewer 공식 파이프라인(update & render) 실행하여 탑뷰 프레임 렌더링
-        if (viewer.update) viewer.update();
-        if (viewer.render) viewer.render();
-        else renderer.render(viewer.scene, viewer.camera);
-
-        // 5. 2D Canvas로 즉시 동기적 복사 (WebGL Buffer 초기화 전)
-        const mapCanvas = document.createElement('canvas');
-        mapCanvas.width = renderer.domElement.width;
-        mapCanvas.height = renderer.domElement.height;
-        const ctx2d = mapCanvas.getContext('2d');
-        ctx2d.drawImage(renderer.domElement, 0, 0);
-
-        // 6. 메인 카메라/컨트롤 및 절단면 상태 즉시 원복
-        renderer.localClippingEnabled = origClipping;
-        if (viewer.splatMesh.material) {
-          viewer.splatMesh.material.clippingPlanes = origPlanes;
-          viewer.splatMesh.material.needsUpdate = true;
-        }
-
-        viewer.camera.position.copy(savePos);
-        viewer.camera.up.copy(saveUp);
-        if (viewer.controls && saveTarget) {
-          viewer.controls.target.copy(saveTarget);
-          viewer.controls.update();
-        } else {
-          applyWalkCamera();
-        }
-
-        if (viewer.update) viewer.update();
-        if (viewer.render) viewer.render();
-        else renderer.render(viewer.scene, viewer.camera);
-
-        // 7. Data URL 추출 및 도면 2D 이미지 로드
-        const dataUrl = mapCanvas.toDataURL('image/png');
-        topViewImage = new Image();
-        topViewImage.onload = () => {
-          pipPan = { x: 0, y: 0 };
-          pipZoom = 1.0;
-          drawPip2DMap();
-        };
-        topViewImage.src = dataUrl;
-      } catch (err) {
-        console.warn('[viewer] captureTopViewMap error:', err);
-      }
-    }
-
-    let extractedWalls = [];
-
-    /** 3DGS 스플랫 기반 2D CAD 도면 자동 추출 */
+    // ───── PIP 2D Top-View 도면 추출 및 렌더링 ─────
     function runFloorPlanExtraction() {
       try {
         if (!viewer || !frame) return;
-        const splats = sampleSplatCenters();
-        if (splats.length === 0) return;
+        const splats = sampleSplatCenters(100000);
         const res = extractFloorPlan(splats, floorY, {
-          minH: 0.8,
+          unitsPerMeter: sceneUnitsPerMeter,
+          referenceWalls: floorPlanReferences,
+          minH: 0.25,
           maxH: 1.8,
           cellSize: 0.03,
           minLineLength: 0.4,
           maxLineGap: 0.3,
           threshold: 10,
         });
-        extractedWalls = res.walls;
-        console.log('[viewer] 2D CAD floor plan extracted:', extractedWalls.length, 'walls from', res.points2DCount, 'points');
+        extractedWalls = trimWallOvershoots(res.walls, sceneUnitsPerMeter);
+        pipMapRotation = chooseMapRotation(extractedWalls);
+        topViewSnapshot = null;
+        const imageStatus = document.getElementById('pipImageStatus');
+        try {
+          topViewSnapshot = captureTopViewSnapshot(THREE_ref, viewer, floorY, sceneUnitsPerMeter, extractedWalls);
+          topViewSnapshot.softImage = makeSoftMapImage(topViewSnapshot.image, topViewSnapshot.bounds, extractedWalls, sceneUnitsPerMeter);
+          imageStatus.textContent = '';
+        } catch (error) {
+          console.warn('[viewer] top-view snapshot:', error);
+          imageStatus.textContent = '이미지를 만들지 못해 도면을 표시합니다';
+        }
+        layerMode.querySelector('option[value="image"]').disabled = !topViewSnapshot;
+        console.log('[viewer] 2D floor plan:', {
+          displayedWalls: extractedWalls.length,
+          points: res.points2DCount,
+          ...res.diagnostics,
+        });
         drawPip2DMap();
       } catch (err) {
         console.warn('[viewer] runFloorPlanExtraction error:', err);
@@ -515,24 +578,51 @@
       const userPos = (mode === 'walk' && walk.pos)
         ? walk.pos.toArray()
         : (viewer && viewer.camera ? viewer.camera.position.toArray() : null);
-      const userYaw = walk.yaw || 0;
+
+      let userForward = null;
+      if (viewer && viewer.camera && THREE_ref) {
+        const dir = new THREE_ref.Vector3();
+        viewer.camera.getWorldDirection(dir);
+        userForward = [dir.x, dir.y, dir.z];
+      } else {
+        userForward = walk.yaw || 0;
+      }
+
       const cams = frame ? frame.cams : [];
+      const rect = pipCanvas.getBoundingClientRect();
+      const compass = pipMode === 'full' ? {
+        compassCenterX: pipCompassAnchor
+          ? pipCompassAnchor.x * window.innerWidth / pipCompassAnchor.width - rect.left
+          : rect.width - 37,
+        compassTop: pipCompassAnchor
+          ? pipCompassAnchor.top * window.innerHeight / pipCompassAnchor.height - rect.top
+          : 96,
+      } : {};
 
       renderFloorPlanCanvas(
         pipCanvas,
         extractedWalls,
         cams,
         userPos,
-        userYaw,
+        userForward,
         {
           theme: themeName,
           panX: pipPan.x,
           panY: pipPan.y,
           zoom: pipZoom,
+          unitsPerMeter: sceneUnitsPerMeter,
+          ...compass,
+          snapshot: topViewSnapshot,
+          displayMode: pipMode === 'mini' ? 'overlay' : pipDisplayMode,
+          imageOpacity: pipImageOpacity,
+          imageCleanup: document.getElementById('pipImageCleanup').checked,
+          compact: pipMode === 'mini',
+          mapRotation: pipMapRotation,
         }
       );
     }
 
+    // ───── 모드 전환 ─────
     function resetClippingAndUp() {
       if (viewer && viewer.camera) {
         viewer.camera.up.set(0, 1, 0);
@@ -550,15 +640,23 @@
       if ('maxPolarAngle' in c) c.maxPolarAngle = Math.PI;
     }
 
+    /** 바닥~촬영 높이의 8%만큼 눈높이를 올린 값 */
+    function eyeLift() {
+      return frame && Number.isFinite(floorY) && frame.eyeY > floorY
+        ? (frame.eyeY - floorY) * EYE_LIFT_RATIO : 0;
+    }
+
     function enterWalk(position, forward) {
       resetClippingAndUp();
       mode = 'walk';
       setControlsForWalk();
       walk.pos = V3(position);
+      walk.pos.y += eyeLift();
       const a = yawPitchFromForward(forward);
       walk.yaw = a.yaw;
       walk.pitch = Math.max(-1.3, Math.min(1.3, a.pitch));
       applyWalkCamera();
+      joyEl.style.display = 'block';
       showWalkHint();
     }
 
@@ -601,6 +699,36 @@
       }
     }
 
+    /** 자유 시점: 제한 없이 돌리고(한 손가락) 확대·이동(두 손가락). 지금 보던 자리에서 시작한다. */
+    function enterFree(overview = false) {
+      resetClippingAndUp();
+      const wasWalk = mode === 'walk';
+      if (overview || !viewer.controls) enterDrone();
+      mode = 'free';
+      joyEl.style.display = 'none';
+      input.joyId = null; input.lookId = null; input.joyVec = [0, 0];
+      const c = viewer.controls;
+      if (!c) return;
+      if (wasWalk && !overview) {
+        const look = new THREE_ref.Vector3();
+        viewer.camera.getWorldDirection(look);
+        c.target.copy(viewer.camera.position).add(look.multiplyScalar(Math.max(frame.step * 6, 1.5)));
+      }
+      c.enabled = true;
+      if ('enableDamping' in c) { c.enableDamping = true; c.dampingFactor = 0.1; }
+      if ('minDistance' in c) c.minDistance = Math.max(frame.step * 0.2, 0.05);
+      if ('maxDistance' in c) c.maxDistance = Infinity;
+      if ('minPolarAngle' in c) c.minPolarAngle = 0;
+      if ('maxPolarAngle' in c) c.maxPolarAngle = Math.PI;
+      if ('enablePan' in c) c.enablePan = true;
+      if ('zoomSpeed' in c) c.zoomSpeed = 1.2;
+      if (c.update) c.update();
+      walkHintEl.textContent = '한 손가락 회전 · 두 손가락 확대/이동';
+      walkHintEl.style.opacity = '1';
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(hideWalkHint, 4000);
+    }
+
     // ───── 2D 도면 모드 (3D 축 회전 완전히 제한, 2D 이동/확대만 지원) ─────
     function enterTopView() {
       mode = 'top';
@@ -635,66 +763,31 @@
         if ('enablePan' in c) c.enablePan = true;         // 2D 평면 이동 허용
         if (c.update) c.update();
       }
-
-      walkHintEl.textContent = '도면 모드: 두 손가락으로 평면 이동 및 확대/축소';
-      walkHintEl.style.opacity = '1';
-      clearTimeout(hintTimer);
-      hintTimer = setTimeout(hideWalkHint, 4000);
-    }
-
-    function enterFree(overview = false) {
-      resetClippingAndUp();
-      const wasWalk = mode === 'walk';
-      if (overview || !viewer.controls) enterDrone();
-      mode = 'free';
-      joyEl.style.display = 'none';
-      input.joyId = null; input.lookId = null; input.joyVec = [0, 0];
-      const c = viewer.controls;
-      if (!c) return;
-      if (wasWalk && !overview) {
-        const look = new THREE_ref.Vector3();
-        viewer.camera.getWorldDirection(look);
-        c.target.copy(viewer.camera.position).add(look.multiplyScalar(Math.max(frame.step * 6, 1.5)));
-      }
-      c.enabled = true;
-      if ('enableRotate' in c) c.enableRotate = true;
-      if ('minAzimuthAngle' in c) c.minAzimuthAngle = -Infinity;
-      if ('maxAzimuthAngle' in c) c.maxAzimuthAngle = Infinity;
-      if ('enableDamping' in c) { c.enableDamping = true; c.dampingFactor = 0.1; }
-      if ('minDistance' in c) c.minDistance = Math.max(frame.step * 0.2, 0.05);
-      if ('maxDistance' in c) c.maxDistance = Infinity;
-      if ('minPolarAngle' in c) c.minPolarAngle = 0;
-      if ('maxPolarAngle' in c) c.maxPolarAngle = Math.PI;
-      if ('enablePan' in c) c.enablePan = true;
-      if ('zoomSpeed' in c) c.zoomSpeed = 1.2;
-      if (c.update) c.update();
-      walkHintEl.textContent = '한 손가락 회전 · 두 손가락 확대/이동';
-      walkHintEl.style.opacity = '1';
-      clearTimeout(hintTimer);
-      hintTimer = setTimeout(hideWalkHint, 4000);
     }
 
     function goToStart() {
       if (!frame) return;
       if (frame.cams.length) {
-        enterWalk(frame.cams[0].position, frame.cams[0].forward);
+        const v = window.viewsData;
+        const s = v && v.start;
+        if (s && Array.isArray(s.position) && Array.isArray(s.lookAt)) {
+          const pos = toScene(s.position);
+          const at = toScene(s.lookAt);
+          enterWalk(pos, [at[0] - pos[0], at[1] - pos[1], at[2] - pos[2]]);
+          return;
+        }
+        const i = s ? (window.nameToIndex[s.name] ?? 0) : 0;
+        enterWalk(frame.cams[i].position, frame.cams[i].forward);
       } else {
         enterDrone();
       }
     }
 
-    // ───── 로드 및 상태 복원 ─────
+    // ───── 로드 ─────
     window.loadModel = async function (plyPath, camerasData) {
-      const prevMode = mode;
-      const prevCamPos = (viewer && viewer.camera) ? viewer.camera.position.clone() : null;
-      const prevWalkYaw = walk.yaw;
-      const prevWalkPitch = walk.pitch;
-      const prevPipMode = pipMode;
-
+      if (plyPath !== lastPlyPath) document.getElementById('pipUpAxis').value = 'auto';
       lastPlyPath = plyPath;
       lastCamerasData = camerasData || null;
-      renderHooked = false;
-
       if (!plyPath) { setStatus('모델 경로가 비어있습니다', true); return; }
       setStatus('라이브러리 로드 중...');
       let GS;
@@ -706,11 +799,21 @@
       }
       setStatus('모델 로드 중...');
       try {
+        clearTimeout(floorPlanTimer);
+        extractedWalls = [];
+        topViewSnapshot = null;
+        floorPlanReferences = [];
+        sceneUnitsPerMeter = 1;
+        pipPan = { x: 0, y: 0 };
+        pipZoom = 1;
         if (viewer) { try { viewer.dispose(); } catch (_) {} viewer = null; }
 
         const cams = normalizeCameras(lastCamerasData);
         const f = [flip.x, flip.y, flip.z];
-        frame = buildSceneFrame(cams, f);
+        sceneOffset = [0, 0, 0];
+        frame = alignFrame(cams, f, undefined);
+        window.nameToIndex = {};
+        frame.cams.forEach((c, i) => { if (c.name != null) window.nameToIndex[c.name] = i; });
         flipBarEl.classList.toggle('shown', !frame.aligned);
 
         viewer = new GS.Viewer({
@@ -730,7 +833,7 @@
         });
         await viewer.addSplatScene(plyPath, {
           showLoadingUI: false,
-          onProgress: (percent) => {
+          onProgress: (percent, label, stage) => {
             const p = Math.round(percent || 0);
             setStatus(p >= 100 ? '모델 준비 중...' : '모델 로드 중 ' + p + '%');
           },
@@ -739,10 +842,34 @@
           rotation: frame.quaternion,
           splatAlphaRemovalThreshold: 20,
         });
+        viewer.checkForFocalPointChange = () => {};
         viewer.start();
+
+        if (viewer.controls && viewer.controls.addEventListener) {
+          viewer.controls.addEventListener('change', () => {
+            if (pipMode !== 'off') drawPip2DMap();
+          });
+        }
         window.setTheme(themeName);
 
-        const points = sampleSplatCenters();
+        let points = sampleSplatCenters();
+        let inferredFloor = null;
+        const standalone = !frame.cams.length;
+        document.getElementById('pipUpLabel').hidden = !standalone;
+        if (standalone) {
+          const choice = document.getElementById('pipUpAxis').value;
+          const axes = {x:[1,0,0],y:[0,1,0],z:[0,0,1],'-x':[-1,0,0],'-y':[0,-1,0],'-z':[0,0,-1]};
+          const estimate = choice === 'auto' ? estimateFloorAlignment(points) : null;
+          const up = estimate?.up || (axes[choice] && axes[choice].map((v,k)=>v*f[k]));
+          if (up) {
+            viewer.splatMesh.quaternion.fromArray(quatFromTo(up,[0,1,0]));
+            viewer.splatMesh.updateMatrixWorld(true);
+            points = sampleSplatCenters();
+            inferredFloor = estimate?.floorY ?? null;
+          }
+          console.log('[viewer] floor orientation', {choice, estimate});
+          flipBarEl.classList.remove('shown');
+        }
         let camsApprox = false;
         if (frame.cams.length) {
           const asCams = frame.cams.map((c) => ({
@@ -750,14 +877,45 @@
             rotation: [[0, 0, c.forward[0]], [0, 0, c.forward[1]], [0, 0, c.forward[2]]],
           }));
           const est = estimateCameraOffset(asCams, points);
-          if (est.offset.some((v) => v !== 0)) frame = buildSceneFrame(cams, f, est.offset);
+          console.log('[viewer] camera offset', est);
+          if (est.offset.some((v) => v !== 0)) {
+            sceneOffset = est.offset;
+            frame = alignFrame(cams, f, est.offset);
+          }
           camsApprox = !est.ok;
         } else {
           frame = frameFromSplats(points);
         }
-        if (!frame.aligned || camsApprox) flipBarEl.classList.add('shown');
+        if (!standalone && (!frame.aligned || camsApprox)) flipBarEl.classList.add('shown');
         const ys = points.map((p) => p[1]).filter((y) => y < frame.eyeY);
         floorY = percentile(ys, 0.05) ?? (frame.eyeY - 1.5 * frame.step * 6);
+        if (Number.isFinite(inferredFloor)) floorY = inferredFloor;
+
+        sceneWalls = null;
+        const poseFrames = window.posesData && window.posesData.frames;
+        const room = roomToScene(window.roomData, frame.cams, poseFrames);
+        let roomMsg;
+        if (room) {
+          sceneUnitsPerMeter = room.scale;
+          floorPlanReferences = room.floorPlanWalls;
+          if (Number.isFinite(room.floorY) && room.floorY < frame.eyeY) floorY = room.floorY;
+          if (room.walls.length) {
+            sceneWalls = room.walls;
+            wallRadius = 0.25 * room.scale;
+          }
+          roomMsg = 'AR 벽 ' + room.walls.length + '개 · 정합 오차 ' + Math.round(room.rmsRatio * 100) + '%';
+          console.log('[viewer] AR room', { walls: room.walls.length, scale: room.scale, rmsRatio: room.rmsRatio });
+        } else {
+          const pairs = pairCamerasWithPoses(frame.cams, poseFrames, window.roomData && window.roomData.segment);
+          const fit = pairs.src.length >= 3 ? fitSimilarity(pairs.src, pairs.dst) : null;
+          if (pairs.src.length >= 6 && fit && fit.s > 0 && fit.spread > 1e-9
+            && fit.rms / fit.spread <= 0.15) sceneUnitsPerMeter = fit.s;
+          roomMsg = !window.roomData ? 'AR 정보 없음(room.json)'
+            : !poseFrames ? 'AR 정보 없음(poses.json)'
+            : pairs.src.length < 6 ? 'AR 짝 부족(' + pairs.src.length + '장)'
+            : fit ? 'AR 정합 실패(오차 ' + Math.round(fit.rms / Math.max(fit.spread, 1e-9) * 100) + '%)' : 'AR 정합 실패';
+        }
+        window.roomMsg = roomMsg;
 
         const cam = viewer.camera;
         cam.near = Math.max(frame.step * 0.02, 0.005);
@@ -770,32 +928,10 @@
         }
         cam.updateProjectionMatrix();
 
-        // ───── 복원 로직 ─────
-        pipMode = prevPipMode;
-        if (prevCamPos) {
-          if (prevMode === 'walk') {
-            enterWalk(prevCamPos.toArray(), [
-              -Math.sin(prevWalkYaw) * Math.cos(prevWalkPitch),
-              Math.sin(prevWalkPitch),
-              -Math.cos(prevWalkYaw) * Math.cos(prevWalkPitch)
-            ]);
-          } else if (prevMode === 'drone') {
-            enterDrone();
-            viewer.camera.position.copy(prevCamPos);
-          } else if (prevMode === 'free') {
-            enterFree();
-            viewer.camera.position.copy(prevCamPos);
-          } else {
-            goToStart();
-          }
-        } else {
-          goToStart();
-        }
+        goToStart();
 
-        // ★ 온디바이스 2D CAD 도면 자동 추출 및 탑뷰 캡처 실행
-        setTimeout(() => {
+        floorPlanTimer = setTimeout(() => {
           runFloorPlanExtraction();
-          captureTopViewMap();
         }, 800);
 
         let splatCount = 0;
@@ -803,6 +939,7 @@
         setStatus((splatCount > 0
           ? '로드 완료 — splat ' + splatCount.toLocaleString() + '개'
           : '로드 완료') +
+          '\n방향: ' + upSource + ' · 걷기: ' + roomMsg +
           (camsApprox ? '\n촬영 위치를 모델에 정확히 맞추지 못했어요. 필요하면 상단 조정 버튼으로 보정하세요' : ''));
         setTimeout(() => statusEl.classList.add('hidden'), 2500);
       } catch (err) {
@@ -811,15 +948,13 @@
       }
     };
 
-    // ───── Flutter 연동 API ─────
+    // ───── Flutter API ─────
     window.setViewMode = function (m) {
       if (!viewer || !frame) return;
-      if (m === 'drone') {
-        enterDrone();
+      if (m === 'drone' || m === 'free') {
+        enterFree(m === 'drone');
       } else if (m === 'top') {
         enterTopView();
-      } else if (m === 'free') {
-        enterFree();
       } else {
         const look = new THREE_ref.Vector3();
         viewer.camera.getWorldDirection(look);
@@ -836,7 +971,81 @@
     };
     window.getViewMode = () => mode;
 
-    // PIP API 및 모드 제어
+    window.getViewerState = () => ({
+      mode,
+      pipMode,
+      position: viewer ? viewer.camera.position.toArray() : null,
+      yaw: walk.yaw,
+      pitch: walk.pitch,
+      aligned: frame ? frame.aligned : false,
+      cameras: frame ? frame.cams.length : 0,
+    });
+
+    window.resetCamera = function () {
+      if (!viewer || !frame) return;
+      if (mode === 'drone') enterDrone();
+      else if (mode === 'top') enterTopView();
+      else if (mode === 'free') enterFree(true);
+      else goToStart();
+    };
+
+    window.setControlInsets = function (bottom, left) {
+      const b = Math.max(0, Number(bottom) || 0);
+      joyEl.style.top = `calc(100% - ${b + 76}px)`;
+      joyEl.style.left = `${Math.max(0, Number(left) || 0) + 72}px`;
+      document.documentElement.style.setProperty('--hint-bottom', `${b + 150}px`);
+    };
+
+    window.toggleFlipBar = function () {
+      flipBarEl.classList.toggle('shown');
+    };
+
+    window.getWaypoints = function () {
+      if (!frame) return [];
+      const v = window.viewsData;
+      const fromViews = v && Array.isArray(v.path)
+        ? v.path.map((p) => window.nameToIndex[p.name]).filter((i) => i !== undefined)
+        : [];
+      const list = fromViews.length ? fromViews : frame.cams.map((_, i) => i);
+      return list.map((i) => ({ id: i, index: i, position: frame.cams[i].position, hasRotation: true }));
+    };
+
+    window.moveToWaypointIndex = function (index, durationMs = 900) {
+      if (!viewer || !frame || !frame.cams[index]) return false;
+      const target = frame.cams[index];
+      if (mode !== 'walk') enterWalk(target.position, target.forward);
+      const from = { x: walk.pos.x, y: walk.pos.y, z: walk.pos.z, yaw: walk.yaw, pitch: walk.pitch };
+      const to = yawPitchFromForward(target.forward);
+      let dyaw = to.yaw - from.yaw;
+      dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+      const toPitch = Math.max(-1.3, Math.min(1.3, to.pitch));
+      const t0 = performance.now();
+      moving = true;
+      function step(now) {
+        const k = Math.min(1, (now - t0) / durationMs);
+        const e = k * k * (3 - 2 * k);
+        walk.pos.x = from.x + (target.position[0] - from.x) * e;
+        walk.pos.y = from.y + (target.position[1] + eyeLift() - from.y) * e;
+        walk.pos.z = from.z + (target.position[2] - from.z) * e;
+        walk.yaw = from.yaw + dyaw * e;
+        walk.pitch = from.pitch + (toPitch - from.pitch) * e;
+        applyWalkCamera();
+        if (k < 1) requestAnimationFrame(step); else moving = false;
+      }
+      requestAnimationFrame(step);
+      return true;
+    };
+    window.moveToWaypoint = (id, durationMs) => window.moveToWaypointIndex(Number(id), durationMs);
+
+    // ───── PIP API 및 모드 제어 ─────
+    window.setPipCompassAnchor = function (x, top, width, height) {
+      if (![x, top, width, height].every(Number.isFinite) || width <= 0 || height <= 0) return;
+      pipCompassAnchor = { x, top, width, height };
+      document.getElementById('pipContainer').style.setProperty('--pip-tools-top',
+        (top * window.innerHeight / height + 48) + 'px');
+      if (pipMode === 'full') drawPip2DMap();
+    };
+
     window.setPipMode = function (m) {
       if (!['off', 'mini', 'full'].includes(m)) return;
       pipMode = m;
@@ -991,60 +1200,7 @@
       }, { passive: false });
     }
 
-    window.getViewerState = () => ({
-      mode,
-      pipMode,
-      position: viewer ? viewer.camera.position.toArray() : null,
-      yaw: walk.yaw,
-      pitch: walk.pitch,
-      aligned: frame ? frame.aligned : false,
-      cameras: frame ? frame.cams.length : 0,
-    });
-
-    window.resetCamera = function () {
-      if (!viewer || !frame) return;
-      if (mode === 'drone') enterDrone();
-      else if (mode === 'top') enterTopView();
-      else if (mode === 'free') enterFree(true);
-      else goToStart();
-    };
-
-    window.toggleFlipBar = function () {
-      flipBarEl.classList.toggle('shown');
-    };
-
-    window.getWaypoints = function () {
-      if (!frame) return [];
-      return frame.cams.map((c, i) => ({ id: i, index: i, position: c.position, hasRotation: true }));
-    };
-
-    window.moveToWaypointIndex = function (index, durationMs = 900) {
-      if (!viewer || !frame || !frame.cams[index]) return false;
-      const target = frame.cams[index];
-      if (mode !== 'walk') enterWalk(target.position, target.forward);
-      const from = { x: walk.pos.x, y: walk.pos.y, z: walk.pos.z, yaw: walk.yaw, pitch: walk.pitch };
-      const to = yawPitchFromForward(target.forward);
-      let dyaw = to.yaw - from.yaw;
-      dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
-      const toPitch = Math.max(-1.3, Math.min(1.3, to.pitch));
-      const t0 = performance.now();
-      moving = true;
-      function step(now) {
-        const k = Math.min(1, (now - t0) / durationMs);
-        const e = k * k * (3 - 2 * k);
-        walk.pos.x = from.x + (target.position[0] - from.x) * e;
-        walk.pos.y = from.y + (target.position[1] - from.y) * e;
-        walk.pos.z = from.z + (target.position[2] - from.z) * e;
-        walk.yaw = from.yaw + dyaw * e;
-        walk.pitch = from.pitch + (toPitch - from.pitch) * e;
-        applyWalkCamera();
-        if (k < 1) requestAnimationFrame(step); else moving = false;
-      }
-      requestAnimationFrame(step);
-      return true;
-    };
-    window.moveToWaypoint = (id, durationMs) => window.moveToWaypointIndex(Number(id), durationMs);
-
+    // 축 보정 버튼 — 자동 정렬이 틀렸을 때 수동으로(같은 모델 재로드).
     document.querySelectorAll('#flipbar button').forEach((b) => {
       b.addEventListener('click', () => {
         const ax = b.dataset.axis;
@@ -1056,15 +1212,114 @@
       });
     });
 
-    setStatus('자동 로드 중...');
-    (async () => {
-      let cameras = null;
+    // ───── 학습 중 미리보기 (처리 화면, ?mode=preview) ─────
+    let previewPending = null;
+    let previewBusy = false;
+
+    async function loadPreview(plyUrl) {
+      mode = 'preview';
+      walkHintEl.remove();
+      let V = null;
+      try { const r = await fetch('/views.json'); if (r.ok) V = await r.json(); } catch (_) {}
+      let GS;
       try {
-        const res = await fetch('/cameras.json');
-        if (res.ok) cameras = await res.json();
-      } catch (_) {}
-      window.loadModel('/model.ply', cameras);
-    })();
-</script>
+        ({ GS } = await importLibs());
+      } catch (err) {
+        showFallback('3D 뷰어 라이브러리 로드 실패\n\n' + (err && err.message ? err.message : err));
+        return;
+      }
+      const up = (V && Array.isArray(V.cameraUp)) ? V.cameraUp : [0, 1, 0];
+      const target = (V && V.orbit && Array.isArray(V.orbit.target)) ? V.orbit.target
+        : (V && V.start && Array.isArray(V.start.lookAt)) ? V.start.lookAt : [0, 0, 0];
+      let pos = (V && V.start && Array.isArray(V.start.position)) ? V.start.position : [0, 1.5, 3];
+      const back = [pos[0] - target[0], pos[1] - target[1], pos[2] - target[2]];
+      const len = Math.hypot(back[0], back[1], back[2]) || 1;
+      const far = Math.max(len * 1.5, (V && V.orbit && V.orbit.maxDistance) || 0);
+      pos = [target[0] + back[0] / len * far, target[1] + back[1] / len * far, target[2] + back[2] / len * far];
+
+      viewer = new GS.Viewer({
+        cameraUp: up,
+        initialCameraPosition: pos,
+        initialCameraLookAt: target,
+        useBuiltInControls: true,
+        rootElement: document.body,
+        sharedMemoryForWorkers: window.crossOriginIsolated === true,
+        gpuAcceleratedSort: false,
+        halfPrecisionCovariancesOnGPU: true,
+        maxScreenSpaceSplatSize: 512,
+        webXRMode: GS.WebXRMode.None,
+      });
+      viewer.checkForFocalPointChange = () => {};
+      try {
+        await viewer.addSplatScene(plyUrl, {
+          format: GS.SceneFormat.Ply, showLoadingUI: false, splatAlphaRemovalThreshold: 5,
+        });
+      } catch (err) {
+        showFallback('미리보기를 불러오지 못했어요');
+        return;
+      }
+      viewer.start();
+      window.setTheme(themeName);
+      const c = viewer.controls;
+      if (c) {
+        c.target.set(target[0], target[1], target[2]);
+        c.enablePan = false;
+        c.enableDamping = true;
+        c.dampingFactor = 0.08;
+        c.autoRotate = true;
+        c.autoRotateSpeed = 0.9;
+        c.update();
+      }
+      setStatus('미리보기 로드 완료');
+    }
+
+    window.updatePreview = async function (plyUrl) {
+      previewPending = plyUrl;
+      if (previewBusy || !viewer) return;
+      previewBusy = true;
+      try {
+        while (previewPending) {
+          const url = previewPending;
+          previewPending = null;
+          while (viewer.isLoadingOrUnloading && viewer.isLoadingOrUnloading()) {
+            await new Promise((r) => setTimeout(r, 150));
+          }
+          const { GS } = await importLibs();
+          const old = viewer.getSceneCount();
+          await viewer.addSplatScene(url, {
+            format: GS.SceneFormat.Ply, showLoadingUI: false, splatAlphaRemovalThreshold: 5,
+          });
+          while (viewer.isLoadingOrUnloading && viewer.isLoadingOrUnloading()) {
+            await new Promise((r) => setTimeout(r, 100));
+          }
+          if (old > 0) await viewer.removeSplatScenes([...Array(old).keys()], false);
+        }
+      } catch (err) {
+        console.error('[preview] 교체 실패', err);
+      } finally {
+        previewBusy = false;
+      }
+    };
+
+    const pageMode = new URLSearchParams(location.search).get('mode');
+    if (pageMode === 'preview') {
+      loadPreview('/model.ply');
+    } else {
+      setStatus('자동 로드 중...');
+      (async () => {
+        let cameras = null;
+        try {
+          const res = await fetch('/cameras.json');
+          if (res.ok) cameras = await res.json();
+        } catch (_) {}
+        let views = null;
+        try { const r = await fetch('/views.json'); if (r.ok) views = await r.json(); } catch (_) {}
+        try { const r = await fetch('/room.json'); if (r.ok) window.roomData = await r.json(); } catch (_) {}
+        try { const r = await fetch('/poses.json'); if (r.ok) window.posesData = await r.json(); } catch (_) {}
+        window.viewsData = views;
+        window.loadModel('/model.ply', cameras);
+      })();
+    }
+  </script>
 </body>
 </html>
