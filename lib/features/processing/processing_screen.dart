@@ -39,8 +39,7 @@ class _ProcessingScreenState extends State<ProcessingScreen>
     WidgetsBinding.instance.addObserver(this);
     Future.microtask(() {
       if (!mounted) return;
-      final session =
-          context.read<HomeProvider>().getSession(widget.scanId);
+      final session = context.read<HomeProvider>().getSession(widget.scanId);
       _serverId = session?.serverId;
       if (_serverId != null) {
         _processingProvider = context.read<ProcessingProvider>();
@@ -68,27 +67,24 @@ class _ProcessingScreenState extends State<ProcessingScreen>
     final session = homeProvider.getSession(widget.scanId);
     if (session == null) return;
 
-    if (provider.isCompleted &&
-        session.status != ScanStatus.completed) {
-      homeProvider.updateSessionStatus(
-          widget.scanId, ScanStatus.completed);
+    if (provider.isCompleted && session.status != ScanStatus.completed) {
+      homeProvider.updateSessionStatus(widget.scanId, ScanStatus.completed);
       if (provider.modelPath != null) {
-        homeProvider.updateSessionModelPath(
-            widget.scanId, provider.modelPath!);
+        homeProvider.updateSessionModelPath(widget.scanId, provider.modelPath!);
       }
       if (provider.camerasPath != null) {
         homeProvider.updateSessionCamerasPath(
-            widget.scanId, provider.camerasPath!);
+          widget.scanId,
+          provider.camerasPath!,
+        );
       }
       // 현장에서 시작된 스캔이면: 그 공정의 3D 기록으로 자동 등록 + 현장 복귀.
       // (modelPath/camerasPath는 위에서 같은 세션 객체에 이미 반영됨)
       if (session.isProjectScan) {
         _finishProjectScan(session);
       }
-    } else if (provider.isFailed &&
-        session.status != ScanStatus.failed) {
-      homeProvider.updateSessionStatus(
-          widget.scanId, ScanStatus.failed);
+    } else if (provider.isFailed && session.status != ScanStatus.failed) {
+      homeProvider.updateSessionStatus(widget.scanId, ScanStatus.failed);
     }
   }
 
@@ -111,16 +107,26 @@ class _ProcessingScreenState extends State<ProcessingScreen>
     if (projectId == null || modelPath == null) return;
     try {
       final storage = StorageRepository();
-      final modelUrl =
-          await storage.uploadModel(projectId, session.id, File(modelPath));
+      final modelUrl = await storage.uploadModel(
+        projectId,
+        session.id,
+        File(modelPath),
+      );
       String? camerasUrl;
       final cp = session.camerasPath;
       if (cp != null && File(cp).existsSync()) {
-        camerasUrl =
-            await storage.uploadCameras(projectId, session.id, File(cp));
+        camerasUrl = await storage.uploadCameras(
+          projectId,
+          session.id,
+          File(cp),
+        );
       }
-      await projectProvider.setRecordModelUrls(projectId, session.id,
-          modelUrl: modelUrl, camerasUrl: camerasUrl);
+      await projectProvider.setRecordModelUrls(
+        projectId,
+        session.id,
+        modelUrl: modelUrl,
+        camerasUrl: camerasUrl,
+      );
     } catch (e) {
       debugPrint('모델 클라우드 업로드 실패: $e');
     }
@@ -179,19 +185,18 @@ class _ProcessingScreenState extends State<ProcessingScreen>
                   Text(
                     '서버 ID를 찾을 수 없습니다',
                     textAlign: TextAlign.center,
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700),
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   const SizedBox(height: GeckoDimensions.sm),
                   Text(
                     '업로드가 정상적으로 완료되었는지 확인해주세요.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: GeckoColors.textSecondary,
-                          height: 1.5,
-                        ),
+                      color: GeckoColors.textSecondary,
+                      height: 1.5,
+                    ),
                   ),
                 ],
               ),
@@ -242,20 +247,19 @@ class _ProcessingScreenState extends State<ProcessingScreen>
                 provider.isCompleted
                     ? '3D 모델 생성 완료!'
                     : provider.isFailed
-                        ? '처리 실패'
-                        : '3D 모델 생성 중',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w700),
+                    ? '처리 실패'
+                    : '3D 모델 생성 중',
+                style: Theme.of(
+                  context,
+                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
               if (!provider.isCompleted && !provider.isFailed)
                 Text(
                   provider.stageLabel,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: GeckoColors.textSecondary,
-                      ),
+                    color: GeckoColors.textSecondary,
+                  ),
                 ),
               if (!provider.isCompleted &&
                   !provider.isFailed &&
@@ -264,18 +268,18 @@ class _ProcessingScreenState extends State<ProcessingScreen>
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
                     provider.serverMessage!,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: GeckoColors.warning,
-                        ),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: GeckoColors.warning),
                     textAlign: TextAlign.center,
                   ),
                 ),
               if (provider.isFailed && provider.errorMessage != null)
                 Text(
                   provider.errorMessage!,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: GeckoColors.error,
-                      ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(color: GeckoColors.error),
                   textAlign: TextAlign.center,
                 ),
               const SizedBox(height: GeckoDimensions.lg),
@@ -291,13 +295,11 @@ class _ProcessingScreenState extends State<ProcessingScreen>
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      for (int i = 1;
-                          i < ProcessingProvider.stages.length;
-                          i++)
+                      for (int i = 1; i < ProcessingProvider.stages.length; i++)
                         _buildStep(
                           context,
-                          ProcessingProvider.stageLabels[
-                                  ProcessingProvider.stages[i]] ??
+                          ProcessingProvider.stageLabels[ProcessingProvider
+                                  .stages[i]] ??
                               ProcessingProvider.stages[i],
                           provider.isStageCompleted(i),
                           isCurrent: provider.isCurrentStage(i),
@@ -323,15 +325,15 @@ class _ProcessingScreenState extends State<ProcessingScreen>
                     // 다운로드 경로들을 세션에 저장
                     if (provider.modelPath != null) {
                       context.read<HomeProvider>().updateSessionModelPath(
-                            widget.scanId,
-                            provider.modelPath!,
-                          );
+                        widget.scanId,
+                        provider.modelPath!,
+                      );
                     }
                     if (provider.camerasPath != null) {
                       context.read<HomeProvider>().updateSessionCamerasPath(
-                            widget.scanId,
-                            provider.camerasPath!,
-                          );
+                        widget.scanId,
+                        provider.camerasPath!,
+                      );
                     }
                     context.push('/viewer/${widget.scanId}');
                   },
@@ -340,18 +342,19 @@ class _ProcessingScreenState extends State<ProcessingScreen>
                 GeckoPrimaryButton(
                   text: '재시도',
                   icon: Icons.refresh,
-                  onPressed: _serverId != null
-                      ? () => provider.retry(_serverId!, widget.scanId)
-                      : null,
+                  onPressed:
+                      _serverId != null
+                          ? () => provider.retry(_serverId!, widget.scanId)
+                          : null,
                 )
               else ...[
                 Text(
                   '처리가 완료되면 알려드릴게요.\n앱을 닫아도 서버에서 계속 처리됩니다.',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: GeckoColors.textSecondary,
-                        height: 1.5,
-                      ),
+                    color: GeckoColors.textSecondary,
+                    height: 1.5,
+                  ),
                 ),
               ],
             ],
@@ -361,8 +364,12 @@ class _ProcessingScreenState extends State<ProcessingScreen>
     );
   }
 
-  Widget _buildStep(BuildContext context, String label, bool completed,
-      {bool isCurrent = false}) {
+  Widget _buildStep(
+    BuildContext context,
+    String label,
+    bool completed, {
+    bool isCurrent = false,
+  }) {
     final cs = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -372,12 +379,13 @@ class _ProcessingScreenState extends State<ProcessingScreen>
             completed
                 ? Icons.check_circle
                 : isCurrent
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_unchecked,
+                ? Icons.radio_button_checked
+                : Icons.radio_button_unchecked,
             size: 20,
-            color: completed
-                ? GeckoColors.success
-                : isCurrent
+            color:
+                completed
+                    ? GeckoColors.success
+                    : isCurrent
                     ? GeckoColors.primary
                     : cs.onSurface.withValues(alpha: 0.25),
           ),
@@ -385,11 +393,12 @@ class _ProcessingScreenState extends State<ProcessingScreen>
           Text(
             label,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w400,
-                  color: completed || isCurrent
+              fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w400,
+              color:
+                  completed || isCurrent
                       ? null
                       : cs.onSurface.withValues(alpha: 0.45),
-                ),
+            ),
           ),
           if (isCurrent) ...[
             const SizedBox(width: 8),
@@ -466,9 +475,9 @@ class _ProgressHalo extends StatelessWidget {
           Text(
             '${(progress * 100).toInt()}%',
             style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: accent,
-                ),
+              fontWeight: FontWeight.w700,
+              color: accent,
+            ),
           ),
         ],
       ),
@@ -480,10 +489,7 @@ class _DownloadInfoCard extends StatelessWidget {
   final String modelPath;
   final String? camerasPath;
 
-  const _DownloadInfoCard({
-    required this.modelPath,
-    this.camerasPath,
-  });
+  const _DownloadInfoCard({required this.modelPath, this.camerasPath});
 
   @override
   Widget build(BuildContext context) {

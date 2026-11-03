@@ -16,9 +16,15 @@ void main() {
       MultiProvider(
         providers: [
           ChangeNotifierProvider(
-              create: (_) => AuthProvider(
-                  auth: MockFirebaseAuth(), db: FakeFirebaseFirestore())),
-          ChangeNotifierProvider(create: (_) => ThemeProvider(storage: storage)),
+            create:
+                (_) => AuthProvider(
+                  auth: MockFirebaseAuth(),
+                  db: FakeFirebaseFirestore(),
+                ),
+          ),
+          ChangeNotifierProvider(
+            create: (_) => ThemeProvider(storage: storage),
+          ),
         ],
         child: GeckoApp(),
       ),

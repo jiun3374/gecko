@@ -10,8 +10,9 @@ void main() {
   test('save/load/clear current user', () async {
     final s = LocalStorageService();
     expect(await s.loadCurrentUser(), isNull);
-    await s.saveCurrentUser(AppUser(
-        id: 'u1', name: '김고객', email: 'c@d.com', role: UserRole.client));
+    await s.saveCurrentUser(
+      AppUser(id: 'u1', name: '김고객', email: 'c@d.com', role: UserRole.client),
+    );
     final loaded = await s.loadCurrentUser();
     expect(loaded!.name, '김고객');
     expect(loaded.role, UserRole.client);

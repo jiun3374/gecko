@@ -86,10 +86,16 @@ export function rotateVec(q, v) {
 /** three.js 카메라(−z 전방, +y 위) 기준 yaw(+y축 회전)와 pitch. */
 export function yawPitchFromForward(f) {
   const n = normalize(f);
-  return {
-    yaw: Math.atan2(-n[0], -n[2]),
-    pitch: Math.asin(Math.max(-1, Math.min(1, n[1]))),
-  };
+  // 수직 하향/상향 시 singularity(특이점) 방지를 위한 clamp 보정
+  const pitchVal = Math.max(-1, Math.min(1, n[1]));
+  const pitch = Math.asin(pitchVal);
+
+  // 수직 시점(PIP Top-View)에서 n[0], n[2]가 0에 가까워질 때 yaw 연산 수치 안정화
+  let yaw = 0;
+  if (Math.abs(n[0]) > 1e-6 || Math.abs(n[2]) > 1e-6) {
+    yaw = Math.atan2(-n[0], -n[2]);
+  }
+  return { yaw, pitch };
 }
 
 /**
@@ -415,12 +421,26 @@ export function roomToScene(room, cams, frames, { minPairs = 6, maxRmsRatio = 0.
   const fy = Number(room.floor_y);
   const floorY = Number.isFinite(fy) ? applySimilarity(T, [0, fy, 0])[1] : null;
   const y = Number.isFinite(fy) ? fy + 1 : 0;
-  const walls = room.walls.map((w) => {
+  const walls = [];
+  const floorPlanWalls = [];
+  room.walls.forEach((w, i) => {
+    if (!Array.isArray(w) || w.length !== 4 || !w.every(Number.isFinite)) return;
     const p0 = applySimilarity(T, [w[0], y, w[1]]);
     const p1 = applySimilarity(T, [w[2], y, w[3]]);
-    return [p0[0], p0[2], p1[0], p1[2]];
+    if (Math.hypot(p1[0] - p0[0], p1[2] - p0[2]) < 1e-8) return;
+    walls.push([p0[0], p0[2], p1[0], p1[2]]);
+    const rawSource = room.wall_sources?.[i];
+    // 옛 room.json에는 보완 윤곽도 섞여 있으므로 출처를 추정하지 않는다.
+    const source = ['manual', 'ar', 'outline'].includes(rawSource) ? rawSource : 'legacy';
+    const observed = source === 'manual' || source === 'ar';
+    const alignment = Math.max(0, 1 - T.rms / T.spread);
+    floorPlanWalls.push({
+      x1: p0[0], z1: p0[2], x2: p1[0], z2: p1[2], source,
+      confidence: (source === 'manual' ? 1 : source === 'ar' ? 0.85 : 0.3) * alignment,
+      observed, inferred: !observed,
+    });
   });
-  return { floorY, walls, scale: T.s, rmsRatio: T.rms / T.spread };
+  return { floorY, walls, floorPlanWalls, scale: T.s, rmsRatio: T.rms / T.spread };
 }
 
 /** 원(반지름 r)이 벽 선분에 박히지 않게 밀어낸다(벽 따라 미끄러짐). pos 는 [x, y, z], walls 는 XZ 선분. */

@@ -17,22 +17,22 @@ class ScheduleItem {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'startDate': startDate?.toIso8601String(),
-        'endDate': endDate?.toIso8601String(),
-        'status': status.name,
-      };
+    'id': id,
+    'name': name,
+    'startDate': startDate?.toIso8601String(),
+    'endDate': endDate?.toIso8601String(),
+    'status': status.name,
+  };
 
   factory ScheduleItem.fromJson(Map<String, dynamic> j) => ScheduleItem(
-        id: j['id'] as String,
-        name: j['name'] as String,
-        startDate: j['startDate'] == null
+    id: j['id'] as String,
+    name: j['name'] as String,
+    startDate:
+        j['startDate'] == null
             ? null
             : DateTime.parse(j['startDate'] as String),
-        endDate: j['endDate'] == null
-            ? null
-            : DateTime.parse(j['endDate'] as String),
-        status: scheduleStatusFromName(j['status'] as String?),
-      );
+    endDate:
+        j['endDate'] == null ? null : DateTime.parse(j['endDate'] as String),
+    status: scheduleStatusFromName(j['status'] as String?),
+  );
 }

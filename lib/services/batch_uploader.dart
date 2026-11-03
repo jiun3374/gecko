@@ -88,7 +88,7 @@ class BatchUploader {
   }
 
   Future<T> _retry<T>(Future<T> Function() fn) async {
-    for (var attempt = 0;; attempt++) {
+    for (var attempt = 0; ; attempt++) {
       try {
         return await fn();
       } on DioException catch (e) {

@@ -36,7 +36,7 @@ class CoverageView {
 /// 설계: docs/superpowers/specs/2026-09-28-coverage-overlay-design.md
 class CoverageModel {
   CoverageModel({
-    this.minAngleDeg = 3,
+    this.minAngleDeg = 15,
     this.minDistance = 0.2,
     this.maxDistance = 5,
     this.voxelSize = 0.1,
@@ -124,7 +124,11 @@ class CoverageModel {
 
   /// [v] 사진에 [p]가 찍혔으면 카메라→점 단위 방향(월드), 아니면 null.
   List<double>? _seenDirection(CoverageView v, List<double> p) {
-    final rel = [p[0] - v.position[0], p[1] - v.position[1], p[2] - v.position[2]];
+    final rel = [
+      p[0] - v.position[0],
+      p[1] - v.position[1],
+      p[2] - v.position[2],
+    ];
     final c = _rotateInverse(v.rotation, rel);
     final z = -c[2]; // GL 카메라는 −z를 본다
     if (z < minDistance || z > maxDistance) return null;

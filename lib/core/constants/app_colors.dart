@@ -18,6 +18,7 @@ abstract class GeckoColors {
   static const Color roseGold = Color(0xFF2E2C2A);
   static const Color roseGoldLight = Color(0xFF4A4744);
   static const Color roseGoldDark = Color(0xFF1A1918);
+
   /// (구 gold) 이제 블루 포인트.
   static const Color gold = Color(0xFF3B5BFF);
   static const Color goldLight = Color(0xFF6E86FF);
@@ -30,6 +31,7 @@ abstract class GeckoColors {
   static const Color textPrimary = Color(0xFF222222);
   static const Color textSecondary = Color(0xFF888888);
   static const Color divider = Color(0xFFE8E8E8);
+
   /// 카드/입력 보더 (얇은 회색선)
   static const Color border = Color(0xFFE2E2E2);
 
@@ -60,19 +62,11 @@ abstract class GeckoColors {
 
   // ── 그림자: 카드는 보더 위주, 그림자는 거의 없음(전문적 플랫) ──
   static List<BoxShadow> get softShadow => const [
-        BoxShadow(
-          color: Color(0x0A000000),
-          blurRadius: 2,
-          offset: Offset(0, 1),
-        ),
-      ];
+    BoxShadow(color: Color(0x0A000000), blurRadius: 2, offset: Offset(0, 1)),
+  ];
   static List<BoxShadow> get softShadowStrong => const [
-        BoxShadow(
-          color: Color(0x14000000),
-          blurRadius: 12,
-          offset: Offset(0, 4),
-        ),
-      ];
+    BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, 4)),
+  ];
 
   // ── Gradients (플랫 지향 — 그라데이션 최소화) ──
   static const LinearGradient primaryGradient = LinearGradient(

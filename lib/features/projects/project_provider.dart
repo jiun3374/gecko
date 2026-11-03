@@ -35,7 +35,7 @@ class ProjectProvider extends ChangeNotifier {
   bool _isLoading = false;
 
   ProjectProvider({ProjectRepository? repo})
-      : _repo = repo ?? ProjectRepository();
+    : _repo = repo ?? ProjectRepository();
 
   List<Project> get projects => _projects;
   bool get isLoading => _isLoading;
@@ -54,15 +54,20 @@ class ProjectProvider extends ChangeNotifier {
     }
     _isLoading = true;
     notifyListeners();
-    _sub = _repo.streamForMember(uid).listen((list) {
-      _projects = list;
-      _isLoading = false;
-      notifyListeners();
-    }, onError: (e) {
-      debugPrint('프로젝트 스트림 오류: $e');
-      _isLoading = false;
-      notifyListeners();
-    });
+    _sub = _repo
+        .streamForMember(uid)
+        .listen(
+          (list) {
+            _projects = list;
+            _isLoading = false;
+            notifyListeners();
+          },
+          onError: (e) {
+            debugPrint('프로젝트 스트림 오류: $e');
+            _isLoading = false;
+            notifyListeners();
+          },
+        );
   }
 
   /// (호환) 기존 호출부 보존 — 실제 로드는 bindUser가 담당.
@@ -126,7 +131,9 @@ class ProjectProvider extends ChangeNotifier {
   }
 
   Future<void> updateProjectStatus(
-      String projectId, ProjectStatus status) async {
+    String projectId,
+    ProjectStatus status,
+  ) async {
     final project = getProject(projectId);
     if (project == null) return;
     project.status = status;
@@ -137,8 +144,7 @@ class ProjectProvider extends ChangeNotifier {
   Future<void> setThumbnailIfEmpty(String projectId, String path) async {
     final project = getProject(projectId);
     if (project == null) return;
-    if (project.thumbnailPath != null &&
-        project.thumbnailPath!.isNotEmpty) {
+    if (project.thumbnailPath != null && project.thumbnailPath!.isNotEmpty) {
       return;
     }
     project.thumbnailPath = path;
@@ -169,7 +175,10 @@ class ProjectProvider extends ChangeNotifier {
   }
 
   Future<void> renameStage(
-      String projectId, String stageId, String name) async {
+    String projectId,
+    String stageId,
+    String name,
+  ) async {
     final stage = _findStage(projectId, stageId);
     if (stage == null) return;
     stage.name = name;
@@ -177,7 +186,10 @@ class ProjectProvider extends ChangeNotifier {
   }
 
   Future<void> setStageCompleted(
-      String projectId, String stageId, bool completed) async {
+    String projectId,
+    String stageId,
+    bool completed,
+  ) async {
     final stage = _findStage(projectId, stageId);
     if (stage == null) return;
     stage.completedAt = completed ? DateTime.now() : null;
@@ -194,7 +206,10 @@ class ProjectProvider extends ChangeNotifier {
   // ── 기록(SiteRecord) ──
 
   Future<void> addRecord(
-      String projectId, String stageId, SiteRecord record) async {
+    String projectId,
+    String stageId,
+    SiteRecord record,
+  ) async {
     final stage = _findStage(projectId, stageId);
     if (stage == null) return;
     stage.records.add(record);
@@ -223,8 +238,7 @@ class ProjectProvider extends ChangeNotifier {
     final project = getProject(session.projectId!);
     if (project == null) return false;
     // 이미 등록된 기록인지 (id == session.id)
-    final already =
-        project.allRecords.any((r) => r.id == session.id);
+    final already = project.allRecords.any((r) => r.id == session.id);
     if (already) return false;
     final stage = _findStage(session.projectId!, session.stageId!);
     if (stage == null) return false;
@@ -233,9 +247,7 @@ class ProjectProvider extends ChangeNotifier {
       (p) => p.name == session.recordPhase,
       orElse: () => RecordPhase.during,
     );
-    stage.records.add(
-      SiteRecord.fromScanSession(session, phase: phase),
-    );
+    stage.records.add(SiteRecord.fromScanSession(session, phase: phase));
     await _persist(session.projectId!);
     return true;
   }
@@ -255,8 +267,12 @@ class ProjectProvider extends ChangeNotifier {
   }
 
   /// 기록의 클라우드 모델 URL 설정(스캔 결과 Storage 업로드 후).
-  Future<void> setRecordModelUrls(String projectId, String recordId,
-      {String? modelUrl, String? camerasUrl}) async {
+  Future<void> setRecordModelUrls(
+    String projectId,
+    String recordId, {
+    String? modelUrl,
+    String? camerasUrl,
+  }) async {
     final project = getProject(projectId);
     if (project == null) return;
     for (final stage in project.stages) {
@@ -298,10 +314,13 @@ class ProjectProvider extends ChangeNotifier {
 
   /// 최근 활동 피드(현재는 현장 생성 시각 기반 — 백엔드 활동로그는 2차).
   List<ActivityItem> recentActivity({int limit = 5}) {
-    final items = _projects
-        .map((p) => ActivityItem(title: '${p.name} 현장 등록됨', at: p.createdAt))
-        .toList()
-      ..sort((a, b) => b.at.compareTo(a.at));
+    final items =
+        _projects
+            .map(
+              (p) => ActivityItem(title: '${p.name} 현장 등록됨', at: p.createdAt),
+            )
+            .toList()
+          ..sort((a, b) => b.at.compareTo(a.at));
     return items.take(limit).toList();
   }
 
@@ -332,8 +351,11 @@ class ProjectProvider extends ChangeNotifier {
 
   // ── 예산/일정 (관리) ──
 
-  Future<void> setBudgetCategory(String projectId, BudgetCategory c,
-      {int? index}) async {
+  Future<void> setBudgetCategory(
+    String projectId,
+    BudgetCategory c, {
+    int? index,
+  }) async {
     final p = getProject(projectId);
     if (p == null) return;
     if (index == null) {
@@ -389,29 +411,33 @@ class ProjectProvider extends ChangeNotifier {
     if (p.scheduleItems.isEmpty) {
       p.scheduleItems.addAll([
         ScheduleItem(
-            id: _uuid.v4(),
-            name: '기초 공사',
-            status: ScheduleStatus.completed,
-            startDate: DateTime(2025, 3, 1),
-            endDate: DateTime(2025, 3, 21)),
+          id: _uuid.v4(),
+          name: '기초 공사',
+          status: ScheduleStatus.completed,
+          startDate: DateTime(2025, 3, 1),
+          endDate: DateTime(2025, 3, 21),
+        ),
         ScheduleItem(
-            id: _uuid.v4(),
-            name: '골조 공사',
-            status: ScheduleStatus.inProgress,
-            startDate: DateTime(2025, 3, 22),
-            endDate: DateTime(2025, 4, 18)),
+          id: _uuid.v4(),
+          name: '골조 공사',
+          status: ScheduleStatus.inProgress,
+          startDate: DateTime(2025, 3, 22),
+          endDate: DateTime(2025, 4, 18),
+        ),
         ScheduleItem(
-            id: _uuid.v4(),
-            name: '전기·배관 공사',
-            status: ScheduleStatus.planned,
-            startDate: DateTime(2025, 4, 19),
-            endDate: DateTime(2025, 5, 9)),
+          id: _uuid.v4(),
+          name: '전기·배관 공사',
+          status: ScheduleStatus.planned,
+          startDate: DateTime(2025, 4, 19),
+          endDate: DateTime(2025, 5, 9),
+        ),
         ScheduleItem(
-            id: _uuid.v4(),
-            name: '내장 마감',
-            status: ScheduleStatus.planned,
-            startDate: DateTime(2025, 5, 10),
-            endDate: DateTime(2025, 6, 6)),
+          id: _uuid.v4(),
+          name: '내장 마감',
+          status: ScheduleStatus.planned,
+          startDate: DateTime(2025, 5, 10),
+          endDate: DateTime(2025, 6, 6),
+        ),
       ]);
       changed = true;
     }
@@ -455,14 +481,16 @@ class ProjectProvider extends ChangeNotifier {
     final items = <CommItem>[
       for (final a in p.alerts)
         CommItem(
-            title: '${a.stageName} 알림',
-            subtitle: '${a.target.label} · 전송 완료',
-            at: a.sentAt),
+          title: '${a.stageName} 알림',
+          subtitle: '${a.target.label} · 전송 완료',
+          at: a.sentAt,
+        ),
       for (final r in p.reports)
         CommItem(
-            title: '${r.title} 생성',
-            subtitle: '${r.format} · 저장 완료',
-            at: r.createdAt),
+          title: '${r.title} 생성',
+          subtitle: '${r.format} · 저장 완료',
+          at: r.createdAt,
+        ),
     ]..sort((x, y) => y.at.compareTo(x.at));
     return items;
   }
@@ -473,8 +501,11 @@ class CommItem {
   final String title;
   final String subtitle;
   final DateTime at;
-  const CommItem(
-      {required this.title, required this.subtitle, required this.at});
+  const CommItem({
+    required this.title,
+    required this.subtitle,
+    required this.at,
+  });
 }
 
 /// 최근 활동 피드 항목.

@@ -81,32 +81,33 @@ class CoverageFrame {
   }
 
   CoverageFrame withSegment(int value) => CoverageFrame(
-        mode: mode,
-        cols: cols,
-        rows: rows,
-        world: world,
-        screen: screen,
-        depth: depth,
-        position: position,
-        rotation: rotation,
-        timestampNs: timestampNs,
-        segment: value,
-      );
+    mode: mode,
+    cols: cols,
+    rows: rows,
+    world: world,
+    screen: screen,
+    depth: depth,
+    position: position,
+    rotation: rotation,
+    timestampNs: timestampNs,
+    segment: value,
+  );
 
   factory CoverageFrame.fromMap(Map<dynamic, dynamic> m) {
     final cols = (m['cols'] as num?)?.toInt() ?? 0;
     final rows = (m['rows'] as num?)?.toInt() ?? 0;
-    final depth = m['depth'] == null
-        ? null
-        : DepthGrid(
-            fx: (m['depthFx'] as num).toDouble(),
-            fy: (m['depthFy'] as num).toDouble(),
-            cx: (m['depthCx'] as num).toDouble(),
-            cy: (m['depthCy'] as num).toDouble(),
-            cols: cols,
-            rows: rows,
-            meters: _floats(m['depth']),
-          );
+    final depth =
+        m['depth'] == null
+            ? null
+            : DepthGrid(
+              fx: (m['depthFx'] as num).toDouble(),
+              fy: (m['depthFy'] as num).toDouble(),
+              cx: (m['depthCx'] as num).toDouble(),
+              cy: (m['depthCy'] as num).toDouble(),
+              cols: cols,
+              rows: rows,
+              meters: _floats(m['depth']),
+            );
     return CoverageFrame(
       mode: (m['mode'] as String?) ?? 'depth',
       cols: cols,

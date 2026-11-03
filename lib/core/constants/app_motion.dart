@@ -13,8 +13,10 @@ abstract class GeckoMotion {
   // ── Curve ──
   /// 기본 진입/이동 (부드럽게 감속)
   static const Curve standard = Curves.easeOutCubic;
+
   /// 강조 진입 (살짝 오버슈트 — 카드/버튼 등장)
   static const Curve emphasized = Curves.easeOutBack;
+
   /// 페이드 전용
   static const Curve fade = Curves.easeOut;
 

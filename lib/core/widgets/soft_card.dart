@@ -43,19 +43,21 @@ class _SoftCardState extends State<SoftCard> {
     final surface = widget.color ?? Theme.of(context).colorScheme.surface;
 
     // 라이트: 화이트 + 얇은 보더(플랫, 그림자 없음). 다크: 글래스.
-    final List<BoxShadow> shadows = isDark
-        ? <BoxShadow>[
-            BoxShadow(
-              color: Colors.black.withValues(alpha: _pressed ? 0.18 : 0.28),
-              blurRadius: _pressed ? 12 : 22,
-              offset: Offset(0, _pressed ? 4 : 10),
-            ),
-          ]
-        : const <BoxShadow>[];
+    final List<BoxShadow> shadows =
+        isDark
+            ? <BoxShadow>[
+              BoxShadow(
+                color: Colors.black.withValues(alpha: _pressed ? 0.18 : 0.28),
+                blurRadius: _pressed ? 12 : 22,
+                offset: Offset(0, _pressed ? 4 : 10),
+              ),
+            ]
+            : const <BoxShadow>[];
 
-    final border = isDark
-        ? Border.all(color: GeckoColors.glassBorder)
-        : Border.all(color: GeckoColors.border, width: 1);
+    final border =
+        isDark
+            ? Border.all(color: GeckoColors.glassBorder)
+            : Border.all(color: GeckoColors.border, width: 1);
 
     final pressedOverlay =
         !isDark && _pressed ? GeckoColors.surfaceVariant : surface;

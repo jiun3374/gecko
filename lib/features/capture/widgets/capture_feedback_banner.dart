@@ -80,11 +80,13 @@ class CaptureFeedbackBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final useMessage = error == null && message != null && !_blocking.contains(feedback);
+    final useMessage =
+        error == null && message != null && !_blocking.contains(feedback);
     final text = error ?? (useMessage ? message! : feedbackMessage(feedback));
-    final tone = error != null
-        ? GeckoColors.error
-        : useMessage
+    final tone =
+        error != null
+            ? GeckoColors.error
+            : useMessage
             ? GeckoColors.info
             : _tone(feedback);
     return AnimatedSwitcher(
@@ -92,7 +94,9 @@ class CaptureFeedbackBanner extends StatelessWidget {
       child: Container(
         key: ValueKey(text),
         padding: const EdgeInsets.symmetric(
-            horizontal: GeckoDimensions.md, vertical: 10),
+          horizontal: GeckoDimensions.md,
+          vertical: 10,
+        ),
         decoration: BoxDecoration(
           color: GeckoColors.darkBackground.withValues(alpha: 0.72),
           borderRadius: BorderRadius.circular(GeckoDimensions.radiusLg),

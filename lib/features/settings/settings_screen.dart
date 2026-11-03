@@ -94,55 +94,60 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _showServerUrlDialog({bool forOurs = false}) {
-    final controller =
-        TextEditingController(text: forOurs ? (_ourServerUrl ?? '') : _serverUrl);
+    final controller = TextEditingController(
+      text: forOurs ? (_ourServerUrl ?? '') : _serverUrl,
+    );
 
     showGeckoDialog(
       context: context,
-      builder: (ctx) => GeckoDialog(
-        title: forOurs ? '우리 서버 주소' : '서버 주소 변경',
-        icon: Icons.dns_outlined,
-        iconColor: GeckoColors.roseGold,
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              forOurs
-                  ? '오라클 서버 주소 또는 같은 와이파이의 노트북 IP:포트를 입력하세요.'
-                  : '서버팀에게 받은 IP 주소와 포트를 입력하세요.',
-              style: TextStyle(
-                fontSize: 13,
-                color:
-                    Theme.of(ctx).colorScheme.onSurface.withValues(alpha: 0.6),
-              ),
+      builder:
+          (ctx) => GeckoDialog(
+            title: forOurs ? '우리 서버 주소' : '서버 주소 변경',
+            icon: Icons.dns_outlined,
+            iconColor: GeckoColors.roseGold,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  forOurs
+                      ? '오라클 서버 주소 또는 같은 와이파이의 노트북 IP:포트를 입력하세요.'
+                      : '서버팀에게 받은 IP 주소와 포트를 입력하세요.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Theme.of(
+                      ctx,
+                    ).colorScheme.onSurface.withValues(alpha: 0.6),
+                  ),
+                ),
+                const SizedBox(height: GeckoDimensions.sm),
+                TextField(
+                  controller: controller,
+                  autofocus: true,
+                  keyboardType: TextInputType.url,
+                  decoration: InputDecoration(
+                    hintText:
+                        forOurs
+                            ? 'http://192.168.0.10:8000'
+                            : 'https://xxx.trycloudflare.com',
+                    prefixIcon: const Icon(Icons.dns_outlined),
+                  ),
+                  onSubmitted:
+                      (_) => _saveUrl(ctx, controller, forOurs: forOurs),
+                ),
+              ],
             ),
-            const SizedBox(height: GeckoDimensions.sm),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              keyboardType: TextInputType.url,
-              decoration: InputDecoration(
-                hintText: forOurs
-                    ? 'http://192.168.0.10:8000'
-                    : 'https://xxx.trycloudflare.com',
-                prefixIcon: const Icon(Icons.dns_outlined),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('취소'),
               ),
-              onSubmitted: (_) => _saveUrl(ctx, controller, forOurs: forOurs),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('취소'),
+              FilledButton(
+                onPressed: () => _saveUrl(ctx, controller, forOurs: forOurs),
+                child: const Text('저장'),
+              ),
+            ],
           ),
-          FilledButton(
-            onPressed: () => _saveUrl(ctx, controller, forOurs: forOurs),
-            child: const Text('저장'),
-          ),
-        ],
-      ),
     );
   }
 
@@ -166,9 +171,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     await _applyUrl(normalized);
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('서버 주소가 변경되었습니다')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('서버 주소가 변경되었습니다')));
     }
   }
 
@@ -239,7 +244,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _buildServerToggle() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-          GeckoDimensions.md, GeckoDimensions.sm, GeckoDimensions.md, GeckoDimensions.sm),
+        GeckoDimensions.md,
+        GeckoDimensions.sm,
+        GeckoDimensions.md,
+        GeckoDimensions.sm,
+      ),
       child: SegmentedButton<String>(
         segments: const [
           ButtonSegment(
@@ -275,33 +284,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final provider = context.read<ThemeProvider>();
     showGeckoDialog(
       context: context,
-      builder: (ctx) => GeckoDialog(
-        title: '테마',
-        icon: Icons.brightness_6_outlined,
-        iconColor: GeckoColors.roseGold,
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final mode in ThemeMode.values)
-              ListTile(
-                title: Text(_themeModeLabel(mode)),
-                trailing: provider.mode == mode
-                    ? Icon(Icons.check, color: Theme.of(ctx).colorScheme.primary)
-                    : null,
-                onTap: () {
-                  provider.setMode(mode);
-                  Navigator.pop(ctx);
-                },
+      builder:
+          (ctx) => GeckoDialog(
+            title: '테마',
+            icon: Icons.brightness_6_outlined,
+            iconColor: GeckoColors.roseGold,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final mode in ThemeMode.values)
+                  ListTile(
+                    title: Text(_themeModeLabel(mode)),
+                    trailing:
+                        provider.mode == mode
+                            ? Icon(
+                              Icons.check,
+                              color: Theme.of(ctx).colorScheme.primary,
+                            )
+                            : null,
+                    onTap: () {
+                      provider.setMode(mode);
+                      Navigator.pop(ctx);
+                    },
+                  ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('닫기'),
               ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('닫기'),
+            ],
           ),
-        ],
-      ),
     );
   }
 
@@ -313,10 +327,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: ListView(
           padding: const EdgeInsets.all(GeckoDimensions.pagePadding),
           children: [
-            FadeSlideIn(
-              index: 0,
-              child: _buildAccountSection(),
-            ),
+            FadeSlideIn(index: 0, child: _buildAccountSection()),
             const SizedBox(height: GeckoDimensions.md),
             FadeSlideIn(
               index: 1,
@@ -326,7 +337,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: Icons.dns_outlined,
                   title: _serverTarget == 'ours' ? '우리 서버 주소' : '서버팀 주소',
                   subtitle: _serverUrl,
-                  onTap: () => _showServerUrlDialog(forOurs: _serverTarget == 'ours'),
+                  onTap:
+                      () => _showServerUrlDialog(
+                        forOurs: _serverTarget == 'ours',
+                      ),
                 ),
                 _buildSettingTile(
                   icon: Icons.tune,
@@ -345,7 +359,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 _buildSettingTile(
                   icon: Icons.brightness_6_outlined,
                   title: '테마',
-                  subtitle: _themeModeLabel(context.watch<ThemeProvider>().mode),
+                  subtitle: _themeModeLabel(
+                    context.watch<ThemeProvider>().mode,
+                  ),
                   onTap: _showThemeDialog,
                 ),
               ]),
@@ -409,34 +425,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final auth = context.read<AuthProvider>();
     showGeckoDialog(
       context: context,
-      builder: (ctx) => GeckoDialog(
-        title: '역할 전환',
-        icon: Icons.swap_horiz,
-        iconColor: GeckoColors.roseGold,
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final r in UserRole.values)
-              ListTile(
-                title: Text(r.label),
-                trailing: auth.currentUser?.role == r
-                    ? Icon(Icons.check,
-                        color: Theme.of(ctx).colorScheme.primary)
-                    : null,
-                onTap: () {
-                  auth.switchRole(r);
-                  Navigator.pop(ctx);
-                },
+      builder:
+          (ctx) => GeckoDialog(
+            title: '역할 전환',
+            icon: Icons.swap_horiz,
+            iconColor: GeckoColors.roseGold,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final r in UserRole.values)
+                  ListTile(
+                    title: Text(r.label),
+                    trailing:
+                        auth.currentUser?.role == r
+                            ? Icon(
+                              Icons.check,
+                              color: Theme.of(ctx).colorScheme.primary,
+                            )
+                            : null,
+                    onTap: () {
+                      auth.switchRole(r);
+                      Navigator.pop(ctx);
+                    },
+                  ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('닫기'),
               ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('닫기'),
+            ],
           ),
-        ],
-      ),
     );
   }
 
@@ -465,10 +485,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
         ),
-        SoftCard(
-          padding: EdgeInsets.zero,
-          child: Column(children: children),
-        ),
+        SoftCard(padding: EdgeInsets.zero, child: Column(children: children)),
       ],
     );
   }
@@ -492,10 +509,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       title: Text(title, style: const TextStyle(fontSize: 15)),
       subtitle: Text(subtitle, style: const TextStyle(fontSize: 13)),
-      trailing: onTap != null
-          ? Icon(Icons.chevron_right,
-              color: cs.onSurface.withValues(alpha: 0.4))
-          : null,
+      trailing:
+          onTap != null
+              ? Icon(
+                Icons.chevron_right,
+                color: cs.onSurface.withValues(alpha: 0.4),
+              )
+              : null,
       onTap: onTap,
     );
   }

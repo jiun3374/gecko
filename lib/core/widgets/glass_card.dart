@@ -29,8 +29,8 @@ class GlassCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fill = tint ??
-        (strong ? GeckoColors.glassFillStrong : GeckoColors.glassFill);
+    final fill =
+        tint ?? (strong ? GeckoColors.glassFillStrong : GeckoColors.glassFill);
     final border =
         strong ? GeckoColors.glassBorderStrong : GeckoColors.glassBorder;
 
@@ -79,11 +79,7 @@ class GlassBackdrop extends StatelessWidget {
   final Widget child;
   final bool showGlows;
 
-  const GlassBackdrop({
-    super.key,
-    required this.child,
-    this.showGlows = true,
-  });
+  const GlassBackdrop({super.key, required this.child, this.showGlows = true});
 
   @override
   Widget build(BuildContext context) {
@@ -131,11 +127,7 @@ class GeckoBackdrop extends StatelessWidget {
   final Widget child;
   final bool showGlows;
 
-  const GeckoBackdrop({
-    super.key,
-    required this.child,
-    this.showGlows = true,
-  });
+  const GeckoBackdrop({super.key, required this.child, this.showGlows = true});
 
   @override
   Widget build(BuildContext context) {

@@ -257,6 +257,35 @@ void main() {
       expect(api.rooms.last.length, 1, reason: '2개면 한 변');
     });
 
+    test('모서리를 찍고 촬영을 시작하면 벽 안내가 켜지고 사진마다 벽 칸이 찬다', () async {
+      final p = makeGuided();
+      await p.start('s1');
+      await api.emit(0, pos: [0, 1.4, 0]);
+      api.planes.add(ArPlaneSet([
+        ArPlane(
+          id: 1,
+          kind: 'floor',
+          center: const [0, 0, 0],
+          normal: const [0, 1, 0],
+          polygon: Float32List.fromList([-2, 0, -1.5, 2, 0, -1.5, 2, 0, 1.5, -2, 0, 1.5]),
+        ),
+      ], 1, 0));
+      await FakeArApi.settle();
+      for (final c in [[-2.0, -1.5], [2.0, -1.5], [2.0, 1.5], [-2.0, 1.5]]) {
+        api.nextHit = ArHit([c[0], 0, c[1]], 'floor');
+        expect(await p.addCornerAtCenter(), isTrue);
+      }
+      p.startCapture();
+      expect(p.wallGuide, isNotNull);
+      expect(p.wallGuide!.wallCount, 4);
+      // 방 가운데서 −z(벽 1)를 보고 멈춤 → 찍힘 → 벽 0 의 칸 하나
+      await api.emit(1, pos: [0, 1.4, 0]);
+      expect(p.photoCount, 1);
+      expect(p.wallGuide!.doneCount(0), 1);
+      expect(p.wallHint, isNotNull);
+      expect(p.wallHint!.wall, 0);
+    });
+
     test('방을 못 찾아도 바로 촬영 시작 가능', () async {
       final p = makeGuided();
       await p.start('s1');

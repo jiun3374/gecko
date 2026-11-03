@@ -27,8 +27,10 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submit() async {
-    final err =
-        await context.read<AuthProvider>().logIn(_email.text.trim(), _pw.text);
+    final err = await context.read<AuthProvider>().logIn(
+      _email.text.trim(),
+      _pw.text,
+    );
     if (!mounted) return;
     if (err == null) {
       context.go('/shell');
@@ -46,23 +48,28 @@ class _LoginScreenState extends State<LoginScreen> {
           padding: const EdgeInsets.all(GeckoDimensions.lg),
           children: [
             const SizedBox(height: GeckoDimensions.md),
-            Text('시공 관리 서비스에 접속하세요',
-                style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              '시공 관리 서비스에 접속하세요',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             const SizedBox(height: GeckoDimensions.lg),
             TextField(
-                controller: _email,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(labelText: '이메일')),
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(labelText: '이메일'),
+            ),
             const SizedBox(height: GeckoDimensions.sm),
             TextField(
-                controller: _pw,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: '비밀번호')),
+              controller: _pw,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: '비밀번호'),
+            ),
             if (_error != null) ...[
               const SizedBox(height: GeckoDimensions.sm),
-              Text(_error!,
-                  style:
-                      TextStyle(color: Theme.of(context).colorScheme.error)),
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ],
             const SizedBox(height: GeckoDimensions.lg),
             GeckoPrimaryButton(text: '로그인', onPressed: _submit),

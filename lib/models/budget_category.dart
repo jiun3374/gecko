@@ -4,16 +4,23 @@ class BudgetCategory {
   int spent;
   int total;
 
-  BudgetCategory({required this.name, required this.spent, required this.total});
+  BudgetCategory({
+    required this.name,
+    required this.spent,
+    required this.total,
+  });
 
   int get remaining => total - spent;
   bool get over => spent > total;
 
-  Map<String, dynamic> toJson() =>
-      {'name': name, 'spent': spent, 'total': total};
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'spent': spent,
+    'total': total,
+  };
   factory BudgetCategory.fromJson(Map<String, dynamic> j) => BudgetCategory(
-        name: j['name'] as String,
-        spent: (j['spent'] as num).toInt(),
-        total: (j['total'] as num).toInt(),
-      );
+    name: j['name'] as String,
+    spent: (j['spent'] as num).toInt(),
+    total: (j['total'] as num).toInt(),
+  );
 }

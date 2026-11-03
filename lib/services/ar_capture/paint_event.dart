@@ -19,8 +19,8 @@ class PaintStats {
   double get ratio => total == 0 ? 0 : done / total;
 
   factory PaintStats.fromMap(Map<dynamic, dynamic> m) => PaintStats(
-        (m['total'] as num?)?.toInt() ?? 0,
-        (m['done'] as num?)?.toInt() ?? 0,
-        (m['segment'] as num?)?.toInt() ?? 0,
-      );
+    (m['total'] as num?)?.toInt() ?? 0,
+    (m['done'] as num?)?.toInt() ?? 0,
+    (m['segment'] as num?)?.toInt() ?? 0,
+  );
 }

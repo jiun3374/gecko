@@ -12,8 +12,11 @@ class RecordingAdapter implements HttpClientAdapter {
   final requests = <RequestOptions>[];
 
   @override
-  Future<ResponseBody> fetch(RequestOptions options,
-      Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
     requests.add(options);
     await requestStream?.drain<void>();
     return ResponseBody.fromString(
@@ -50,9 +53,14 @@ void main() {
     expect(req.path, '/jobs/images');
     final form = req.data as FormData;
     expect(form.files.map((e) => e.key), ['files', 'files']);
-    expect(form.files.map((e) => e.value.filename),
-        ['photo_001.jpg', 'photo_002.jpg']);
-    expect(form.fields.map((e) => e.key), containsAll(['trainer', 'iterations']));
+    expect(form.files.map((e) => e.value.filename), [
+      'photo_001.jpg',
+      'photo_002.jpg',
+    ]);
+    expect(
+      form.fields.map((e) => e.key),
+      containsAll(['trainer', 'iterations']),
+    );
   });
 
   test('영상 업로드는 그대로 POST /jobs, file 필드 1개', () async {

@@ -26,13 +26,14 @@ class DemoDetailScreen extends StatelessWidget {
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.share_outlined,
-                color: GeckoColors.glassText),
+            icon: const Icon(
+              Icons.share_outlined,
+              color: GeckoColors.glassText,
+            ),
             onPressed: () {},
           ),
           IconButton(
-            icon: const Icon(Icons.more_vert,
-                color: GeckoColors.glassText),
+            icon: const Icon(Icons.more_vert, color: GeckoColors.glassText),
             onPressed: () {},
           ),
         ],
@@ -88,11 +89,8 @@ class DemoDetailScreen extends StatelessWidget {
               ),
               Container(
                 decoration: BoxDecoration(
-                  borderRadius:
-                      BorderRadius.circular(GeckoDimensions.radiusLg),
-                  border: Border.all(
-                    color: GeckoColors.glassBorderStrong,
-                  ),
+                  borderRadius: BorderRadius.circular(GeckoDimensions.radiusLg),
+                  border: Border.all(color: GeckoColors.glassBorderStrong),
                 ),
               ),
               Positioned(
@@ -106,7 +104,8 @@ class DemoDetailScreen extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.55),
                     borderRadius: BorderRadius.circular(
-                        GeckoDimensions.radiusSm),
+                      GeckoDimensions.radiusSm,
+                    ),
                     border: Border.all(
                       color: Colors.white.withValues(alpha: 0.15),
                     ),
@@ -114,8 +113,7 @@ class DemoDetailScreen extends StatelessWidget {
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.zoom_in,
-                          color: Colors.white, size: 14),
+                      Icon(Icons.zoom_in, color: Colors.white, size: 14),
                       SizedBox(width: 4),
                       Text(
                         '크게 보기',
@@ -185,15 +183,9 @@ class DemoDetailScreen extends StatelessWidget {
       child: Column(
         children: const [
           _StageRow(label: '업로드', duration: '12s', done: true),
-          _StageRow(
-              label: '전처리 (프레임 추출)', duration: '08s', done: true),
-          _StageRow(
-              label: '학습 (3,000 iter)', duration: '01m 47s', done: true),
-          _StageRow(
-              label: 'PLY 추출',
-              duration: '04s',
-              done: true,
-              isLast: true),
+          _StageRow(label: '전처리 (프레임 추출)', duration: '08s', done: true),
+          _StageRow(label: '학습 (3,000 iter)', duration: '01m 47s', done: true),
+          _StageRow(label: 'PLY 추출', duration: '04s', done: true, isLast: true),
         ],
       ),
     );
@@ -205,8 +197,8 @@ class DemoDetailScreen extends StatelessWidget {
         opaque: false,
         barrierColor: Colors.black,
         pageBuilder: (_, __, ___) => const _FullscreenPhoto(),
-        transitionsBuilder: (_, anim, __, child) =>
-            FadeTransition(opacity: anim, child: child),
+        transitionsBuilder:
+            (_, anim, __, child) => FadeTransition(opacity: anim, child: child),
       ),
     );
   }
@@ -341,9 +333,8 @@ class _StageRow extends StatelessWidget {
             Icon(
               done ? Icons.check_circle : Icons.radio_button_unchecked,
               size: 18,
-              color: done
-                  ? GeckoColors.primaryLight
-                  : GeckoColors.glassTextMuted,
+              color:
+                  done ? GeckoColors.primaryLight : GeckoColors.glassTextMuted,
             ),
             const SizedBox(width: 10),
             Expanded(

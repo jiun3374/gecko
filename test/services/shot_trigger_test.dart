@@ -14,16 +14,15 @@ ArPoseEvent ev(
   double? light = 0.5,
   int segment = 0,
   int? features = 200,
-}) =>
-    ArPoseEvent(
-      tracking: tracking ? ArTracking.tracking : ArTracking.paused,
-      position: pos,
-      rotation: rot,
-      lightIntensity: light,
-      timestampNs: (tSec * _sec).round(),
-      segment: segment,
-      featureCount: features,
-    );
+}) => ArPoseEvent(
+  tracking: tracking ? ArTracking.tracking : ArTracking.paused,
+  position: pos,
+  rotation: rot,
+  lightIntensity: light,
+  timestampNs: (tSec * _sec).round(),
+  segment: segment,
+  featureCount: features,
+);
 
 /// Y축 회전 쿼터니언 (도)
 List<double> yaw(double deg) {
@@ -41,11 +40,20 @@ bool holdStill(
   int segment = 0,
 }) {
   for (var i = 0; i <= 9; i++) {
-    final e = ev(from + i / 30, pos: pos, rot: rot, features: features, segment: segment);
+    final e = ev(
+      from + i / 30,
+      pos: pos,
+      rot: rot,
+      features: features,
+      segment: segment,
+    );
     final d = t.evaluate(e);
     if (d.shoot) {
       t.recordShot(
-          position: e.position, rotation: e.rotation, timestampNs: e.timestampNs);
+        position: e.position,
+        rotation: e.rotation,
+        timestampNs: e.timestampNs,
+      );
       return true;
     }
   }
@@ -85,7 +93,10 @@ void main() {
       final d = t.evaluate(ev(i / 30, rot: yaw(i / 3)));
       expect(d.shoot, isFalse, reason: 'i=$i');
     }
-    expect(t.evaluate(ev(1.0, rot: yaw(10))).feedback, CaptureFeedback.holdStill);
+    expect(
+      t.evaluate(ev(1.0, rot: yaw(10))).feedback,
+      CaptureFeedback.holdStill,
+    );
   });
 
   test('팔로 한 뼘(12cm) 옮기고 멈추면 찍고, 5cm면 멈춰도 안 찍는다', () {
@@ -125,8 +136,10 @@ void main() {
         for (var k = 1; k <= 30; k++) {
           final r = ev(i / 30 + k / 30);
           if (t.evaluate(r).shoot) {
-            expect(r.timestampNs - e.timestampNs,
-                greaterThanOrEqualTo(400000000));
+            expect(
+              r.timestampNs - e.timestampNs,
+              greaterThanOrEqualTo(400000000),
+            );
             return;
           }
         }
@@ -139,16 +152,23 @@ void main() {
   test('트래킹이 끊기면 trackingLost, 10초 넘으면 trackingLostLong', () {
     final t = ShotTrigger();
     expect(holdStill(t, 0), isTrue);
-    expect(t.evaluate(ev(1, tracking: false)).feedback,
-        CaptureFeedback.trackingLost);
-    expect(t.evaluate(ev(11.5, tracking: false)).feedback,
-        CaptureFeedback.trackingLostLong);
+    expect(
+      t.evaluate(ev(1, tracking: false)).feedback,
+      CaptureFeedback.trackingLost,
+    );
+    expect(
+      t.evaluate(ev(11.5, tracking: false)).feedback,
+      CaptureFeedback.trackingLostLong,
+    );
   });
 
   test('어두우면 tooDark, 밝기 null은 통과', () {
     final t = ShotTrigger();
     expect(t.evaluate(ev(0, light: 0.05)).feedback, CaptureFeedback.tooDark);
-    expect(t.evaluate(ev(0.1, light: null)).feedback, CaptureFeedback.holdStill);
+    expect(
+      t.evaluate(ev(0.1, light: null)).feedback,
+      CaptureFeedback.holdStill,
+    );
   });
 
   test('너무 빠르면 tooFast', () {
@@ -190,8 +210,10 @@ void main() {
     final t = ShotTrigger();
     expect(holdStill(t, 0), isTrue);
     t.recordRejected((0.3 * _sec).round());
-    expect(t.evaluate(ev(1.0, pos: [0.01, 0, 0])).feedback,
-        CaptureFeedback.blurry);
+    expect(
+      t.evaluate(ev(1.0, pos: [0.01, 0, 0])).feedback,
+      CaptureFeedback.blurry,
+    );
     expect(holdStill(t, 2, pos: [0.3, 0, 0]), isTrue);
     expect(t.evaluate(ev(3, pos: [0.31, 0, 0])).feedback, CaptureFeedback.ok);
   });
@@ -253,7 +275,10 @@ void main() {
   test('특징점이 적으면 lowTexture 경고, 그래도 멈추면 찍는다', () {
     final t = ShotTrigger();
     expect(holdStill(t, 0, features: 10), isTrue);
-    expect(t.evaluate(ev(1, features: 10)).feedback, CaptureFeedback.lowTexture);
+    expect(
+      t.evaluate(ev(1, features: 10)).feedback,
+      CaptureFeedback.lowTexture,
+    );
     expect(t.evaluate(ev(1.1, features: null)).feedback, CaptureFeedback.ok);
   });
 }

@@ -22,8 +22,11 @@ import '../projects/project_provider.dart';
 class RecordViewerLoaderScreen extends StatefulWidget {
   final String projectId;
   final String recordId;
-  const RecordViewerLoaderScreen(
-      {super.key, required this.projectId, required this.recordId});
+  const RecordViewerLoaderScreen({
+    super.key,
+    required this.projectId,
+    required this.recordId,
+  });
 
   @override
   State<RecordViewerLoaderScreen> createState() =>
@@ -41,7 +44,9 @@ class _RecordViewerLoaderScreenState extends State<RecordViewerLoaderScreen> {
   }
 
   SiteRecord? _findRecord() {
-    final project = context.read<ProjectProvider>().getProject(widget.projectId);
+    final project = context.read<ProjectProvider>().getProject(
+      widget.projectId,
+    );
     if (project == null) return null;
     for (final s in project.stages) {
       for (final r in s.records) {
@@ -74,13 +79,17 @@ class _RecordViewerLoaderScreenState extends State<RecordViewerLoaderScreen> {
       if (!await dir.exists()) await dir.create(recursive: true);
 
       if (mounted) setState(() => _status = '3D 모델 다운로드 중…');
-      final modelFile =
-          await storage.downloadToFile(record.modelUrl!, File('${dir.path}/model.ply'));
+      final modelFile = await storage.downloadToFile(
+        record.modelUrl!,
+        File('${dir.path}/model.ply'),
+      );
 
       String? camerasPath;
       if (record.camerasUrl != null) {
         final cf = await storage.downloadToFile(
-            record.camerasUrl!, File('${dir.path}/cameras.json'));
+          record.camerasUrl!,
+          File('${dir.path}/cameras.json'),
+        );
         camerasPath = cf.path;
       }
       await _registerSession(record, modelFile.path, camerasPath);
@@ -92,18 +101,21 @@ class _RecordViewerLoaderScreenState extends State<RecordViewerLoaderScreen> {
 
   /// 뷰어가 읽는 HomeProvider 세션을 이 기기에 등록.
   Future<void> _registerSession(
-      SiteRecord record, String modelPath, String? camerasPath) async {
+    SiteRecord record,
+    String modelPath,
+    String? camerasPath,
+  ) async {
     await context.read<HomeProvider>().addOrUpdateSession(
-          ScanSession(
-            id: widget.recordId,
-            name: record.caption ?? '3D 스캔',
-            createdAt: record.capturedAt,
-            captureMode: CaptureMode.video,
-            status: ScanStatus.completed,
-            modelPath: modelPath,
-            camerasPath: camerasPath,
-          ),
-        );
+      ScanSession(
+        id: widget.recordId,
+        name: record.caption ?? '3D 스캔',
+        createdAt: record.capturedAt,
+        captureMode: CaptureMode.video,
+        status: ScanStatus.completed,
+        modelPath: modelPath,
+        camerasPath: camerasPath,
+      ),
+    );
   }
 
   void _goViewer() {
@@ -132,18 +144,19 @@ class _RecordViewerLoaderScreenState extends State<RecordViewerLoaderScreen> {
               if (!_error)
                 const CircularProgressIndicator()
               else
-                Icon(Icons.cloud_off_outlined,
-                    size: 48,
-                    color: Theme.of(context).colorScheme.error),
+                Icon(
+                  Icons.cloud_off_outlined,
+                  size: 48,
+                  color: Theme.of(context).colorScheme.error,
+                ),
               const SizedBox(height: GeckoDimensions.md),
               Text(
                 _status,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.7),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.7),
                   height: 1.5,
                 ),
               ),
