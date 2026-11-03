@@ -4,15 +4,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gecko/services/batch_uploader.dart';
 
 DioException http(int status) => DioException(
-      requestOptions: RequestOptions(path: '/x'),
-      response: Response(requestOptions: RequestOptions(path: '/x'), statusCode: status),
-      type: DioExceptionType.badResponse,
-    );
+  requestOptions: RequestOptions(path: '/x'),
+  response: Response(
+    requestOptions: RequestOptions(path: '/x'),
+    statusCode: status,
+  ),
+  type: DioExceptionType.badResponse,
+);
 
 DioException network() => DioException(
-      requestOptions: RequestOptions(path: '/x'),
-      type: DioExceptionType.connectionError,
-    );
+  requestOptions: RequestOptions(path: '/x'),
+  type: DioExceptionType.connectionError,
+);
 
 class FakeUploadApi implements ScanUploadApi {
   int createCalls = 0;
@@ -51,14 +54,15 @@ class FakeUploadApi implements ScanUploadApi {
       poses = posesPath;
 
   @override
-  Future<void> startProcessing(String scanId, {required int iterations}) async =>
-      processedIterations = iterations;
+  Future<void> startProcessing(
+    String scanId, {
+    required int iterations,
+  }) async => processedIterations = iterations;
 }
 
 List<String> paths(int n) => [
-      for (var i = 1; i <= n; i++)
-        '/d/photo_${i.toString().padLeft(3, '0')}.jpg'
-    ];
+  for (var i = 1; i <= n; i++) '/d/photo_${i.toString().padLeft(3, '0')}.jpg',
+];
 
 void main() {
   late FakeUploadApi api;
@@ -130,8 +134,9 @@ void main() {
   test('재시도 3번 넘게 실패하면 에러', () async {
     api.failures.addAll([network(), network(), network(), network()]);
     await expectLater(
-        uploader.upload(photoPaths: paths(3), iterations: 1),
-        throwsA(isA<DioException>()));
+      uploader.upload(photoPaths: paths(3), iterations: 1),
+      throwsA(isA<DioException>()),
+    );
     expect(delays.length, 3);
   });
 
@@ -144,15 +149,17 @@ void main() {
   test('1장에서도 413이면 에러', () async {
     api.maxBatch = 0;
     await expectLater(
-        uploader.upload(photoPaths: paths(2), iterations: 1),
-        throwsA(isA<DioException>()));
+      uploader.upload(photoPaths: paths(2), iterations: 1),
+      throwsA(isA<DioException>()),
+    );
   });
 
   test('400은 재시도 없이 바로 에러', () async {
     api.badRequestOn = 0;
     await expectLater(
-        uploader.upload(photoPaths: paths(2), iterations: 1),
-        throwsA(isA<DioException>()));
+      uploader.upload(photoPaths: paths(2), iterations: 1),
+      throwsA(isA<DioException>()),
+    );
     expect(delays, isEmpty);
   });
 }

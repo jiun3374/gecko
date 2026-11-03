@@ -43,10 +43,10 @@ class ArCaptureProvider extends ChangeNotifier {
     ShotTrigger? trigger,
     this.minSharpness = 60,
     bool scanFirst = true,
-  })  : _api = api ?? MethodChannelArCaptureApi(),
-        _storage = storage ?? LocalStorageService(),
-        _trigger = trigger ?? ShotTrigger(),
-        _stage = scanFirst ? CaptureStage.scanning : CaptureStage.free;
+  }) : _api = api ?? MethodChannelArCaptureApi(),
+       _storage = storage ?? LocalStorageService(),
+       _trigger = trigger ?? ShotTrigger(),
+       _stage = scanFirst ? CaptureStage.scanning : CaptureStage.free;
 
   static const int minPhotos = 30;
   static const int recommendedPhotos = 120;
@@ -181,7 +181,8 @@ class ArCaptureProvider extends ChangeNotifier {
       (fromNs == null || toNs == null) ? null : (toNs - fromNs) / 1e9;
 
   /// 공간 인식 경과 시간(초)
-  double get scanSeconds => _secondsSince(_scanStartNs, _last?.timestampNs) ?? 0;
+  double get scanSeconds =>
+      _secondsSince(_scanStartNs, _last?.timestampNs) ?? 0;
 
   /// 바닥·준비 완료까지 걸린 시간(초) — 실기기 인식 속도 확인용
   double? get floorSeconds => _secondsSince(_scanStartNs, _floorFoundNs);
@@ -248,6 +249,7 @@ class ArCaptureProvider extends ChangeNotifier {
     if (_floorFoundNs == null && _room.floorY != null) _floorFoundNs = ts;
     if (_readyNs == null && _room.ready) _readyNs = ts;
   }
+
   String? get errorMessage => _errorMessage;
 
   /// 샷이 저장될 때마다 1씩 증가 — 화면 플래시 트리거.
@@ -265,7 +267,9 @@ class ArCaptureProvider extends ChangeNotifier {
   /// 벽·바닥 칠하기 칸 수(현재 segment). 없으면 null.
   PaintStats? get paintStats {
     final s = _paintStats;
-    return (s != null && s.segment == _currentSegment && s.total > 0) ? s : null;
+    return (s != null && s.segment == _currentSegment && s.total > 0)
+        ? s
+        : null;
   }
 
   /// 채움 % 를 보여줄 자료가 있는지
@@ -281,15 +285,16 @@ class ArCaptureProvider extends ChangeNotifier {
 
   /// 현재 segment에서 찍은 샷 위치(XZ). 미니맵용.
   List<List<double>> get trajectoryXZ => [
-        for (final p in _photos)
-          if (p.pose != null && p.pose!.segment == _currentSegment)
-            [p.pose!.position[0], p.pose!.position[2]],
-      ];
+    for (final p in _photos)
+      if (p.pose != null && p.pose!.segment == _currentSegment)
+        [p.pose!.position[0], p.pose!.position[2]],
+  ];
 
   List<double>? get currentXZ =>
       _last == null ? null : [_last!.position[0], _last!.position[2]];
 
-  List<double>? get headingXZ => _last == null ? null : forwardXZ(_last!.rotation);
+  List<double>? get headingXZ =>
+      _last == null ? null : forwardXZ(_last!.rotation);
 
   Future<void> start(String scanId) async {
     _scanId = scanId;
@@ -409,23 +414,26 @@ class ArCaptureProvider extends ChangeNotifier {
   /// (멈춰서 찍으므로 직전 0.5초 안의 샘플은 같은 장면).
   void _addCoverageView(ArCaptureResult r, int segment) {
     final c = _lastCoverage;
-    final depth = (c != null &&
-            c.segment == segment &&
-            (c.timestampNs - r.timestampNs).abs() < 500000000)
-        ? c.depth
-        : null;
-    _coverage.addView(CoverageView(
-      position: r.position,
-      rotation: r.rotation,
-      fx: r.fx,
-      fy: r.fy,
-      cx: r.cx,
-      cy: r.cy,
-      width: r.width,
-      height: r.height,
-      depth: depth,
-      segment: segment,
-    ));
+    final depth =
+        (c != null &&
+                c.segment == segment &&
+                (c.timestampNs - r.timestampNs).abs() < 500000000)
+            ? c.depth
+            : null;
+    _coverage.addView(
+      CoverageView(
+        position: r.position,
+        rotation: r.rotation,
+        fx: r.fx,
+        fy: r.fy,
+        cx: r.cx,
+        cy: r.cy,
+        width: r.width,
+        height: r.height,
+        depth: depth,
+        segment: segment,
+      ),
+    );
     if (c != null) _coverageLevels = _coverage.levels(c);
   }
 
@@ -500,25 +508,27 @@ class ArCaptureProvider extends ChangeNotifier {
         _trigger.recordRejected(r.timestampNs);
         return;
       }
-      _photos.add(Photo(
-        id: const Uuid().v4(),
-        scanId: _scanId,
-        filePath: r.path,
-        capturedAt: DateTime.now(),
-        sharpness: r.sharpness,
-        pose: CapturePose(
-          position: r.position,
-          rotation: r.rotation,
-          width: r.width,
-          height: r.height,
-          fx: r.fx,
-          fy: r.fy,
-          cx: r.cx,
-          cy: r.cy,
-          segment: r.segment + _segmentOffset,
-          timestampNs: r.timestampNs,
+      _photos.add(
+        Photo(
+          id: const Uuid().v4(),
+          scanId: _scanId,
+          filePath: r.path,
+          capturedAt: DateTime.now(),
+          sharpness: r.sharpness,
+          pose: CapturePose(
+            position: r.position,
+            rotation: r.rotation,
+            width: r.width,
+            height: r.height,
+            fx: r.fx,
+            fy: r.fy,
+            cx: r.cx,
+            cy: r.cy,
+            segment: r.segment + _segmentOffset,
+            timestampNs: r.timestampNs,
+          ),
         ),
-      ));
+      );
       _nextIndex++;
       _addCoverageView(r, r.segment + _segmentOffset);
       await _storage.savePhotos(_scanId, _photos);

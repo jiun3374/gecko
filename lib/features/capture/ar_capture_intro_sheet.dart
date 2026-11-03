@@ -38,32 +38,40 @@ class _IntroSheetState extends State<_IntroSheet> {
   Widget build(BuildContext context) {
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(GeckoDimensions.lg,
-            GeckoDimensions.lg, GeckoDimensions.lg, GeckoDimensions.md),
+        padding: const EdgeInsets.fromLTRB(
+          GeckoDimensions.lg,
+          GeckoDimensions.lg,
+          GeckoDimensions.lg,
+          GeckoDimensions.md,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('촬영 전에 확인해 주세요',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w800)),
+            Text(
+              '촬영 전에 확인해 주세요',
+              style: Theme.of(
+                context,
+              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+            ),
             const SizedBox(height: GeckoDimensions.xs),
-            Text('화면의 빨간 곳이 사라지도록 비추며 찍어 주세요. 노란 곳은 한 번 더, 다른 각도에서.',
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyMedium
-                    ?.copyWith(color: GeckoColors.textSecondary)),
+            Text(
+              '화면의 빨간 곳이 사라지도록 비추며 찍어 주세요. 노란 곳은 한 번 더, 다른 각도에서.',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: GeckoColors.textSecondary,
+              ),
+            ),
             const SizedBox(height: GeckoDimensions.md),
             for (final (icon, text) in _items)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(children: [
-                  Icon(icon, color: GeckoColors.secondary, size: 22),
-                  const SizedBox(width: GeckoDimensions.sm),
-                  Expanded(child: Text(text)),
-                ]),
+                child: Row(
+                  children: [
+                    Icon(icon, color: GeckoColors.secondary, size: 22),
+                    const SizedBox(width: GeckoDimensions.sm),
+                    Expanded(child: Text(text)),
+                  ],
+                ),
               ),
             const SizedBox(height: GeckoDimensions.sm),
             CheckboxListTile(

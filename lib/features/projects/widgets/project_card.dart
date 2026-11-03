@@ -35,72 +35,95 @@ class ProjectCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            _Thumbnail(path: project.thumbnailPath, color: cs.primary),
-            const SizedBox(width: GeckoDimensions.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(project.name,
+          Row(
+            children: [
+              _Thumbnail(path: project.thumbnailPath, color: cs.primary),
+              const SizedBox(width: GeckoDimensions.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      project.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w700)),
-                  if (subtitle.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(subtitle,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (subtitle.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: cs.onSurface.withValues(alpha: 0.6))),
+                          color: cs.onSurface.withValues(alpha: 0.6),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
-              ),
-            ),
-            StatusBadge(status: project.status),
-            if (onDelete != null)
-              PopupMenuButton<String>(
-                icon: Icon(Icons.more_vert,
-                    color: cs.onSurface.withValues(alpha: 0.5)),
-                shape: RoundedRectangleBorder(
-                    borderRadius:
-                        BorderRadius.circular(GeckoDimensions.radiusMd)),
-                onSelected: (v) {
-                  if (v == 'delete') onDelete!.call();
-                },
-                itemBuilder: (_) =>
-                    const [PopupMenuItem(value: 'delete', child: Text('삭제'))],
-              ),
-          ]),
-          const SizedBox(height: GeckoDimensions.md),
-          Row(children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(GeckoDimensions.radiusFull),
-                child: LinearProgressIndicator(
-                  value: project.progress,
-                  minHeight: 7,
-                  backgroundColor: cs.surfaceContainerHighest,
-                  valueColor: AlwaysStoppedAnimation(
-                      project.status == ProjectStatus.completed
-                          ? GeckoColors.success
-                          : cs.primary),
                 ),
               ),
-            ),
-            const SizedBox(width: GeckoDimensions.sm),
-            Text('${(project.progress * 100).round()}%',
+              StatusBadge(status: project.status),
+              if (onDelete != null)
+                PopupMenuButton<String>(
+                  icon: Icon(
+                    Icons.more_vert,
+                    color: cs.onSurface.withValues(alpha: 0.5),
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(
+                      GeckoDimensions.radiusMd,
+                    ),
+                  ),
+                  onSelected: (v) {
+                    if (v == 'delete') onDelete!.call();
+                  },
+                  itemBuilder:
+                      (_) => const [
+                        PopupMenuItem(value: 'delete', child: Text('삭제')),
+                      ],
+                ),
+            ],
+          ),
+          const SizedBox(height: GeckoDimensions.md),
+          Row(
+            children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(
+                    GeckoDimensions.radiusFull,
+                  ),
+                  child: LinearProgressIndicator(
+                    value: project.progress,
+                    minHeight: 7,
+                    backgroundColor: cs.surfaceContainerHighest,
+                    valueColor: AlwaysStoppedAnimation(
+                      project.status == ProjectStatus.completed
+                          ? GeckoColors.success
+                          : cs.primary,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: GeckoDimensions.sm),
+              Text(
+                '${(project.progress * 100).round()}%',
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: cs.onSurface.withValues(alpha: 0.7))),
-          ]),
+                  fontWeight: FontWeight.w700,
+                  color: cs.onSurface.withValues(alpha: 0.7),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: GeckoDimensions.xs),
-          Text('공정 ${project.stages.length} · 기록 ${project.recordCount}',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: cs.onSurface.withValues(alpha: 0.55))),
+          Text(
+            '공정 ${project.stages.length} · 기록 ${project.recordCount}',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: cs.onSurface.withValues(alpha: 0.55),
+            ),
+          ),
         ],
       ),
     );
@@ -118,8 +141,12 @@ class _Thumbnail extends StatelessWidget {
     if (path != null && File(path!).existsSync()) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
-        child: Image.file(File(path!),
-            width: size, height: size, fit: BoxFit.cover),
+        child: Image.file(
+          File(path!),
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+        ),
       );
     }
     return Container(
@@ -127,7 +154,10 @@ class _Thumbnail extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [color.withValues(alpha: 0.18), color.withValues(alpha: 0.08)],
+          colors: [
+            color.withValues(alpha: 0.18),
+            color.withValues(alpha: 0.08),
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),

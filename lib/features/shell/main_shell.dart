@@ -32,40 +32,44 @@ class _MainShellState extends State<MainShell> {
     if (role == UserRole.client) {
       return const [
         _Tab(
-            label: '내 프로젝트',
-            icon: Icons.home_work_outlined,
-            page: ProjectHomeScreen()),
+          label: '내 프로젝트',
+          icon: Icons.home_work_outlined,
+          page: ProjectHomeScreen(),
+        ),
         _Tab(
-            label: '3D 모델',
-            icon: Icons.view_in_ar_outlined,
-            page: ModelsTabScreen()),
+          label: '3D 모델',
+          icon: Icons.view_in_ar_outlined,
+          page: ModelsTabScreen(),
+        ),
         _Tab(
-            label: '채팅',
-            icon: Icons.chat_bubble_outline,
-            page: ChatTabScreen()),
+          label: '채팅',
+          icon: Icons.chat_bubble_outline,
+          page: ChatTabScreen(),
+        ),
         _Tab(
-            label: '알림·보고서',
-            icon: Icons.notifications_outlined,
-            page: ReportsTabScreen()),
+          label: '알림·보고서',
+          icon: Icons.notifications_outlined,
+          page: ReportsTabScreen(),
+        ),
       ];
     }
     return const [
       _Tab(
-          label: '프로젝트',
-          icon: Icons.home_work_outlined,
-          page: ProjectHomeScreen()),
+        label: '프로젝트',
+        icon: Icons.home_work_outlined,
+        page: ProjectHomeScreen(),
+      ),
       _Tab(
-          label: '3D 모델',
-          icon: Icons.view_in_ar_outlined,
-          page: ModelsTabScreen()),
+        label: '3D 모델',
+        icon: Icons.view_in_ar_outlined,
+        page: ModelsTabScreen(),
+      ),
+      _Tab(label: '채팅', icon: Icons.chat_bubble_outline, page: ChatTabScreen()),
       _Tab(
-          label: '채팅',
-          icon: Icons.chat_bubble_outline,
-          page: ChatTabScreen()),
-      _Tab(
-          label: '관리',
-          icon: Icons.dashboard_outlined,
-          page: ManagementTabScreen()),
+        label: '관리',
+        icon: Icons.dashboard_outlined,
+        page: ManagementTabScreen(),
+      ),
     ];
   }
 

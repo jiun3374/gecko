@@ -26,9 +26,10 @@ class CaptureProvider extends ChangeNotifier {
   Video? get video => _video;
   bool get hasVideo => _video != null;
   bool get isRecording => _isRecording;
-  Duration get recordingElapsed => _recordingStartedAt == null
-      ? Duration.zero
-      : DateTime.now().difference(_recordingStartedAt!);
+  Duration get recordingElapsed =>
+      _recordingStartedAt == null
+          ? Duration.zero
+          : DateTime.now().difference(_recordingStartedAt!);
 
   Future<void> initialize(String scanId) async {
     _scanId = scanId;

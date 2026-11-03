@@ -17,25 +17,28 @@ class ArCameraPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     if (defaultTargetPlatform != TargetPlatform.android) {
       return const Center(
-        child: Text('이 플랫폼은 아직 지원하지 않아요',
-            style: TextStyle(color: GeckoColors.glassText)),
+        child: Text(
+          '이 플랫폼은 아직 지원하지 않아요',
+          style: TextStyle(color: GeckoColors.glassText),
+        ),
       );
     }
     return PlatformViewLink(
       viewType: viewType,
-      surfaceFactory: (context, controller) => AndroidViewSurface(
-        controller: controller as AndroidViewController,
-        gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{},
-        hitTestBehavior: PlatformViewHitTestBehavior.transparent,
-      ),
+      surfaceFactory:
+          (context, controller) => AndroidViewSurface(
+            controller: controller as AndroidViewController,
+            gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{},
+            hitTestBehavior: PlatformViewHitTestBehavior.transparent,
+          ),
       onCreatePlatformView: (params) {
         return PlatformViewsService.initExpensiveAndroidView(
-          id: params.id,
-          viewType: viewType,
-          layoutDirection: TextDirection.ltr,
-          creationParamsCodec: const StandardMessageCodec(),
-          onFocus: () => params.onFocusChanged(true),
-        )
+            id: params.id,
+            viewType: viewType,
+            layoutDirection: TextDirection.ltr,
+            creationParamsCodec: const StandardMessageCodec(),
+            onFocus: () => params.onFocusChanged(true),
+          )
           ..addOnPlatformViewCreatedListener(params.onPlatformViewCreated)
           ..create();
       },

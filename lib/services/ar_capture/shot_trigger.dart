@@ -117,16 +117,19 @@ class ShotTrigger {
     final prev = _prev;
     _prev = e;
     if (prev != null && prev.segment != e.segment) _resetWorld();
-    final p = (prev != null && prev.segment == e.segment && prev.isTracking)
-        ? prev
-        : null;
+    final p =
+        (prev != null && prev.segment == e.segment && prev.isTracking)
+            ? prev
+            : null;
 
     if (!e.isTracking) {
       _history.clear();
       _lostSinceNs ??= e.timestampNs;
       final long = e.timestampNs - _lostSinceNs! >= config.trackingLostLongNs;
-      return TriggerDecision(false,
-          long ? CaptureFeedback.trackingLostLong : CaptureFeedback.trackingLost);
+      return TriggerDecision(
+        false,
+        long ? CaptureFeedback.trackingLostLong : CaptureFeedback.trackingLost,
+      );
     }
     _lostSinceNs = null;
 
@@ -144,7 +147,8 @@ class ShotTrigger {
       if (turn >= config.jitterAngleDeg) _rotSinceMove += turn;
       final dt = (e.timestampNs - p.timestampNs) / 1e9;
       if (dt > 0 && dt <= 1.0) {
-        tooFast = step / dt > config.maxLinearSpeed ||
+        tooFast =
+            step / dt > config.maxLinearSpeed ||
             turn / dt > config.maxAngularSpeedDeg;
       }
     }

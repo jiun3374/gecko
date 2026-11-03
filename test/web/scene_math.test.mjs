@@ -265,7 +265,26 @@ test('roomToScene: ARCore 바닥·벽을 모델 좌표로 옮긴다', () => {
   close(r.floorY, 3, 1e-6);
   close(r.scale, 0.5, 1e-6);
   closeVec(r.walls[0], [-1, -1.5, 1, -1.5], 1e-6);
+  assert.equal(r.floorPlanWalls[0].source, 'legacy');
+  assert.equal(r.floorPlanWalls[0].inferred, true, '출처 없는 옛 벽은 확정하지 않는다');
   assert.equal(roomToScene(room, cams.slice(0, 3), frames), null, '짝이 적으면 끔');
+});
+
+test('roomToScene: 관측/수동/윤곽 출처와 원본 인덱스를 보존하고 잘못된 벽 제외', () => {
+  const positions = [[0, 1, 0], [1, 1, 0], [1, 1, 1], [0, 1, 1], [2, 1.2, 0], [2, 1, 1]];
+  const frames = positions.map((position, i) => ({ upload_index: i, position, segment: 0 }));
+  const cams = positions.map((position, i) => ({ name: String(i + 1), position }));
+  const result = roomToScene({
+    floor_y: 0, segment: 0,
+    walls: [[0, 0, 2, 0], [NaN, 0, 2, 0], [0, 2, 2, 2], [0, 0, 0, 2], [0, 0, 0, 0]],
+    wall_sources: ['manual', 'ar', 'outline', 'ar', 'manual'],
+  }, cams, frames);
+  assert.ok(result);
+  assert.equal(result.walls.length, 3);
+  assert.deepEqual(result.floorPlanWalls.map((w) => w.source), ['manual', 'outline', 'ar']);
+  assert.deepEqual(result.floorPlanWalls.map((w) => w.inferred), [false, true, false]);
+  assert.deepEqual(result.floorPlanWalls.map((w) => w.observed), [true, false, true]);
+  assert.ok(result.floorPlanWalls[0].confidence > result.floorPlanWalls[1].confidence);
 });
 
 test('collideWalls: 벽을 뚫지 못하고 따라 미끄러진다', () => {

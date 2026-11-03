@@ -8,7 +8,7 @@ import '../models/project.dart';
 class ProjectRepository {
   final FirebaseFirestore _db;
   ProjectRepository({FirebaseFirestore? db})
-      : _db = db ?? FirebaseFirestore.instance;
+    : _db = db ?? FirebaseFirestore.instance;
 
   CollectionReference<Map<String, dynamic>> get _col =>
       _db.collection('projects');
@@ -17,16 +17,19 @@ class ProjectRepository {
   Stream<List<Project>> streamForMember(String uid) => _col
       .where('members', arrayContains: uid)
       .snapshots()
-      .map((s) => s.docs.map((d) => Project.fromJson(d.data())).toList()
-        ..sort((a, b) => b.createdAt.compareTo(a.createdAt)));
+      .map(
+        (s) =>
+            s.docs.map((d) => Project.fromJson(d.data())).toList()
+              ..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
+      );
 
   /// 새 프로젝트 생성. members=[ownerUid] 로 전체 문서 작성(읽기 불필요).
   Future<void> create(Project p, String ownerUid) async {
-    final data = p.toJson()
-      ..addAll({
-        'members': [ownerUid],
-        'ownerUid': ownerUid,
-      });
+    final data =
+        p.toJson()..addAll({
+          'members': [ownerUid],
+          'ownerUid': ownerUid,
+        });
     await _col.doc(p.id).set(data);
   }
 
@@ -45,7 +48,7 @@ class ProjectRepository {
 
   Future<void> addMember(String projectId, String uid) async =>
       _col.doc(projectId).update({
-        'members': FieldValue.arrayUnion([uid])
+        'members': FieldValue.arrayUnion([uid]),
       });
 
   // ── 초대코드 (시공사↔고객 연결) ──

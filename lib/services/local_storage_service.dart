@@ -130,7 +130,9 @@ class LocalStorageService {
   Future<void> saveAnnotations(List<Annotation> items) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-        _annotationsKey, jsonEncode(items.map((e) => e.toJson()).toList()));
+      _annotationsKey,
+      jsonEncode(items.map((e) => e.toJson()).toList()),
+    );
   }
 
   // ── Chat ──
@@ -151,7 +153,9 @@ class LocalStorageService {
   Future<void> saveChatMessages(List<ChatMessage> items) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-        _chatKey, jsonEncode(items.map((e) => e.toJson()).toList()));
+      _chatKey,
+      jsonEncode(items.map((e) => e.toJson()).toList()),
+    );
   }
 
   // ── Theme ──

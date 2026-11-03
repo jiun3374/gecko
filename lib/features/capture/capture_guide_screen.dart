@@ -16,17 +16,20 @@ class CaptureGuideScreen extends StatelessWidget {
           _buildGuideCard(
             icon: Icons.camera_alt,
             title: '20~150장 촬영',
-            description: '공간을 다양한 각도에서 충분히 촬영해주세요. 최소 20장 이상이 필요하며 최대 150장까지 가능합니다.',
+            description:
+                '공간을 다양한 각도에서 충분히 촬영해주세요. 최소 20장 이상이 필요하며 최대 150장까지 가능합니다.',
           ),
           _buildGuideCard(
             icon: Icons.auto_mode,
             title: '자동/수동 모드',
-            description: '자동 모드에서는 폰을 천천히 회전시키면 일정 각도마다 자동으로 촬영됩니다. 수동 모드에서는 셔터 버튼을 직접 눌러 촬영하세요.',
+            description:
+                '자동 모드에서는 폰을 천천히 회전시키면 일정 각도마다 자동으로 촬영됩니다. 수동 모드에서는 셔터 버튼을 직접 눌러 촬영하세요.',
           ),
           _buildGuideCard(
             icon: Icons.grid_on,
             title: '60~80% 겹침',
-            description: '인접한 사진끼리 60~80% 이상 겹치도록 촬영하세요. COLMAP 재구성 품질에 직접적으로 영향합니다.',
+            description:
+                '인접한 사진끼리 60~80% 이상 겹치도록 촬영하세요. COLMAP 재구성 품질에 직접적으로 영향합니다.',
           ),
           _buildGuideCard(
             icon: Icons.directions_walk,
@@ -71,9 +74,7 @@ class CaptureGuideScreen extends StatelessWidget {
                 height: 44,
                 decoration: BoxDecoration(
                   color: GeckoColors.primary.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(
-                    GeckoDimensions.radiusSm,
-                  ),
+                  borderRadius: BorderRadius.circular(GeckoDimensions.radiusSm),
                 ),
                 child: Icon(icon, color: GeckoColors.primary, size: 22),
               ),

@@ -17,10 +17,16 @@ void main() {
   test('budget add/replace/remove', () async {
     final p = _provider();
     final id = await p.createProject('A');
-    await p.setBudgetCategory(id, BudgetCategory(name: '전기', spent: 1, total: 2));
+    await p.setBudgetCategory(
+      id,
+      BudgetCategory(name: '전기', spent: 1, total: 2),
+    );
     expect(p.getProject(id)!.budgetCategories.length, 1);
-    await p.setBudgetCategory(id, BudgetCategory(name: '전기', spent: 5, total: 2),
-        index: 0);
+    await p.setBudgetCategory(
+      id,
+      BudgetCategory(name: '전기', spent: 5, total: 2),
+      index: 0,
+    );
     expect(p.getProject(id)!.budgetCategories.first.spent, 5);
     await p.removeBudgetCategory(id, 0);
     expect(p.getProject(id)!.budgetCategories, isEmpty);
@@ -31,10 +37,14 @@ void main() {
     final id = await p.createProject('A');
     await p.setScheduleItem(id, ScheduleItem(id: 's1', name: '기초'));
     await p.setScheduleItem(
-        id, ScheduleItem(id: 's1', name: '기초', status: ScheduleStatus.completed));
+      id,
+      ScheduleItem(id: 's1', name: '기초', status: ScheduleStatus.completed),
+    );
     expect(p.getProject(id)!.scheduleItems.length, 1);
-    expect(p.getProject(id)!.scheduleItems.first.status,
-        ScheduleStatus.completed);
+    expect(
+      p.getProject(id)!.scheduleItems.first.status,
+      ScheduleStatus.completed,
+    );
   });
 
   test('seedSampleManagement fills when empty', () async {

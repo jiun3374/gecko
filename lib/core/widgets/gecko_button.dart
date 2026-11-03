@@ -48,38 +48,40 @@ class _GeckoPrimaryButtonState extends State<GeckoPrimaryButton> {
           height: 52,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: enabled
-                ? (_pressed ? GeckoColors.primaryDark : fill)
-                : Theme.of(context).disabledColor.withValues(alpha: 0.15),
+            color:
+                enabled
+                    ? (_pressed ? GeckoColors.primaryDark : fill)
+                    : Theme.of(context).disabledColor.withValues(alpha: 0.15),
             borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
           ),
-          child: widget.isLoading
-              ? const SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(
-                    color: Colors.white,
-                    strokeWidth: 2.5,
-                  ),
-                )
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (widget.icon != null) ...[
-                      Icon(widget.icon, size: 20, color: Colors.white),
-                      const SizedBox(width: 8),
-                    ],
-                    Text(
-                      widget.text,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white,
-                        letterSpacing: 0.2,
-                      ),
+          child:
+              widget.isLoading
+                  ? const SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(
+                      color: Colors.white,
+                      strokeWidth: 2.5,
                     ),
-                  ],
-                ),
+                  )
+                  : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (widget.icon != null) ...[
+                        Icon(widget.icon, size: 20, color: Colors.white),
+                        const SizedBox(width: 8),
+                      ],
+                      Text(
+                        widget.text,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                    ],
+                  ),
         ),
       ),
     );

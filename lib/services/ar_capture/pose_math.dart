@@ -14,10 +14,10 @@ double quatAngleDeg(List<double> a, List<double> b) {
   final na = math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2] + a[3] * a[3]);
   final nb = math.sqrt(b[0] * b[0] + b[1] * b[1] + b[2] * b[2] + b[3] * b[3]);
   if (na == 0 || nb == 0) return 0;
-  final dot =
-      ((a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]) / (na * nb))
-          .abs()
-          .clamp(0.0, 1.0);
+  final dot = ((a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]) /
+          (na * nb))
+      .abs()
+      .clamp(0.0, 1.0);
   return 2 * math.acos(dot) * 180 / math.pi;
 }
 
@@ -35,8 +35,8 @@ List<List<double>> quatToMatrix(List<double> q) {
 /// OpenCV/COLMAP 카메라(+Y 아래, +Z 전방) 기준으로 바꾼다.
 /// R_cv = R_gl · diag(1, -1, -1) → 2, 3열 부호 반전.
 List<List<double>> glToCvRotation(List<List<double>> r) => [
-      for (final row in r) [row[0], -row[1], -row[2]],
-    ];
+  for (final row in r) [row[0], -row[1], -row[2]],
+];
 
 /// 카메라가 바라보는 방향의 XZ 평면 성분([x, z]). 미니맵 방향 표시용.
 List<double> forwardXZ(List<double> q) {

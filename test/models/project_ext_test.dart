@@ -33,10 +33,11 @@ void main() {
       createdAt: DateTime(2025, 1, 1),
       stages: [
         Stage(
-            id: 's1',
-            name: '철거',
-            createdAt: DateTime(2025, 1, 1),
-            completedAt: DateTime(2025, 1, 2)),
+          id: 's1',
+          name: '철거',
+          createdAt: DateTime(2025, 1, 1),
+          completedAt: DateTime(2025, 1, 2),
+        ),
         Stage(id: 's2', name: '골조', createdAt: DateTime(2025, 1, 1)),
       ],
     );

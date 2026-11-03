@@ -30,7 +30,8 @@ class LocalViewerServer {
   String? camerasPath;
 
   int? get port => _server?.port;
-  String? get baseUrl => _server == null ? null : 'http://localhost:${_server!.port}';
+  String? get baseUrl =>
+      _server == null ? null : 'http://localhost:${_server!.port}';
 
   Future<int> start() async {
     if (_server != null) return _server!.port;
@@ -64,8 +65,8 @@ class LocalViewerServer {
     if (p == 'cameras.json') {
       return _serveFile(camerasPath, 'application/json; charset=utf-8');
     }
-    if (p == 'views.json' || p == 'poses.json' || p == 'room.json') {
-      // cameras.json 옆(스캔 폴더)에 있는 파일. poses·room 은 AR 촬영 때 앱이 쓴다(걷기 바닥·벽 충돌).
+    if (p == 'views.json') {
+      // cameras.json 옆(스캔 폴더)의 선택적인 뷰 설정 파일.
       final c = camerasPath;
       final f = c == null ? null : '${c.substring(0, c.lastIndexOf('/') + 1)}$p';
       return _serveFile(f, 'application/json; charset=utf-8');
@@ -73,7 +74,10 @@ class LocalViewerServer {
     return shelf.Response.notFound('not found: $p');
   }
 
-  Future<shelf.Response> _serveAsset(String assetPath, String contentType) async {
+  Future<shelf.Response> _serveAsset(
+    String assetPath,
+    String contentType,
+  ) async {
     try {
       final data = await rootBundle.load(assetPath);
       return shelf.Response.ok(
@@ -92,7 +96,8 @@ class LocalViewerServer {
   Future<shelf.Response> _serveFile(String? path, String contentType) async {
     if (path == null) return shelf.Response.notFound('path not set');
     final file = File(path);
-    if (!await file.exists()) return shelf.Response.notFound('file missing: $path');
+    if (!await file.exists())
+      return shelf.Response.notFound('file missing: $path');
     final size = await file.length();
     return shelf.Response.ok(
       file.openRead(),

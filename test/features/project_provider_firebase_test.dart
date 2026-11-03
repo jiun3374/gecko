@@ -7,7 +7,8 @@ import 'package:gecko/repositories/project_repository.dart';
 void main() {
   test('create persists to firestore with member; provider sees it', () async {
     final db = FakeFirebaseFirestore();
-    final p = ProjectProvider(repo: ProjectRepository(db: db))..bindUser('uidA');
+    final p = ProjectProvider(repo: ProjectRepository(db: db))
+      ..bindUser('uidA');
     final id = await p.createProject('현장A');
     await Future.delayed(const Duration(milliseconds: 80));
     final doc = await db.collection('projects').doc(id).get();
@@ -22,18 +23,22 @@ void main() {
     final a = ProjectProvider(repo: repo)..bindUser('uidA');
     final id = await a.createProject('공유현장');
     await repo.addMember(id, 'uidB');
-    final b = ProjectProvider(repo: ProjectRepository(db: db))..bindUser('uidB');
+    final b = ProjectProvider(repo: ProjectRepository(db: db))
+      ..bindUser('uidB');
     await Future.delayed(const Duration(milliseconds: 120));
     expect(b.getProject(id)?.name, '공유현장');
   });
 
   test('budget edit by one syncs to the shared doc', () async {
     final db = FakeFirebaseFirestore();
-    final a = ProjectProvider(repo: ProjectRepository(db: db))..bindUser('uidA');
+    final a = ProjectProvider(repo: ProjectRepository(db: db))
+      ..bindUser('uidA');
     final id = await a.createProject('현장');
     await Future.delayed(const Duration(milliseconds: 80));
     await a.setBudgetCategory(
-        id, BudgetCategory(name: '전기', spent: 100, total: 200));
+      id,
+      BudgetCategory(name: '전기', spent: 100, total: 200),
+    );
     await Future.delayed(const Duration(milliseconds: 80));
     final doc = await db.collection('projects').doc(id).get();
     final cats = (doc.data()!['budgetCategories'] as List);
@@ -48,7 +53,8 @@ void main() {
     await repo.createInvite(id, 'AB12CD');
     final pid = await repo.redeemInvite('AB12CD', 'uidB');
     expect(pid, id);
-    final b = ProjectProvider(repo: ProjectRepository(db: db))..bindUser('uidB');
+    final b = ProjectProvider(repo: ProjectRepository(db: db))
+      ..bindUser('uidB');
     await Future.delayed(const Duration(milliseconds: 120));
     expect(b.getProject(id)?.name, '초대현장');
   });

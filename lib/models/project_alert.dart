@@ -19,19 +19,19 @@ class ProjectAlert {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'projectId': projectId,
-        'stageName': stageName,
-        'target': target.name,
-        'message': message,
-        'sentAt': sentAt.toIso8601String(),
-      };
+    'id': id,
+    'projectId': projectId,
+    'stageName': stageName,
+    'target': target.name,
+    'message': message,
+    'sentAt': sentAt.toIso8601String(),
+  };
   factory ProjectAlert.fromJson(Map<String, dynamic> j) => ProjectAlert(
-        id: j['id'] as String,
-        projectId: j['projectId'] as String,
-        stageName: j['stageName'] as String,
-        target: alertTargetFromName(j['target'] as String?),
-        message: j['message'] as String,
-        sentAt: DateTime.parse(j['sentAt'] as String),
-      );
+    id: j['id'] as String,
+    projectId: j['projectId'] as String,
+    stageName: j['stageName'] as String,
+    target: alertTargetFromName(j['target'] as String?),
+    message: j['message'] as String,
+    sentAt: DateTime.parse(j['sentAt'] as String),
+  );
 }

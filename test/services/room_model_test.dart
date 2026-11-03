@@ -6,23 +6,43 @@ import 'package:gecko/services/ar_capture/coverage_event.dart';
 import 'package:gecko/services/ar_capture/room_model.dart';
 
 /// 수평 평면(사각형) — 월드 xyz 꼭짓점
-ArPlane horizontal(int id, double y, double x0, double z0, double x1, double z1,
-        {String kind = 'floor'}) =>
-    ArPlane(
-      id: id,
-      kind: kind,
-      center: [(x0 + x1) / 2, y, (z0 + z1) / 2],
-      normal: const [0, 1, 0],
-      polygon: Float32List.fromList([x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1]),
-    );
+ArPlane horizontal(
+  int id,
+  double y,
+  double x0,
+  double z0,
+  double x1,
+  double z1, {
+  String kind = 'floor',
+}) => ArPlane(
+  id: id,
+  kind: kind,
+  center: [(x0 + x1) / 2, y, (z0 + z1) / 2],
+  normal: const [0, 1, 0],
+  polygon: Float32List.fromList([x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1]),
+);
 
 /// 수직 평면: 바닥에 선 [a]→[b] 선분, 높이 0~2
-ArPlane wall(int id, List<double> a, List<double> b, List<double> normal) => ArPlane(
+ArPlane wall(int id, List<double> a, List<double> b, List<double> normal) =>
+    ArPlane(
       id: id,
       kind: 'wall',
       center: [(a[0] + b[0]) / 2, 1, (a[1] + b[1]) / 2],
       normal: normal,
-      polygon: Float32List.fromList([a[0], 0, a[1], b[0], 0, b[1], b[0], 2, b[1], a[0], 2, a[1]]),
+      polygon: Float32List.fromList([
+        a[0],
+        0,
+        a[1],
+        b[0],
+        0,
+        b[1],
+        b[0],
+        2,
+        b[1],
+        a[0],
+        2,
+        a[1],
+      ]),
     );
 
 /// 방(바닥 y=0, x∈[-2,2], z∈[-1.5,1.5])의 네 벽을 따라 1m 높이에 점 [n]개씩
@@ -57,25 +77,29 @@ CoverageFrame wallPoints({double angle = 0, int n = 40}) {
 
 void main() {
   test('바닥: 넓은 수평면 중 가장 낮은 것 (탁자·작은 조각 제외)', () {
-    final m = RoomModel()
-      ..updatePlanes([
-        horizontal(1, 0.75, -0.5, -0.4, 0.5, 0.4), // 탁자 0.64㎡
-        horizontal(2, -0.3, 0, 0, 0.2, 0.2), // 0.04㎡ 조각 — 무시
-        horizontal(3, 0.0, -1.5, -1, 1.5, 1), // 바닥 6㎡
-      ]);
+    final m =
+        RoomModel()..updatePlanes([
+          horizontal(1, 0.75, -0.5, -0.4, 0.5, 0.4), // 탁자 0.64㎡
+          horizontal(2, -0.3, 0, 0, 0.2, 0.2), // 0.04㎡ 조각 — 무시
+          horizontal(3, 0.0, -1.5, -1, 1.5, 1), // 바닥 6㎡
+        ]);
     expect(m.floorY, closeTo(0.0, 1e-9));
   });
 
   test('바닥이 없으면 floorY null, 준비 안 됨', () {
-    final m = RoomModel()..updatePlanes([wall(1, [-2, -1.5], [2, -1.5], [0, 0, 1])]);
+    final m =
+        RoomModel()..updatePlanes([
+          wall(1, [-2, -1.5], [2, -1.5], [0, 0, 1]),
+        ]);
     expect(m.floorY, isNull);
     expect(m.ready, isFalse);
   });
 
   test('벽 점으로 방 크기·중심·네 변 인식', () {
-    final m = RoomModel()
-      ..updatePlanes([horizontal(1, 0, -1, -1, 1, 1)])
-      ..addDepthPoints(wallPoints());
+    final m =
+        RoomModel()
+          ..updatePlanes([horizontal(1, 0, -1, -1, 1, 1)])
+          ..addDepthPoints(wallPoints());
     final o = m.outline!;
     expect(o.width, closeTo(4, 0.15));
     expect(o.depth, closeTo(3, 0.15));
@@ -87,12 +111,13 @@ void main() {
 
   test('벽 평면 법선으로 방향(30° 돌아간 방)을 찾는다', () {
     final a = math.pi / 6;
-    final m = RoomModel()
-      ..updatePlanes([
-        horizontal(1, 0, -1, -1, 1, 1),
-        wall(2, [0, 0], [1, 0], [-math.sin(a), 0, math.cos(a)]),
-      ])
-      ..addDepthPoints(wallPoints(angle: a));
+    final m =
+        RoomModel()
+          ..updatePlanes([
+            horizontal(1, 0, -1, -1, 1, 1),
+            wall(2, [0, 0], [1, 0], [-math.sin(a), 0, math.cos(a)]),
+          ])
+          ..addDepthPoints(wallPoints(angle: a));
     final o = m.outline!;
     // 직사각형 방은 90° 대칭이므로 방향은 90°로 나눈 나머지로 비교
     final diff = ((o.angle - a) % (math.pi / 2) + math.pi / 2) % (math.pi / 2);
@@ -102,10 +127,12 @@ void main() {
 
   test('벽 평면이 없으면 벽 점 분포로 방향을 찾는다', () {
     final a = 0.4;
-    final m = RoomModel()
-      ..updatePlanes([horizontal(1, 0, -1, -1, 1, 1)])
-      ..addDepthPoints(wallPoints(angle: a));
-    final diff = ((m.outline!.angle - a) % (math.pi / 2) + math.pi / 2) % (math.pi / 2);
+    final m =
+        RoomModel()
+          ..updatePlanes([horizontal(1, 0, -1, -1, 1, 1)])
+          ..addDepthPoints(wallPoints(angle: a));
+    final diff =
+        ((m.outline!.angle - a) % (math.pi / 2) + math.pi / 2) % (math.pi / 2);
     expect(math.min(diff, math.pi / 2 - diff), lessThan(0.08));
   });
 
@@ -122,26 +149,30 @@ void main() {
       0.5, 0.05, 0.5, // 바닥 근처
       0.5, 2.5, 0.5, // 천장
     ]);
-    final m = RoomModel()
-      ..updatePlanes([horizontal(1, 0, -1, -1, 1, 1)])
-      ..addDepthPoints(CoverageFrame(
-        mode: 'depth',
-        cols: 2,
-        rows: 1,
-        world: pts,
-        screen: Float32List(4),
-        position: const [0, 1.4, 0],
-        rotation: const [0, 0, 0, 1],
-        timestampNs: 1,
-        segment: 0,
-      ));
+    final m =
+        RoomModel()
+          ..updatePlanes([horizontal(1, 0, -1, -1, 1, 1)])
+          ..addDepthPoints(
+            CoverageFrame(
+              mode: 'depth',
+              cols: 2,
+              rows: 1,
+              world: pts,
+              screen: Float32List(4),
+              position: const [0, 1.4, 0],
+              rotation: const [0, 0, 0, 1],
+              timestampNs: 1,
+              segment: 0,
+            ),
+          );
     expect(m.wallCellCount, 0);
   });
 
   test('corners: 네 꼭짓점(XZ)', () {
-    final m = RoomModel()
-      ..updatePlanes([horizontal(1, 0, -1, -1, 1, 1)])
-      ..addDepthPoints(wallPoints());
+    final m =
+        RoomModel()
+          ..updatePlanes([horizontal(1, 0, -1, -1, 1, 1)])
+          ..addDepthPoints(wallPoints());
     final cs = m.outline!.corners();
     expect(cs.length, 4);
     for (final c in cs) {
@@ -164,6 +195,7 @@ void main() {
     final walls = (j['walls'] as List).cast<List<double>>();
     // 인식된 벽 1개 + 윤곽 4변
     expect(walls.length, 5);
+    expect(j['wall_sources'], ['ar', 'outline', 'outline', 'outline', 'outline']);
     expect(walls.first[1], closeTo(-1.5, 1e-6));
     expect(walls.first[3], closeTo(-1.5, 1e-6));
   });
@@ -254,6 +286,7 @@ void main() {
     expect(o.depth, closeTo(3, 1e-6));
     final walls = (m.toRoomJson(0)!['walls'] as List);
     expect(walls.length, 4);
+    expect(m.toRoomJson(0)!['wall_sources'], ['manual', 'manual', 'manual', 'manual']);
     m.removeLastCorner();
     expect(m.manualWalls.length, 3);
     m.clearCorners();

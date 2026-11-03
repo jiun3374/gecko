@@ -37,6 +37,8 @@ class _ViewerBody extends StatefulWidget {
 
 class _ViewerBodyState extends State<_ViewerBody> {
   InAppWebViewController? _webController;
+  final _webViewKey = GlobalKey();
+  final _pipHeaderKey = GlobalKey();
   final _server = LocalViewerServer();
   int? _serverPort;
 
@@ -49,6 +51,9 @@ class _ViewerBodyState extends State<_ViewerBody> {
 
   /// 'walk'(걷기, 서버 views.start 사진 자리에서 시작) | 'free'(자유 시점: 제한 없이 회전·확대·이동).
   String _viewMode = 'walk';
+
+  bool _isPipVisible = false; // PIP 창 On/Off 여부
+  bool _isPipExpanded = false; // PIP 창 전체 화면 확장 여부
 
   /// 284개를 _waypointTargetCount 개로 균일 간격(stride) 추림.
   /// 거리/각도 기반 추림은 정식 구현 때 교체 예정 — 지금은 동작 검증용.
@@ -102,6 +107,51 @@ class _ViewerBodyState extends State<_ViewerBody> {
     // 뷰어에서만 가로 보기 허용(자동 회전 또는 상단 버튼)
     SystemChrome.setPreferredOrientations(DeviceOrientation.values);
     Future.microtask(_initServer);
+  }
+
+  // PIP JS 전달 helper
+  void _updatePipModeInJs() {
+    final mode = !_isPipVisible ? 'off' : (_isPipExpanded ? 'full' : 'mini');
+    _webController?.evaluateJavascript(
+      source: "window.setPipMode && window.setPipMode('$mode');",
+    );
+  }
+
+  // 상단 지도 버튼 클릭 시: On/Off 토글
+  void _togglePipVisibility() {
+    setState(() {
+      _isPipVisible = !_isPipVisible;
+      if (!_isPipVisible) {
+        _isPipExpanded = false; // 꺼지면 전체 화면 모드도 해제
+      }
+    });
+    _updatePipModeInJs();
+  }
+
+  // PIP 창 내부 조작 시: 확대/축소 토글
+  void _togglePipExpand() {
+    setState(() => _isPipExpanded = !_isPipExpanded);
+    _updatePipModeInJs();
+  }
+
+  // Flutter 헤더는 WebView 위에 겹쳐진다. 실제 배치 결과를 웹 나침반에 전달한다.
+  void _syncPipCompassAnchor() {
+    if (!mounted || !_isPipExpanded) return;
+    final header = _pipHeaderKey.currentContext?.findRenderObject();
+    final viewport = _webViewKey.currentContext?.findRenderObject();
+    if (header is! RenderBox || viewport is! RenderBox ||
+        !header.hasSize || !viewport.hasSize || viewport.size.isEmpty) {
+      return;
+    }
+    final origin = viewport.localToGlobal(Offset.zero);
+    final headerOrigin = header.localToGlobal(Offset.zero) - origin;
+    // 닫기 버튼(44dp)의 가로 중앙에 맞추고, 헤더 아래 8dp 간격을 둔다.
+    final centerX = headerOrigin.dx + header.size.width - 22;
+    final top = headerOrigin.dy + header.size.height + GeckoDimensions.sm;
+    _webController?.evaluateJavascript(
+      source: 'window.setPipCompassAnchor && window.setPipCompassAnchor('
+          '$centerX, $top, ${viewport.size.width}, ${viewport.size.height});',
+    );
   }
 
   Future<void> _initServer() async {
@@ -255,7 +305,10 @@ class _ViewerBodyState extends State<_ViewerBody> {
     final pad = mq.padding;
     final landscape = mq.orientation == Orientation.landscape;
     final showStatus = !provider.isModelLoaded || provider.errorMessage != null;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _syncControlInsets());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncControlInsets();
+      _syncPipCompassAnchor();
+    });
     final info = provider.loadInfo;
     if (info != null && info != _infoShown) {
       _infoShown = info;
@@ -271,6 +324,7 @@ class _ViewerBodyState extends State<_ViewerBody> {
         children: [
           if (_serverPort != null)
             InAppWebView(
+              key: _webViewKey,
               initialUrlRequest: URLRequest(
                 url: WebUri('http://localhost:$_serverPort/viewer.html'),
               ),
@@ -310,8 +364,33 @@ class _ViewerBodyState extends State<_ViewerBody> {
                     }
                   },
                 );
+                controller.addJavaScriptHandler(
+                  handlerName: 'pipStateChanged',
+                  callback: (args) {
+                    if (!mounted) return;
+                    final arg = args.isNotEmpty ? args.first : null;
+                    if (arg is Map) {
+                      final mode = arg['mode']?.toString();
+                      setState(() {
+                        if (mode == 'off') {
+                          _isPipVisible = false;
+                          _isPipExpanded = false;
+                        } else if (mode == 'mini') {
+                          _isPipVisible = true;
+                          _isPipExpanded = false;
+                        } else if (mode == 'full') {
+                          _isPipVisible = true;
+                          _isPipExpanded = true;
+                        }
+                      });
+                    }
+                  },
+                );
               },
-              onLoadStop: (controller, url) => _syncTheme(),
+              onLoadStop: (controller, url) {
+                _syncTheme();
+                _syncPipCompassAnchor();
+              },
               onConsoleMessage: (controller, msg) {
                 debugPrint('[WebView] ${msg.message}');
               },
@@ -323,34 +402,70 @@ class _ViewerBodyState extends State<_ViewerBody> {
               ),
             ),
 
-          // 상단: 뒤로 · (빈 공간) · 가로/세로. 제목 카드·축 보정은 뺐다(모델을 가림).
+          // 상단: 뒤로 · (빈 공간) · 도면 · PLY 저장 · 가로/세로. 제목 카드·축 보정은 뺐다(모델을 가림).
+          // 도면 전체 화면일 때는 전용 헤더(축소 · 제목 · 닫기).
           Positioned(
             top: pad.top + GeckoDimensions.sm,
             left: pad.left + GeckoDimensions.md,
             right: pad.right + GeckoDimensions.md,
-            child: Row(
-              children: [
-                _RoundButton(
-                  icon: Icons.arrow_back_ios_new,
-                  tooltip: '뒤로',
-                  onTap: () => Navigator.of(context).maybePop(),
-                ),
-                const Spacer(),
-                _RoundButton(
-                  icon: _savingPly ? Icons.hourglass_top : Icons.download,
-                  tooltip: 'PLY 파일 저장',
-                  onTap: _savingPly ? null : _savePly,
-                ),
-                const SizedBox(width: GeckoDimensions.sm),
-                _RoundButton(
-                  icon: landscape
-                      ? Icons.stay_current_portrait
-                      : Icons.stay_current_landscape,
-                  tooltip: landscape ? '세로로 보기' : '가로로 보기',
-                  onTap: _toggleOrientation,
-                ),
-              ],
-            ),
+            child: _isPipExpanded
+                ? Row(
+                    key: _pipHeaderKey,
+                    children: [
+                      _RoundButton(
+                        icon: Icons.fullscreen_exit,
+                        tooltip: '도면 축소',
+                        onTap: _togglePipExpand,
+                      ),
+                      const SizedBox(width: GeckoDimensions.sm),
+                      Expanded(
+                        child: Container(
+                          height: 44,
+                          alignment: Alignment.center,
+                          decoration: _cardDecoration(context, radius: GeckoDimensions.radiusFull),
+                          child: Text('도면 뷰 (Top-View)', style: theme.textTheme.titleSmall),
+                        ),
+                      ),
+                      const SizedBox(width: GeckoDimensions.sm),
+                      _RoundButton(
+                        icon: Icons.close,
+                        tooltip: '도면 닫기',
+                        onTap: _togglePipVisibility,
+                      ),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      _RoundButton(
+                        icon: Icons.arrow_back_ios_new,
+                        tooltip: '뒤로',
+                        onTap: () => Navigator.of(context).maybePop(),
+                      ),
+                      const Spacer(),
+                      _RoundButton(
+                        icon: _isPipVisible ? Icons.map : Icons.map_outlined,
+                        tooltip: 'PIP 도면 On/Off',
+                        iconColor: _isPipVisible
+                            ? (dark ? GeckoColors.secondaryLight : GeckoColors.primary)
+                            : null,
+                        onTap: _togglePipVisibility,
+                      ),
+                      const SizedBox(width: GeckoDimensions.sm),
+                      _RoundButton(
+                        icon: _savingPly ? Icons.hourglass_top : Icons.download,
+                        tooltip: 'PLY 파일 저장',
+                        onTap: _savingPly ? null : _savePly,
+                      ),
+                      const SizedBox(width: GeckoDimensions.sm),
+                      _RoundButton(
+                        icon: landscape
+                            ? Icons.stay_current_portrait
+                            : Icons.stay_current_landscape,
+                        tooltip: landscape ? '세로로 보기' : '가로로 보기',
+                        onTap: _toggleOrientation,
+                      ),
+                    ],
+                  ),
           ),
 
           // 상태 카드 (로드 중·오류). 로드가 끝나면 사라진다.
@@ -368,7 +483,7 @@ class _ViewerBodyState extends State<_ViewerBody> {
             ),
 
           // 로드 진단(방향 출처 · AR 걷기 정합) — 8초
-          if (!showStatus && _infoVisible && provider.loadInfo != null)
+          if (!showStatus && _infoVisible && provider.loadInfo != null && !_isPipExpanded)
             Positioned(
               top: pad.top + 64,
               left: pad.left + GeckoDimensions.md,
@@ -376,8 +491,8 @@ class _ViewerBodyState extends State<_ViewerBody> {
               child: _StatusCard(message: provider.loadInfo!, isError: false, spinner: false),
             ),
 
-          // 하단 조작 패널: 보기 방식 · 처음 시점 · 촬영 지점 이동
-          if (provider.isModelLoaded && provider.errorMessage == null)
+          // 하단 조작 패널: 보기 방식 · 처음 시점 · 촬영 지점 이동 (도면 전체 화면일 때는 숨김)
+          if (provider.isModelLoaded && provider.errorMessage == null && !_isPipExpanded)
             Positioned(
               left: pad.left + GeckoDimensions.md,
               right: pad.right + GeckoDimensions.md,
@@ -431,11 +546,12 @@ BoxDecoration _cardDecoration(BuildContext context, {double radius = 20}) {
 }
 
 class _RoundButton extends StatelessWidget {
-  const _RoundButton({required this.icon, required this.tooltip, this.onTap});
+  const _RoundButton({required this.icon, required this.tooltip, this.onTap, this.iconColor});
 
   final IconData icon;
   final String tooltip;
   final VoidCallback? onTap;
+  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
@@ -450,7 +566,7 @@ class _RoundButton extends StatelessWidget {
             width: 44,
             height: 44,
             decoration: _cardDecoration(context, radius: GeckoDimensions.radiusFull),
-            child: Icon(icon, size: 19, color: Theme.of(context).colorScheme.onSurface),
+            child: Icon(icon, size: 19, color: iconColor ?? Theme.of(context).colorScheme.onSurface),
           ),
         ),
       ),
