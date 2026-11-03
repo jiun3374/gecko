@@ -1,6 +1,8 @@
-import { mapProjection } from './floor_plan_presentation.js';
-import { fitVerticalWallPlanes } from './wall_plane_fitter.js';
-export { fitVerticalWallPlanes } from './wall_plane_fitter.js';
+// PLY analysis pipeline. Pure computation; safe to import in a Worker.
+import { fitPlane, fitVerticalWallPlanes, extractLocalWallRegions } from './wall_geometry.js';
+export { fitVerticalWallPlanes } from './wall_geometry.js';
+
+// ================ Point preprocessing and wall fusion ================
 
 /**
  * 3DGS 스플랫 점군 기반 온디바이스 2D CAD 도면 추출 파이프라인
@@ -155,317 +157,6 @@ export function createDensityGrid(points2D, cellSize = 0.03) {
   return { grid, rows, cols, minX, minZ, maxX, maxZ, cellSize, maxCount };
 }
 
-/**
- * Canny 엣지 검출 (내장 JS 구현)
- */
-function cannyEdgeDetector(gridData, lowThresh = 30, highThresh = 80) {
-  const { grid, rows, cols } = gridData;
-  if (rows < 3 || cols < 3) return new Uint8Array(rows * cols);
-
-  const gx = new Int32Array(rows * cols);
-  const gy = new Int32Array(rows * cols);
-  const mag = new Float32Array(rows * cols);
-
-  // 1. Sobel 필터 적용
-  for (let r = 1; r < rows - 1; r++) {
-    for (let c = 1; c < cols - 1; c++) {
-      const idx = r * cols + c;
-
-      const val00 = grid[(r - 1) * cols + (c - 1)];
-      const val01 = grid[(r - 1) * cols + c];
-      const val02 = grid[(r - 1) * cols + (c + 1)];
-      const val10 = grid[r * cols + (c - 1)];
-      const val12 = grid[r * cols + (c + 1)];
-      const val20 = grid[(r + 1) * cols + (c - 1)];
-      const val21 = grid[(r + 1) * cols + c];
-      const val22 = grid[(r + 1) * cols + (c + 1)];
-
-      const xGrad = -val00 + val02 - 2 * val10 + 2 * val12 - val20 + val22;
-      const yGrad = -val00 - 2 * val01 - val02 + val20 + 2 * val21 + val22;
-
-      gx[idx] = xGrad;
-      gy[idx] = yGrad;
-      mag[idx] = Math.hypot(xGrad, yGrad);
-    }
-  }
-
-  // 2. 비최대 억제 (Non-Maximum Suppression) 및 임계값 적용
-  const edges = new Uint8Array(rows * cols);
-
-  for (let r = 1; r < rows - 1; r++) {
-    for (let c = 1; c < cols - 1; c++) {
-      const idx = r * cols + c;
-      const m = mag[idx];
-
-      if (m < lowThresh) continue;
-
-      const x = gx[idx];
-      const y = gy[idx];
-      const angle = (Math.atan2(y, x) * 180) / Math.PI;
-      const normAngle = (angle < 0 ? angle + 180 : angle) % 180;
-
-      let n1 = 0, n2 = 0;
-
-      if ((normAngle >= 0 && normAngle < 22.5) || normAngle >= 157.5) {
-        n1 = mag[idx - 1];
-        n2 = mag[idx + 1];
-      } else if (normAngle >= 22.5 && normAngle < 67.5) {
-        n1 = mag[(r - 1) * cols + (c + 1)];
-        n2 = mag[(r + 1) * cols + (c - 1)];
-      } else if (normAngle >= 67.5 && normAngle < 112.5) {
-        n1 = mag[(r - 1) * cols + c];
-        n2 = mag[(r + 1) * cols + c];
-      } else {
-        n1 = mag[(r - 1) * cols + (c - 1)];
-        n2 = mag[(r + 1) * cols + (c + 1)];
-      }
-
-      if (m >= n1 && m >= n2) {
-        if (m >= highThresh) {
-          edges[idx] = 255;
-        } else if (m >= lowThresh) {
-          edges[idx] = 128; // 약한 엣지
-        }
-      }
-    }
-  }
-
-  // 3. 강한 엣지에서 연결된 약한 엣지를 끝까지 추적(순회 방향과 무관).
-  const queue = [];
-  for (let i = 0; i < edges.length; i++) if (edges[i] === 255) queue.push(i);
-  for (let head = 0; head < queue.length; head++) {
-    const r = Math.floor(queue[head] / cols), c = queue[head] % cols;
-    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
-      const rr = r + dr, cc = c + dc;
-      if (rr < 0 || rr >= rows || cc < 0 || cc >= cols) continue;
-      const idx = rr * cols + cc;
-      if (edges[idx] === 128) { edges[idx] = 255; queue.push(idx); }
-    }
-  }
-  for (let i = 0; i < edges.length; i++) if (edges[i] !== 255) edges[i] = 0;
-
-  return edges;
-}
-
-/**
- * 확률적 허프 변환 (Probabilistic Hough Line Transform)
- */
-function probabilisticHoughLines(edges, rows, cols, options = {}) {
-  const {
-    threshold = 15,
-    minLineLengthPixels = 10,
-    maxLineGapPixels = 8,
-    numAngles = 180,
-  } = options;
-
-  const edgePoints = [];
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      if (edges[r * cols + c] === 255) {
-        edgePoints.push({ r, c });
-      }
-    }
-  }
-
-  if (edgePoints.length === 0) return [];
-
-  const sinTable = new Float32Array(numAngles);
-  const cosTable = new Float32Array(numAngles);
-  for (let i = 0; i < numAngles; i++) {
-    const rad = (i * Math.PI) / numAngles;
-    sinTable[i] = Math.sin(rad);
-    cosTable[i] = Math.cos(rad);
-  }
-
-  const maxRho = Math.ceil(Math.hypot(rows, cols));
-  const accumCols = numAngles;
-  const accumRows = 2 * maxRho + 1;
-  const accum = new Int32Array(accumRows * accumCols);
-
-  const edgeMap = new Uint8Array(edges);
-
-  // 동일 모델을 재로드해도 도면이 바뀌지 않도록 고정 시드로 섞는다.
-  let seed = 0x12345678;
-  for (let i = edgePoints.length - 1; i > 0; i--) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    const j = Math.floor((seed / 4294967296) * (i + 1));
-    const tmp = edgePoints[i];
-    edgePoints[i] = edgePoints[j];
-    edgePoints[j] = tmp;
-  }
-
-  const lines = [];
-
-  for (let i = 0; i < edgePoints.length; i++) {
-    if (lines.length >= 256) break;
-    const { r, c } = edgePoints[i];
-    if (edgeMap[r * cols + c] === 0) continue;
-
-    let maxVal = 0;
-    let maxAngleIdx = 0;
-
-    for (let a = 0; a < numAngles; a++) {
-      const rho = Math.round(c * cosTable[a] + r * sinTable[a]) + maxRho;
-      const idx = rho * accumCols + a;
-      accum[idx]++;
-      if (accum[idx] > maxVal) {
-        maxVal = accum[idx];
-        maxAngleIdx = a;
-      }
-    }
-
-    if (maxVal >= threshold) {
-      // 선분 끝점 추적 (Walk Along Line)
-      const a = maxAngleIdx;
-      const dx = -sinTable[a];
-      const dy = cosTable[a];
-
-      let x0 = c, y0 = r;
-      let x1 = c, y1 = r;
-
-      // 정방향 추적
-      let cx = c, cy = r;
-      let gap = 0;
-      while (true) {
-        cx += dx;
-        cy += dy;
-        const ir = Math.round(cy);
-        const ic = Math.round(cx);
-
-        if (ir < 0 || ir >= rows || ic < 0 || ic >= cols) break;
-
-        if (edgeMap[ir * cols + ic] === 255) {
-          gap = 0;
-          x1 = ic;
-          y1 = ir;
-        } else {
-          gap++;
-          if (gap > maxLineGapPixels) break;
-        }
-      }
-
-      // 역방향 추적
-      cx = c; cy = r;
-      gap = 0;
-      while (true) {
-        cx -= dx;
-        cy -= dy;
-        const ir = Math.round(cy);
-        const ic = Math.round(cx);
-
-        if (ir < 0 || ir >= rows || ic < 0 || ic >= cols) break;
-
-        if (edgeMap[ir * cols + ic] === 255) {
-          gap = 0;
-          x0 = ic;
-          y0 = ir;
-        } else {
-          gap++;
-          if (gap > maxLineGapPixels) break;
-        }
-      }
-
-      const len = Math.hypot(x1 - x0, y1 - y0);
-      if (len >= minLineLengthPixels) {
-        lines.push({ c1: x0, r1: y0, c2: x1, r2: y1 });
-
-        // 추적된 엣지 제거
-        const steps = Math.ceil(len);
-        for (let s = 0; s <= steps; s++) {
-          const t = s / Math.max(1, steps);
-          const ic = Math.round(x0 + t * (x1 - x0));
-          const ir = Math.round(y0 + t * (y1 - y0));
-          if (ir >= 0 && ir < rows && ic >= 0 && ic < cols) {
-            edgeMap[ir * cols + ic] = 0;
-          }
-        }
-      }
-    }
-  }
-
-  return lines;
-}
-
-/**
- * ③ 컴퓨터 비전 기반 벽선 검출 (Line Extraction)
- * OpenCV.js가 연동되어 있으면 cv.HoughLinesP를 활용하고, 없으면 내장 Canny+HoughLinesP로 수행
- * @param {Object} gridData - createDensityGrid() 결과 객체
- * @param {Object} options - { minLineLength, maxLineGap, threshold }
- * @returns {Array<{ x1: number, z1: number, x2: number, z2: number }>} 월드 2D 벽선 좌표
- */
-export function extractWallSegments(gridData, options = {}) {
-  const {
-    grid, rows, cols, minX, minZ, cellSize,
-  } = gridData;
-
-  if (!grid || rows < 3 || cols < 3) return [];
-
-  const minLineLength = options.minLineLength ?? 0.4; // 미터 단위 (기본값: 40cm)
-  const maxLineGap = options.maxLineGap ?? 0.3;       // 미터 단위 (기본값: 30cm)
-  const threshold = options.threshold ?? 12;
-
-  const minLineLengthPixels = Math.max(2, Math.round(minLineLength / cellSize));
-  const maxLineGapPixels = Math.max(1, Math.round(maxLineGap / cellSize));
-
-  let pixelLines = [];
-
-  // OpenCV.js 가 활성화되어 있는 경우
-  if (typeof window !== 'undefined' && window.cv && window.cv.HoughLinesP) {
-    try {
-      const cv = window.cv;
-      const src = cv.matFromArray(rows, cols, cv.CV_8UC1, grid);
-      const edges = new cv.Mat();
-      const linesMat = new cv.Mat();
-
-      cv.Canny(src, edges, 30, 80);
-      cv.HoughLinesP(edges, linesMat, 1, Math.PI / 180, threshold, minLineLengthPixels, maxLineGapPixels);
-
-      for (let i = 0; i < linesMat.rows; i++) {
-        pixelLines.push({
-          c1: linesMat.data32S[i * 4],
-          r1: linesMat.data32S[i * 4 + 1],
-          c2: linesMat.data32S[i * 4 + 2],
-          r2: linesMat.data32S[i * 4 + 3],
-        });
-      }
-
-      src.delete();
-      edges.delete();
-      linesMat.delete();
-    } catch (err) {
-      console.warn('[floor_plan_extractor] OpenCV.js error, falling back to JS implementation:', err);
-      const edges = cannyEdgeDetector(gridData, 30, 80);
-      pixelLines = probabilisticHoughLines(edges, rows, cols, {
-        threshold,
-        minLineLengthPixels,
-        maxLineGapPixels,
-      });
-    }
-  } else {
-    // 100% 오프라인 내장 JS Canny + HoughLinesP 파이프라인
-    const edges = cannyEdgeDetector(gridData, 30, 80);
-    pixelLines = probabilisticHoughLines(edges, rows, cols, {
-      threshold,
-      minLineLengthPixels,
-      maxLineGapPixels,
-    });
-  }
-
-  // 격자 피셀 좌표 (col, row)를 실제 2D 월드 좌표 (x, z)로 변환
-  const wallSegments = [];
-  for (let i = 0; i < pixelLines.length; i++) {
-    const l = pixelLines[i];
-    const x1 = minX + l.c1 * cellSize;
-    const z1 = minZ + l.r1 * cellSize;
-    const x2 = minX + l.c2 * cellSize;
-    const z2 = minZ + l.r2 * cellSize;
-
-    wallSegments.push({ x1, z1, x2, z2 });
-  }
-
-  return wallSegments;
-}
-
 function wallBasis(w) {
   const length = wallLength(w);
   return { length, ux: (w.x2 - w.x1) / length, uz: (w.z2 - w.z1) / length };
@@ -586,268 +277,279 @@ export function extractFloorPlan(splats, floorY = 0, options = {}) {
     gridData, unitsPerMeter: unit };
 }
 
-/**
- * ④ 2D PIP/도면 캔버스 벡터 CAD 렌더링
- * @param {HTMLCanvasElement} canvas - HTML5 Canvas 객체
- * @param {Array<{x1, z1, x2, z2}>} walls - 벽선 좌표 배열
- * @param {Array<{position: [number, number, number], forward: [number, number, number]}>} cams - 카메라 포즈
- * @param {[number, number, number]|null} userPos - 현재 사용자 3D 위치
- * @param {[number, number, number]|number|null} userForward - 현재 사용자 카메라 전방 벡터 [fx, fy, fz] 또는 yaw 각도
- * @param {Object} options - { theme, panX, panY, zoom }
- */
-export function renderFloorPlanCanvas(canvas, walls = [], cams = [], userPos = null, userForward = null, options = {}) {
-  if (!canvas) return;
+// ================ Spatial sampling and multi-height analysis ================
 
-  const rect = canvas.getBoundingClientRect();
-  const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
-  const width = Math.round((rect.width || 300) * dpr);
-  const height = Math.round((rect.height || 300) * dpr);
+const quantile = (values, fraction) => {
+  const sorted = [...values].sort((a,b)=>a-b);
+  return sorted[Math.floor((sorted.length-1)*fraction)];
+};
 
-  if (canvas.width !== width || canvas.height !== height) {
-    canvas.width = width;
-    canvas.height = height;
+// Read all centers, retaining spatial representatives instead of file-order strides.
+// Coarsen the grid when necessary so memory and fitting work stay bounded.
+export function spatialSplatSample(count, readPoint, limit = 100000) {
+  if (!count) return [];
+  const coarse=[];
+  for (let i=0;i<count;i+=Math.max(1,Math.ceil(count/4096))) {
+    const p=readPoint(i);
+    if (p.every(Number.isFinite)) coarse.push(p);
   }
+  if (!coarse.length) return [];
+  const lows=[0,1,2].map(k=>quantile(coarse.map(p=>p[k]),.01));
+  const highs=[0,1,2].map(k=>quantile(coarse.map(p=>p[k]),.99));
+  const extent=Math.max(...highs.map((v,k)=>v-lows[k]),1e-6);
+  let cell=extent/240, cells=new Map();
+  const insert=(map,p)=>{
+    const xyz=p.map(v=>Math.floor(v/cell));
+    const key=xyz.join(',');
+    const distance=p.reduce((sum,v,k)=>sum+(v-(xyz[k]+.5)*cell)**2,0);
+    const old=map.get(key);
+    if (!old || distance<old.distance) map.set(key,{p,distance});
+  };
+  const coarsen=()=>{
+    cell*=1.4;
+    const next=new Map();
+    for (const {p} of cells.values()) insert(next,p);
+    cells=next;
+  };
+  for (let i=0;i<count;i++) {
+    const p=readPoint(i);
+    // Reject only gross floaters: a sparse wall may lie outside an axis percentile.
+    if (!p.every(Number.isFinite) || p.some((v,k)=>v<lows[k]-extent || v>highs[k]+extent)) continue;
+    insert(cells,p);
+    if (cells.size>limit*2) coarsen();
+  }
+  while (cells.size>limit) coarsen();
+  return [...cells.values()].map(v=>v.p).sort((a,b)=>a[0]-b[0]||a[2]-b[2]||a[1]-b[1]);
+}
 
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+export function extractPlyFloorPlan(points, floorY) {
+  const heights=points.map(p=>p[1]-floorY).filter(h=>Number.isFinite(h)&&h>0);
+  if (heights.length<30) return {walls:[],unitsPerMeter:1,diagnostics:{method:'ply-multi-height',reason:'insufficient-points'}};
+  const height=Math.max(quantile(heights,.98),1e-6);
+  // A relative processing scale, not a measurement in meters.
+  const unit=height/2.4;
+  const bands=[[.12,.9],[.08,.6],[.38,.98]];
+  const results=bands.map(([lo,hi])=>extractFloorPlan(points,floorY,{
+    unitsPerMeter:unit,minH:lo*height/unit,maxH:hi*height/unit,
+    sliceHeight:.5*height,cellSize:.03,minLineLength:.4,maxLineGap:.18,
+    planeContrast:1.8,planeIterations:768,
+  }));
+  const matches=(a,b)=>{
+    const ax=a.x2-a.x1,az=a.z2-a.z1,bx=b.x2-b.x1,bz=b.z2-b.z1;
+    const al=Math.hypot(ax,az),bl=Math.hypot(bx,bz);
+    if (!al || !bl || Math.abs((ax*bx+az*bz)/al/bl)<Math.cos(8*Math.PI/180)) return false;
+    const distance=Math.abs((b.x1+b.x2-a.x1-a.x2)/2*az-(b.z1+b.z2-a.z1-a.z2)/2*ax)/al;
+    if (distance>.12*unit) return false;
+    const t1=((b.x1-a.x1)*ax+(b.z1-a.z1)*az)/al;
+    const t2=((b.x2-a.x1)*ax+(b.z2-a.z1)*az)/al;
+    return Math.min(al,Math.max(t1,t2))-Math.max(0,Math.min(t1,t2))>=.5*Math.min(al,bl);
+  };
+  const main=results[0].walls.filter(w=>results.slice(1).some(r=>r.walls.some(other=>matches(w,other))));
+  const extra=results[1].walls.filter(w=>results[2].walls.some(other=>matches(w,other)))
+    .filter(w=>!main.some(other=>matches(w,other)) && Math.hypot(w.x2-w.x1,w.z2-w.z1)>=unit && w.verticalCoverage>=.45)
+    .map(w=>({...w,inferred:true,confidence:Math.min(w.confidence,.45)}));
+  const local=extractLocalWallRegions(points,floorY,height,unit);
+  const single=results.flatMap(r=>r.walls).filter(w=>
+    Math.hypot(w.x2-w.x1,w.z2-w.z1)>=1.8*unit && w.verticalCoverage>=.8 && w.coverage>=.85
+    && Math.abs(w.planeNormal[1])<=.15);
+  const weak=[];
+  for(const candidate of [...extra,...local.walls,...single]) {
+    if(main.some(w=>matches(w,candidate)) || weak.some(w=>matches(w,candidate))) continue;
+    weak.push({...candidate,inferred:true,confidence:Math.min(candidate.confidence,.45)});
+  }
+  const walls=fuseFloorPlanWalls([...main,...weak],[],unit);
+  const candidates=[...results.flatMap(r=>r.candidateWalls),...local.walls];
+  const debugWalls=candidates.map(w=>{
+    const accepted=walls.some(other=>matches(w,other));
+    const reason=accepted ? 'displayed' :
+      Math.hypot(w.x2-w.x1,w.z2-w.z1)<1.4*unit ? 'short-or-local-only' : 'insufficient-height-or-repeat';
+    return {...w,accepted,reason};
+  });
+  return {walls,unitsPerMeter:unit,points2DCount:results[0].points2DCount,
+    debugWalls,
+    diagnostics:{method:'ply-local-regions-v2',relativeHeight:height,relativeScale:unit,
+      sampledPoints:points.length,displayedWalls:walls.length,solidWalls:walls.filter(w=>!w.inferred).length,
+      tentativeWalls:walls.filter(w=>w.inferred).length,candidateCount:candidates.length,
+      rejectedCandidates:debugWalls.filter(w=>!w.accepted).length,local:local.diagnostics,
+      bands:results.map((r,i)=>({range:bands[i],...r.diagnostics}))}};
+}
 
-  const theme = options.theme ?? 'light';
-  const isDark = theme === 'dark';
+// ================ Analysis-only splat preservation ================
 
-  const bgColor = isDark ? '#101827' : '#F5F5F5';
-  const gridLineColor = isDark ? 'rgba(255,255,255,0.035)' : 'rgba(70,80,90,0.035)';
-  const wallColor = isDark ? '#D6DCE5' : '#414952';
-  const compact = !!options.compact;
-  const camColor = isDark ? 'rgba(110,134,255,0.4)' : 'rgba(37,99,235,0.3)';
-  const userColor = isDark ? '#F59E0B' : '#D97706';
+const identity=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
+const types={char:[1,'getInt8'],uchar:[1,'getUint8'],int8:[1,'getInt8'],uint8:[1,'getUint8'],
+  short:[2,'getInt16'],ushort:[2,'getUint16'],int16:[2,'getInt16'],uint16:[2,'getUint16'],
+  int:[4,'getInt32'],uint:[4,'getUint32'],int32:[4,'getInt32'],uint32:[4,'getUint32'],
+  float:[4,'getFloat32'],float32:[4,'getFloat32'],double:[8,'getFloat64'],float64:[8,'getFloat64']};
 
-  ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = bgColor;
-  ctx.fillRect(0, 0, width, height);
-
-  const snapshot = options.snapshot;
-  const unit = positive(options.unitsPerMeter, 1);
-  const { angle, scale, origin, worldToCanvas } = mapProjection(walls, cams, snapshot, width, height, dpr, options);
-  const bounds = snapshot?.bounds;
-  const allX = walls.flatMap(w => [w.x1,w.x2]);
-  const allZ = walls.flatMap(w => [w.z1,w.z2]);
-  const minX = Math.min(-3*unit, bounds?.minX ?? 0, ...allX);
-  const maxX = Math.max(3*unit, bounds?.maxX ?? 0, ...allX);
-  const minZ = Math.min(-3*unit, bounds?.minZ ?? 0, ...allZ);
-  const maxZ = Math.max(3*unit, bounds?.maxZ ?? 0, ...allZ);
-  const rangeX = maxX-minX, rangeZ = maxZ-minZ;
-
-  const displayMode = options.displayMode || 'overlay';
-  if (snapshot?.image && displayMode !== 'plan') {
-    const b = snapshot.bounds;
-    const [x, y] = worldToCanvas(b.minX, b.minZ);
-    ctx.save();
-    ctx.globalAlpha = displayMode === 'image' ? 1 : Math.max(0, Math.min(1, options.imageOpacity ?? .4));
-    const image = displayMode === 'image' || options.imageCleanup === false
-      ? snapshot.image : (snapshot.softImage || snapshot.image);
-    if (angle) {
-      ctx.translate(origin[0],origin[1]);
-      ctx.rotate(angle);
-      ctx.drawImage(image,b.minX*scale,b.minZ*scale,(b.maxX-b.minX)*scale,(b.maxZ-b.minZ)*scale);
-    } else {
-      ctx.drawImage(image, x, y, (b.maxX - b.minX) * scale, (b.maxZ - b.minZ) * scale);
+export function readAnalysisPly(buffer, matrix=identity, normalMatrix=[1,0,0,0,1,0,0,0,1]) {
+  const bytes=new Uint8Array(buffer);
+  const header=new TextDecoder().decode(bytes.subarray(0,Math.min(bytes.length,1024*1024)));
+  const match=/end_header\r?\n/.exec(header);
+  if (!match) throw new Error('PLY 헤더를 읽을 수 없습니다');
+  const text=header.slice(0,match.index+match[0].length);
+  const offset=new TextEncoder().encode(text).length;
+  if (!/^ply\r?\n/.test(text) || !/format binary_little_endian 1\.0/.test(text)) {
+    throw new Error('분석용 보존은 binary_little_endian PLY를 지원합니다');
+  }
+  let element=null,count=0,stride=0;
+  const properties=new Map();
+  for (const line of text.split(/\r?\n/)) {
+    const parts=line.trim().split(/\s+/);
+    if (parts[0]==='element') {
+      if (element===null && parts[1]!=='vertex' && Number(parts[2])>0) throw new Error('지원하지 않는 PLY 요소 순서');
+      element=parts[1];if(element==='vertex')count=Number(parts[2]);
+    } else if(parts[0]==='property' && element==='vertex') {
+      const type=types[parts[1]];
+      if (!type) throw new Error('지원하지 않는 PLY 속성 형식');
+      properties.set(parts[2],{offset:stride,type});stride+=type[0];
     }
-    ctx.restore();
   }
+  if (!Number.isSafeInteger(count) || count<0 || !stride || offset+count*stride>bytes.length
+    || !['x','y','z','opacity'].every(k=>properties.has(k))) throw new Error('PLY 정점 데이터가 유효하지 않습니다');
+  const view=new DataView(buffer);
+  const read=(i,key)=>{
+    const p=properties.get(key);return p ? view[p.type[1]](offset+i*stride+p.offset,true) : NaN;
+  };
+  const point=i=>{
+    const x=read(i,'x'),y=read(i,'y'),z=read(i,'z');
+    return [matrix[0]*x+matrix[4]*y+matrix[8]*z+matrix[12],
+      matrix[1]*x+matrix[5]*y+matrix[9]*z+matrix[13],matrix[2]*x+matrix[6]*y+matrix[10]*z+matrix[14]];
+  };
+  const shape=i=>{
+    const scales=[0,1,2].map(k=>Math.exp(read(i,`scale_${k}`)));
+    const q=[1,2,3,0].map(k=>read(i,`rot_${k}`)); // PLY wxyz -> xyzw
+    if(![...scales,...q].every(Number.isFinite) || Math.hypot(...q)<1e-6) return null;
+    const order=[0,1,2].sort((a,b)=>scales[a]-scales[b]);
+    const axis=[0,0,0];axis[order[0]]=1;
+    const norm=Math.hypot(...q),[x,y,z,w]=q.map(v=>v/norm),[a,b,c]=axis;
+    const tx=2*(y*c-z*b),ty=2*(z*a-x*c),tz=2*(x*b-y*a);
+    const n=[a+w*tx+y*tz-z*ty,b+w*ty+z*tx-x*tz,c+w*tz+x*ty-y*tx];
+    const transformed=[0,1,2].map(k=>normalMatrix[k]*n[0]+normalMatrix[k+3]*n[1]+normalMatrix[k+6]*n[2]);
+    const length=Math.hypot(...transformed);
+    return {normal:transformed.map(v=>v/length),flatness:scales[order[0]]/scales[order[1]],
+      elongation:scales[order[2]]/scales[order[1]]};
+  };
+  return {count,point,shape,alpha:i=>Math.floor(255/(1+Math.exp(-read(i,'opacity'))))};
+}
 
-  // 1. CAD 그리드 배경선 (1m 간격)
-  ctx.save();
-  ctx.strokeStyle = gridLineColor;
-  ctx.lineWidth = 1 * dpr;
-
-  // 확대 수준에 따라 배수를 조절하고 극단적인 공간에서도 반복 횟수를 제한한다.
-  const gridStep = unit * Math.max(1, Math.ceil(Math.max(rangeX, rangeZ) / unit / 100));
-  const startGridX = Math.floor(minX / gridStep - 2) * gridStep;
-  const endGridX = Math.ceil(maxX / gridStep + 2) * gridStep;
-  const startGridZ = Math.floor(minZ / gridStep - 2) * gridStep;
-  const endGridZ = Math.ceil(maxZ / gridStep + 2) * gridStep;
-
-  ctx.beginPath();
-  for (let x = startGridX; x <= endGridX; x += gridStep) {
-    const [p1x, p1y] = worldToCanvas(x, startGridZ);
-    const [p2x, p2y] = worldToCanvas(x, endGridZ);
-    ctx.moveTo(p1x, p1y);
-    ctx.lineTo(p2x, p2y);
+export function preserveAnalysisSplats(ply, base, floorY, unit) {
+  const cell=.025*unit, representatives=new Map();
+  const bounds=[0,1,2].map(k=>{
+    const a=base.map(p=>p[k]).sort((a,b)=>a-b);
+    return [a[Math.floor(a.length*.01)],a[Math.floor(a.length*.99)]];
+  });
+  const extent=Math.max(...bounds.map(b=>b[1]-b[0]),unit);
+  const stats={vertices:ply.count,belowAnalysisThreshold:0,lowOpacity:0,retained:0,rejected:0,
+    planarSupportRejected:0,shapeRejected:0};
+  let gridCell=cell;
+  const add=(map,record)=>{
+    const key=record.p.map(v=>Math.floor(v/gridCell)).join(',');
+    const old=map.get(key);
+    if (!old || record.alpha>old.alpha)map.set(key,record);
+  };
+  for(let i=0;i<ply.count;i++) {
+    const alpha=ply.alpha(i);
+    if(!Number.isFinite(alpha) || alpha<5){stats.belowAnalysisThreshold++;continue;}
+    if(alpha<20)stats.lowOpacity++;
+    const p=ply.point(i);
+    if(!p.every(Number.isFinite) || p.some((v,k)=>v<bounds[k][0]-extent || v>bounds[k][1]+extent))continue;
+    add(representatives,{p,alpha,index:i});
+    if(representatives.size>160000) {
+      gridCell*=1.4;
+      const next=new Map();for(const r of representatives.values())add(next,r);
+      representatives.clear();for(const [k,v] of next)representatives.set(k,v);
+    }
   }
-  for (let z = startGridZ; z <= endGridZ; z += gridStep) {
-    const [p1x, p1y] = worldToCanvas(startGridX, z);
-    const [p2x, p2y] = worldToCanvas(endGridX, z);
-    ctx.moveTo(p1x, p1y);
-    ctx.lineTo(p2x, p2y);
+  const records=[...representatives.values()], support=new Map(), radius=.2*unit;
+  for(const p of [...base,...records.map(r=>r.p)]) {
+    const key=p.map(v=>Math.floor(v/radius)).join(',');
+    if(!support.has(key))support.set(key,[]);
+    // Spatial representatives bound the local covariance workload.
+    const bin=support.get(key);if(bin.length<96)bin.push(p);
   }
-  if (!compact) ctx.stroke();
-  ctx.restore();
-
-  // 2. 2D CAD 벽선 (Wall Strokes) 렌더링
-  if (walls && walls.length > 0 && (displayMode !== 'image' || !snapshot?.image)) {
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    for (const inferred of [true, false]) {
-      const group = walls.filter((w) => !!w.inferred === inferred);
-      if (!group.length) continue;
-      ctx.setLineDash(inferred ? [6 * dpr, 5 * dpr] : []);
-      ctx.globalAlpha = inferred ? 0.45 : 1;
-      {
-        ctx.strokeStyle = wallColor;
-        ctx.lineWidth = (inferred ? 2.3 : (compact ? 3.6 : 4.2)) * dpr;
-        ctx.beginPath();
-        for (const w of group) {
-          const [x1, y1] = worldToCanvas(w.x1, w.z1);
-          const [x2, y2] = worldToCanvas(w.x2, w.z2);
-          ctx.moveTo(x1, y1);
-          ctx.lineTo(x2, y2);
-        }
-        ctx.stroke();
+  const retained=[],debugPoints=[];
+  const lowRecords=records.filter(r=>r.alpha<20).sort((a,b)=>a.p[0]-b.p[0]||a.p[2]-b.p[2]||a.p[1]-b.p[1]);
+  const evaluationStride=Math.max(1,Math.ceil(lowRecords.length/18000));
+  stats.evaluated=0;
+  stats.notEvaluated=lowRecords.length-Math.ceil(lowRecords.length/evaluationStride);
+  for(let index=0;index<lowRecords.length;index+=evaluationStride) {
+    const record=lowRecords[index];
+    stats.evaluated++;
+    const {p}=record,xyz=p.map(v=>Math.floor(v/radius)),neighbors=[];
+    for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)for(let z=-1;z<=1;z++) {
+      const bin=support.get([xyz[0]+x,xyz[1]+y,xyz[2]+z].join(','));
+      if(bin)for(const q of bin)if(Math.hypot(...q.map((v,k)=>v-p[k]))<=radius)neighbors.push(q);
+    }
+    let keep=false,reason='planar-support';
+    const shape=ply.shape(record.index);
+    if(neighbors.length>=12) {
+      const sample=neighbors.filter((_,i)=>i%Math.max(1,Math.ceil(neighbors.length/96))===0);
+      const plane=fitPlane(sample);
+      const distance=Math.abs(plane.n.reduce((s,n,k)=>s+n*p[k],plane.d));
+      if(plane.eigenvalues[1]>radius*radius*.02 && plane.eigenvalues[0]/plane.eigenvalues[1]<.1
+        && Math.abs(plane.n[1])<.35 && distance<.04*unit && p[1]>floorY+.12*unit) {
+        // Gaussian axes are supporting evidence, not measured surface normals.
+        const flat=shape && shape.flatness<.35;
+        const agreement=flat ? Math.abs(shape.normal.reduce((s,n,k)=>s+n*plane.n[k],0)) : 1;
+        const score=.55+Math.min(.2,record.alpha/20*.2)+(flat && agreement>.8 ? .2 : 0);
+        keep=score>=.6 && (!flat || agreement>.65) && (!shape || shape.elongation<15);
+        if(!keep)reason='shape';
+      }
+      // A thin Gaussian can propose a direction when a mixed neighborhood has
+      // no single PCA plane. Require a dense finite slab, not the axis alone.
+      if(!keep && reason==='planar-support' && shape && shape.flatness<.25 && shape.elongation<12
+        && Math.abs(shape.normal[1])<.25 && p[1]>floorY+.12*unit) {
+        const distances=sample.map(q=>({p:q,d:Math.abs(shape.normal.reduce((s,n,k)=>s+n*(q[k]-p[k]),0))}));
+        const slab=distances.filter(q=>q.d<.025*unit).map(q=>q.p);
+        const sides=distances.filter(q=>q.d>=.05*unit && q.d<=.1*unit).length;
+        const tangent=[-shape.normal[2],0,shape.normal[0]];
+        const horizontal=slab.map(q=>q[0]*tangent[0]+q[2]*tangent[2]);
+        const ys=slab.map(q=>q[1]);
+        keep=slab.length>=16 && slab.length/Math.max(1,sides*.5)>=2.5
+          && Math.max(...ys)-Math.min(...ys)>=.15*unit
+          && Math.max(...horizontal)-Math.min(...horizontal)>=.12*unit;
       }
     }
-    ctx.restore();
+    if(keep){retained.push(p);stats.retained++;}else {stats.rejected++;stats[reason==='shape'?'shapeRejected':'planarSupportRejected']++;}
+    debugPoints.push({position:p,retained:keep,reason:keep?'retained':reason});
   }
+  const points=spatialSplatSample(retained.length,i=>retained[i],30000);
+  const debugStride=Math.max(1,Math.ceil(debugPoints.length/3000));
+  return {points,stats:{...stats,representatives:records.length,retainedSample:points.length},
+    debugPoints:debugPoints.filter((_,i)=>i%debugStride===0)};
+}
 
-  ctx.save();
-  ctx.fillStyle = isDark ? '#AAB5C5' : '#586174';
-  ctx.font = `${Math.round(10 * dpr)}px sans-serif`;
-  ctx.textBaseline = 'bottom';
-  if (!compact) ctx.fillText(displayMode === 'image' && snapshot?.image ? '탑뷰 이미지' :
-    (walls.length ? '점선: 추정 구간' : '확인된 벽면 없음'), 10 * dpr, height - 8 * dpr);
-  ctx.restore();
-
-  // 3. 촬영 동선 / 카메라 위치 (Waypoints) 매핑
-  if (cams && cams.length > 0 && !compact) {
-    ctx.save();
-    // 카메라 이동 경로 선
-    ctx.strokeStyle = camColor;
-    ctx.lineWidth = 1.5 * dpr;
-    ctx.setLineDash([4 * dpr, 4 * dpr]);
-    ctx.beginPath();
-    for (let i = 0; i < cams.length; i++) {
-      const p = cams[i].position;
-      if (p) {
-        const [cx, cy] = worldToCanvas(p[0], p[2]);
-        if (i === 0) ctx.moveTo(cx, cy);
-        else ctx.lineTo(cx, cy);
-      }
-    }
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // 카메라 포인트 점
-    ctx.fillStyle = camColor;
-    for (let i = 0; i < cams.length; i++) {
-      const p = cams[i].position;
-      if (p) {
-        const [cx, cy] = worldToCanvas(p[0], p[2]);
-        ctx.beginPath();
-        ctx.arc(cx, cy, 3 * dpr, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-  }
-
-  // 4. 현재 사용자 위치 및 실시간 시야각(FOV Cone) 매핑
-  if (userPos) {
-    ctx.save();
-    const [ux, uy] = worldToCanvas(userPos[0], userPos[2]);
-
-    // 2D Canvas 방향 각도 연산
-    let centerAngle = 0;
-    if (Array.isArray(userForward) && userForward.length >= 3) {
-      const fx = userForward[0];
-      const fz = userForward[2];
-      if (Math.abs(fx) > 1e-6 || Math.abs(fz) > 1e-6) {
-        centerAngle = Math.atan2(fz, fx);
-      }
-    } else if (typeof userForward === 'number') {
-      centerAngle = userForward - Math.PI / 2;
-    }
-
-    centerAngle += angle;
-
-    // 시야각 부채꼴 (FOV Cone)
-    const fov = (55 * Math.PI) / 180; // 55도 FOV
-    const coneDist = 24 * dpr;
-    const startAngle = centerAngle - fov / 2;
-    const endAngle = centerAngle + fov / 2;
-
-    ctx.fillStyle = isDark ? 'rgba(245, 158, 11, 0.25)' : 'rgba(217, 119, 6, 0.2)';
-    ctx.strokeStyle = isDark ? 'rgba(245, 158, 11, 0.6)' : 'rgba(217, 119, 6, 0.5)';
-    ctx.lineWidth = 1 * dpr;
-
-    ctx.beginPath();
-    ctx.moveTo(ux, uy);
-    ctx.arc(ux, uy, coneDist, startAngle, endAngle);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // 전방 시선 방향 화살표 가이드선
-    const dirX = ux + Math.cos(centerAngle) * (coneDist * 1.15);
-    const dirY = uy + Math.sin(centerAngle) * (coneDist * 1.15);
-    ctx.strokeStyle = userColor;
-    ctx.lineWidth = 2 * dpr;
-    ctx.beginPath();
-    ctx.moveTo(ux, uy);
-    ctx.lineTo(dirX, dirY);
-    ctx.stroke();
-
-    // 사용자 위치 아이콘
-    ctx.fillStyle = userColor;
-    ctx.strokeStyle = isDark ? '#101827' : '#FFFFFF';
-    ctx.lineWidth = 2 * dpr;
-
-    ctx.beginPath();
-    ctx.arc(ux, uy, 6 * dpr, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.restore();
-  }
-
-  // 5. 북쪽(North -Z) 방위각 나침반 (Compass Badge)
-  ctx.save();
-  const badgeRadius = 14 * dpr;
-  // CSS 픽셀 좌표. 전체화면은 Flutter 닫기 버튼 아래, 미니맵은 기존 우상단.
-  const margin = 10 * dpr;
-  const wantedX = Number.isFinite(options.compassCenterX)
-    ? options.compassCenterX * dpr : width - badgeRadius - margin;
-  const wantedY = Number.isFinite(options.compassTop)
-    ? options.compassTop * dpr + badgeRadius : badgeRadius + margin;
-  const badgeX = Math.max(badgeRadius + margin, Math.min(width - badgeRadius - margin, wantedX));
-  const badgeY = Math.max(badgeRadius + margin, Math.min(height - badgeRadius - margin, wantedY));
-
-  // 배경 원
-  ctx.fillStyle = isDark ? 'rgba(16, 24, 39, 0.75)' : 'rgba(255, 255, 255, 0.85)';
-  ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.15)';
-  ctx.lineWidth = 1 * dpr;
-  ctx.beginPath();
-  ctx.arc(badgeX, badgeY, badgeRadius, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Rotate only the arrow; the badge and label stay upright and anchored.
-  const compassPoint = (x,y) => [badgeX+Math.cos(angle)*x-Math.sin(angle)*y,
-    badgeY+Math.sin(angle)*x+Math.cos(angle)*y];
-  ctx.fillStyle = isDark ? '#F87171' : '#DC2626';
-  ctx.beginPath();
-  ctx.moveTo(...compassPoint(0,-badgeRadius*.7));
-  ctx.lineTo(...compassPoint(-badgeRadius*.35,badgeRadius*.2));
-  ctx.lineTo(...compassPoint(badgeRadius*.35,badgeRadius*.2));
-  ctx.closePath();
-  ctx.fill();
-
-  // 'N' 텍스트
-  ctx.fillStyle = isDark ? '#E6EAF0' : '#1A1A1A';
-  ctx.font = `bold ${Math.round(8 * dpr)}px sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  ctx.fillText('N', badgeX, badgeY + badgeRadius * 0.25);
-
-  ctx.restore();
+export function analyzeWithPreservedSplats(buffer, base, floorY, matrix, normalMatrix) {
+  const baseline=extractPlyFloorPlan(base,floorY);
+  if(base.length<30)return baseline;
+  const ply=readAnalysisPly(buffer,matrix,normalMatrix);
+  const preservation=preserveAnalysisSplats(ply,base,floorY,baseline.unitsPerMeter);
+  if(!preservation.points.length)return {...baseline,preservedPoints:preservation.debugPoints,
+    diagnostics:{...baseline.diagnostics,preservation:preservation.stats}};
+  const all=[...base,...preservation.points];
+  const sampled=spatialSplatSample(all.length,i=>all[i],110000);
+  const augmented=extractPlyFloorPlan(sampled,floorY);
+  const unit=baseline.unitsPerMeter;
+  const matches=(a,b)=>{
+    const dx=a.x2-a.x1,dz=a.z2-a.z1,length=Math.hypot(dx,dz);
+    const bx=b.x2-b.x1,bz=b.z2-b.z1,bl=Math.hypot(bx,bz);
+    if(!length || !bl || Math.abs((dx*bx+dz*bz)/length/bl)<Math.cos(Math.PI/18))return false;
+    const distance=Math.abs(((b.x1+b.x2-a.x1-a.x2)*dz-(b.z1+b.z2-a.z1-a.z2)*dx)/2/length);
+    const ts=[b.x1,b.x2].map((x,i)=>((x-a.x1)*dx+([b.z1,b.z2][i]-a.z1)*dz)/length);
+    return distance<.15*unit && Math.min(length,Math.max(...ts))-Math.max(0,Math.min(...ts))>0;
+  };
+  const extra=augmented.walls.filter(w=>!baseline.walls.some(b=>matches(b,w))).filter(w=>{
+    const dx=w.x2-w.x1,dz=w.z2-w.z1,len=Math.hypot(dx,dz);
+    return len>unit && preservation.points.filter(p=>{
+      const t=((p[0]-w.x1)*dx+(p[2]-w.z1)*dz)/len;
+      return t>=0 && t<=len && Math.abs((p[0]-w.x1)*dz-(p[2]-w.z1)*dx)/len<.05*unit;
+    }).length>=30;
+  }).map(w=>({...w,inferred:true,confidence:Math.min(w.confidence,.4),method:'preserved-splats'}));
+  const walls=[...baseline.walls,...extra];
+  return {...baseline,walls,preservedPoints:preservation.debugPoints,
+    debugWalls:[...(baseline.debugWalls || []),...extra.map(w=>({...w,accepted:true,reason:'preserved-splats'}))],
+    diagnostics:{...baseline.diagnostics,method:'ply-preserved-splats-v3',displayedWalls:walls.length,
+      candidateCount:(baseline.diagnostics.candidateCount || 0)+extra.length,
+      tentativeWalls:walls.filter(w=>w.inferred).length,preservation:{...preservation.stats,addedWalls:extra.length}}};
 }

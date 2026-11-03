@@ -206,6 +206,12 @@
       <label id="pipOpacityLabel">이미지 농도 <input id="pipImageOpacity" type="range" min="0" max="100" value="80" aria-label="이미지 농도" /></label>
       <label><input id="pipImageCleanup" type="checkbox" checked style="width:auto" /> 외곽 번짐 정리</label>
       <span id="pipImageStatus" role="status">탑뷰 이미지 준비 중</span>
+      <select id="pipCandidateMode" aria-label="벽 검출 진단">
+        <option value="off">벽 검출 진단 끄기</option><option value="all">전체 후보 보기</option>
+        <option value="rejected">제외 후보 보기</option>
+        <option value="splats">스플랫 보존 보기</option>
+      </select>
+      <span id="pipCandidateStatus" role="status" style="font-size:11px;max-width:230px" hidden></span>
       <label id="pipUpLabel" title="자동 추정이 맞지 않으면 모델의 위쪽 축을 선택하세요">위쪽 방향 <select id="pipUpAxis" aria-label="모델의 위쪽 방향">
         <option value="auto">바닥으로 자동 추정</option><option value="y">+Y</option><option value="-y">−Y</option>
         <option value="z">+Z</option><option value="-z">−Z</option><option value="x">+X</option><option value="-x">−X</option>
@@ -223,12 +229,10 @@
   </script>
 
   <script type="module">
-    import { buildSceneFrame, yawPitchFromForward, percentile, estimateCameraOffset, walkStep, roomToScene, collideWalls, rotateVec, pairCamerasWithPoses, fitSimilarity } from './lib/scene_math.js';
-    import { extractFloorPlan, renderFloorPlanCanvas } from './lib/floor_plan_extractor.js';
-    import { captureTopViewSnapshot } from './lib/top_view_snapshot.js';
-    import { estimateFloorAlignment } from './lib/floor_alignment.js';
-    import { chooseMapRotation, makeSoftMapImage, trimWallOvershoots } from './lib/floor_plan_presentation.js';
-    import { quatFromTo } from './lib/scene_math.js';
+    import { buildSceneFrame, yawPitchFromForward, percentile, estimateCameraOffset, walkStep, rotateVec, quatFromTo } from './lib/scene_math.js';
+    import { renderFloorPlanCanvas, captureTopViewSnapshot, chooseMapRotation, makeSoftMapImage, trimWallOvershoots } from './lib/floor_plan_view.js';
+    import { estimateFloorAlignment } from './lib/wall_geometry.js';
+    import { spatialSplatSample, extractPlyFloorPlan } from './lib/floor_plan_extractor.js';
 
     document.getElementById('pipUpAxis').addEventListener('change', () => {
       if (lastPlyPath) window.loadModel(lastPlyPath, lastCamerasData);
@@ -238,6 +242,12 @@
     let pipMapRotation = 0;
     let pipDisplayMode = 'overlay';
     let pipImageOpacity = .8;
+    let pipDebugWalls = [];
+    let pipPreservedPoints = [];
+    document.getElementById('pipCandidateMode').addEventListener('change',()=>{
+      document.getElementById('pipCandidateStatus').hidden = document.getElementById('pipCandidateMode').value === 'off';
+      drawPip2DMap();
+    });
     document.getElementById('pipImageCleanup').addEventListener('change', drawPip2DMap);
     const layerMode = document.getElementById('pipLayerMode');
     const opacityInput = document.getElementById('pipImageOpacity');
@@ -308,12 +318,6 @@
     let lastCamerasData = null;
     /** 서버가 고른 시작 사진·이동 경로(views.json: {start:{name}, path:[{name}]}). 없으면 null. */
     window.viewsData = null;
-    /** AR 촬영 때 저장한 바닥·벽(room.json)과 사진별 ARCore 위치(poses.json). 없으면 null. */
-    window.roomData = null;
-    window.posesData = null;
-    /** 모델 좌표로 옮긴 벽 선분(XZ)과 걷기 반지름. null 이면 충돌 없음. */
-    let sceneWalls = null;
-    let wallRadius = 0;
     /** 사진 이름 → frame.cams 번호 (loadModel 에서 채움) */
     window.nameToIndex = {};
     const flip = { x: 1, y: 1, z: 1 };
@@ -326,7 +330,6 @@
 
     // ───── PIP 2D Top-View 도면 관리 ─────
     let extractedWalls = [];
-    let floorPlanReferences = [];
     let sceneUnitsPerMeter = 1;
     let floorPlanTimer = null;
     let pipMode = 'off'; // 'off' | 'mini' | 'full'
@@ -382,22 +385,24 @@
 
     // ───── 장면 크기 (floater에 휘둘리지 않게 분위수 사용) ─────
     /** 정렬된 월드 좌표의 splat 중심 샘플(기본 2만, 도면 전처리는 최대 10만). */
-    function sampleSplatCenters(targetCount = 20000) {
+    function sampleSplatCenters(targetCount = 20000, spatial = false) {
       const mesh = viewer && viewer.splatMesh;
       if (!mesh || !mesh.getSplatCount) return [];
       const count = mesh.getSplatCount();
-      const step = Math.max(1, Math.ceil(count / targetCount));
-      const out = [];
       const tmp = new THREE_ref.Vector3();
       mesh.updateWorldMatrix(true, false);
-      for (let i = 0; i < count; i += step) {
+      const readPoint = i => {
         mesh.getSplatCenter(i, tmp, true);
         tmp.applyMatrix4(mesh.matrixWorld);
-        if (Number.isFinite(tmp.x) && Number.isFinite(tmp.y) && Number.isFinite(tmp.z)) {
-          out.push([tmp.x, tmp.y, tmp.z]);
-        }
+        return [tmp.x,tmp.y,tmp.z];
+      };
+      if (spatial) return spatialSplatSample(count,readPoint,targetCount);
+      const points=[];
+      for (let i=0;i<count;i+=Math.max(1,Math.ceil(count/targetCount))) {
+        const p=readPoint(i);
+        if (p.every(Number.isFinite)) points.push(p);
       }
-      return out;
+      return points;
     }
 
     /** 카메라 정보를 못 쓸 때: splat 분포로 중심(중앙값)·크기(10~90%)를 잡는다.
@@ -457,7 +462,6 @@
       const [jx, jy] = input.joyVec;
       if (jx !== 0 || jy !== 0) {
         let next = walkStep(walk.pos.toArray(), walk.yaw, input.joyVec, walkSpeed(), dt);
-        if (sceneWalls) next = collideWalls(next, sceneWalls, wallRadius);
         walk.pos.set(next[0], next[1], next[2]);
       }
       applyWalkCamera();
@@ -533,20 +537,46 @@
     function hideWalkHint() { walkHintEl.style.opacity = '0'; }
 
     // ───── PIP 2D Top-View 도면 추출 및 렌더링 ─────
-    function runFloorPlanExtraction() {
+    let pendingFloorPlan = null;
+    function extractPlyInBackground(points, height) {
+      if (typeof Worker === 'undefined') return Promise.resolve(extractPlyFloorPlan(points,height));
+      return new Promise((resolve,reject) => {
+        const worker = new Worker(new URL('./lib/ply_floor_plan_worker.js',import.meta.url), {type:'module'});
+        const job = {cancel:()=>finish(null)};
+        const finish = (result,error) => {
+          worker.terminate();
+          if (pendingFloorPlan === job) pendingFloorPlan = null;
+          if (error) reject(error); else resolve(result);
+        };
+        pendingFloorPlan = job;
+        worker.onmessage = ({data}) => finish(data.result,data.error ? new Error(data.error) : null);
+        worker.onerror = () => finish(null,new Error('PLY 분석 작업을 실행하지 못했습니다'));
+        const mesh=viewer.splatMesh;
+        mesh.updateWorldMatrix(true,false);
+        const matrix=mesh.matrixWorld.clone().multiply(mesh.getScene(0).transform);
+        const normalMatrix=new THREE_ref.Matrix3().getNormalMatrix(matrix);
+        worker.postMessage({points,floorY:height,plyUrl:new URL(lastPlyPath,location.href).href,
+          matrix:matrix.elements.slice(),normalMatrix:normalMatrix.elements.slice()});
+      });
+    }
+
+    async function runFloorPlanExtraction() {
       try {
         if (!viewer || !frame) return;
-        const splats = sampleSplatCenters(100000);
-        const res = extractFloorPlan(splats, floorY, {
-          unitsPerMeter: sceneUnitsPerMeter,
-          referenceWalls: floorPlanReferences,
-          minH: 0.25,
-          maxH: 1.8,
-          cellSize: 0.03,
-          minLineLength: 0.4,
-          maxLineGap: 0.3,
-          threshold: 10,
-        });
+        const activeViewer = viewer;
+        const splats = sampleSplatCenters(100000, true);
+        const res = await extractPlyInBackground(splats, floorY);
+        if (!res || viewer !== activeViewer) return;
+        sceneUnitsPerMeter = res.unitsPerMeter;
+        pipDebugWalls = res.debugWalls || [];
+        pipPreservedPoints = res.preservedPoints || [];
+        document.getElementById('pipCandidateStatus').textContent =
+          `구간별 후보 ${res.diagnostics.candidateCount || 0}(중복 포함) · 최종 실선 ${res.diagnostics.solidWalls || 0} · 점선 ${res.diagnostics.tentativeWalls || 0} · 미표시 후보 ${res.diagnostics.rejectedCandidates || 0}\n보라: 표시 후보 / 빨강: 짧은 미표시 후보 / 주황: 보완 조건 미달 후보`;
+        const preservation=res.diagnostics.preservation;
+        document.getElementById('pipCandidateStatus').textContent += preservation?.error
+          ? '\n추가 스플랫 분석 미사용: '+preservation.error
+          : preservation ? `\n추가 보존 ${preservation.retainedSample || 0}점 · 보완 선 ${preservation.addedWalls || 0}개 (청록: 보존 / 분홍: 제외, 일부 표본)`
+          : '\n추가 스플랫 분석 미사용';
         extractedWalls = trimWallOvershoots(res.walls, sceneUnitsPerMeter);
         pipMapRotation = chooseMapRotation(extractedWalls);
         topViewSnapshot = null;
@@ -560,11 +590,11 @@
           imageStatus.textContent = '이미지를 만들지 못해 도면을 표시합니다';
         }
         layerMode.querySelector('option[value="image"]').disabled = !topViewSnapshot;
-        console.log('[viewer] 2D floor plan:', {
+        console.log('[viewer] 2D floor plan: ' + JSON.stringify({
           displayedWalls: extractedWalls.length,
           points: res.points2DCount,
           ...res.diagnostics,
-        });
+        }));
         drawPip2DMap();
       } catch (err) {
         console.warn('[viewer] runFloorPlanExtraction error:', err);
@@ -616,6 +646,9 @@
           displayMode: pipMode === 'mini' ? 'overlay' : pipDisplayMode,
           imageOpacity: pipImageOpacity,
           imageCleanup: document.getElementById('pipImageCleanup').checked,
+          debugWalls: pipMode === 'full' && ['all','rejected'].includes(document.getElementById('pipCandidateMode').value)
+            ? pipDebugWalls.filter(w=>document.getElementById('pipCandidateMode').value !== 'rejected' || !w.accepted) : [],
+          debugPoints: pipMode === 'full' && document.getElementById('pipCandidateMode').value === 'splats' ? pipPreservedPoints : [],
           compact: pipMode === 'mini',
           mapRotation: pipMapRotation,
         }
@@ -800,9 +833,12 @@
       setStatus('모델 로드 중...');
       try {
         clearTimeout(floorPlanTimer);
+        pendingFloorPlan?.cancel();
         extractedWalls = [];
+        pipDebugWalls = [];
+        pipPreservedPoints = [];
+        document.getElementById('pipCandidateStatus').textContent = '분석 중…';
         topViewSnapshot = null;
-        floorPlanReferences = [];
         sceneUnitsPerMeter = 1;
         pipPan = { x: 0, y: 0 };
         pipZoom = 1;
@@ -867,7 +903,8 @@
             points = sampleSplatCenters();
             inferredFloor = estimate?.floorY ?? null;
           }
-          console.log('[viewer] floor orientation', {choice, estimate});
+          upSource = estimate ? '바닥 평면 추정' : (up ? '직접 선택' : '기본 Y축');
+          console.log('[viewer] floor orientation: ' + JSON.stringify({choice, estimate}));
           flipBarEl.classList.remove('shown');
         }
         let camsApprox = false;
@@ -891,32 +928,6 @@
         floorY = percentile(ys, 0.05) ?? (frame.eyeY - 1.5 * frame.step * 6);
         if (Number.isFinite(inferredFloor)) floorY = inferredFloor;
 
-        sceneWalls = null;
-        const poseFrames = window.posesData && window.posesData.frames;
-        const room = roomToScene(window.roomData, frame.cams, poseFrames);
-        let roomMsg;
-        if (room) {
-          sceneUnitsPerMeter = room.scale;
-          floorPlanReferences = room.floorPlanWalls;
-          if (Number.isFinite(room.floorY) && room.floorY < frame.eyeY) floorY = room.floorY;
-          if (room.walls.length) {
-            sceneWalls = room.walls;
-            wallRadius = 0.25 * room.scale;
-          }
-          roomMsg = 'AR 벽 ' + room.walls.length + '개 · 정합 오차 ' + Math.round(room.rmsRatio * 100) + '%';
-          console.log('[viewer] AR room', { walls: room.walls.length, scale: room.scale, rmsRatio: room.rmsRatio });
-        } else {
-          const pairs = pairCamerasWithPoses(frame.cams, poseFrames, window.roomData && window.roomData.segment);
-          const fit = pairs.src.length >= 3 ? fitSimilarity(pairs.src, pairs.dst) : null;
-          if (pairs.src.length >= 6 && fit && fit.s > 0 && fit.spread > 1e-9
-            && fit.rms / fit.spread <= 0.15) sceneUnitsPerMeter = fit.s;
-          roomMsg = !window.roomData ? 'AR 정보 없음(room.json)'
-            : !poseFrames ? 'AR 정보 없음(poses.json)'
-            : pairs.src.length < 6 ? 'AR 짝 부족(' + pairs.src.length + '장)'
-            : fit ? 'AR 정합 실패(오차 ' + Math.round(fit.rms / Math.max(fit.spread, 1e-9) * 100) + '%)' : 'AR 정합 실패';
-        }
-        window.roomMsg = roomMsg;
-
         const cam = viewer.camera;
         cam.near = Math.max(frame.step * 0.02, 0.005);
         cam.far = Math.max(frame.radius * 60, 50);
@@ -939,7 +950,7 @@
         setStatus((splatCount > 0
           ? '로드 완료 — splat ' + splatCount.toLocaleString() + '개'
           : '로드 완료') +
-          '\n방향: ' + upSource + ' · 걷기: ' + roomMsg +
+          '\n방향: ' + upSource + ' · 도면: PLY 분석' +
           (camsApprox ? '\n촬영 위치를 모델에 정확히 맞추지 못했어요. 필요하면 상단 조정 버튼으로 보정하세요' : ''));
         setTimeout(() => statusEl.classList.add('hidden'), 2500);
       } catch (err) {
@@ -1314,8 +1325,6 @@
         } catch (_) {}
         let views = null;
         try { const r = await fetch('/views.json'); if (r.ok) views = await r.json(); } catch (_) {}
-        try { const r = await fetch('/room.json'); if (r.ok) window.roomData = await r.json(); } catch (_) {}
-        try { const r = await fetch('/poses.json'); if (r.ok) window.posesData = await r.json(); } catch (_) {}
         window.viewsData = views;
         window.loadModel('/model.ply', cameras);
       })();

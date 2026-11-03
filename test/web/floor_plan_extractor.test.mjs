@@ -1,12 +1,11 @@
+import { renderFloorPlanCanvas } from '../../assets/web/lib/floor_plan_view.js';
 // 실행: node --test test/web/floor_plan_extractor.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   sliceSplatsByHeight,
   createDensityGrid,
-  extractWallSegments,
   extractFloorPlan,
-  renderFloorPlanCanvas,
   prepareFloorPlanPoints,
   mergeWallSegments,
   fuseFloorPlanWalls,

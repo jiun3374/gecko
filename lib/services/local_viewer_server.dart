@@ -65,8 +65,8 @@ class LocalViewerServer {
     if (p == 'cameras.json') {
       return _serveFile(camerasPath, 'application/json; charset=utf-8');
     }
-    if (p == 'views.json' || p == 'poses.json' || p == 'room.json') {
-      // cameras.json 옆(스캔 폴더)에 있는 파일. poses·room 은 AR 촬영 때 앱이 쓴다(걷기 바닥·벽 충돌).
+    if (p == 'views.json') {
+      // cameras.json 옆(스캔 폴더)의 선택적인 뷰 설정 파일.
       final c = camerasPath;
       final f = c == null ? null : '${c.substring(0, c.lastIndexOf('/') + 1)}$p';
       return _serveFile(f, 'application/json; charset=utf-8');
