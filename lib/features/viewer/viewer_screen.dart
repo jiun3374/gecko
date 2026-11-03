@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../services/local_viewer_server.dart';
+import '../../services/media_service.dart';
 import '../home/home_provider.dart';
 import 'viewer_provider.dart';
 
@@ -219,6 +220,32 @@ class _ViewerBodyState extends State<_ViewerBody> {
     _lastInset = -1;
   }
 
+  bool _savingPly = false;
+
+  /// 보고 있는 모델(PLY)을 폰의 Download/Gecko 폴더로 복사한다. PC로 옮기거나 다른 뷰어에서 열 때.
+  Future<void> _savePly() async {
+    final session = context.read<HomeProvider>().getSession(widget.scanId);
+    final path = session?.modelPath;
+    final messenger = ScaffoldMessenger.of(context);
+    if (path == null || !File(path).existsSync()) {
+      messenger.showSnackBar(const SnackBar(content: Text('저장할 모델 파일이 없어요')));
+      return;
+    }
+    final t = session!.createdAt;
+    String two(int n) => n.toString().padLeft(2, '0');
+    final stamp = '${t.year}${two(t.month)}${two(t.day)}_${two(t.hour)}${two(t.minute)}';
+    final fileName = 'gecko_${session.name}_$stamp.ply';
+    setState(() => _savingPly = true);
+    try {
+      final where = await MediaService().saveToDownloads(path, fileName: fileName);
+      messenger.showSnackBar(SnackBar(content: Text('저장했어요: $where')));
+    } on MediaSaveException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('저장 실패: ${e.message}')));
+    } finally {
+      if (mounted) setState(() => _savingPly = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<ViewerProvider>();
@@ -309,6 +336,12 @@ class _ViewerBodyState extends State<_ViewerBody> {
                   onTap: () => Navigator.of(context).maybePop(),
                 ),
                 const Spacer(),
+                _RoundButton(
+                  icon: _savingPly ? Icons.hourglass_top : Icons.download,
+                  tooltip: 'PLY 파일 저장',
+                  onTap: _savingPly ? null : _savePly,
+                ),
+                const SizedBox(width: GeckoDimensions.sm),
                 _RoundButton(
                   icon: landscape
                       ? Icons.stay_current_portrait

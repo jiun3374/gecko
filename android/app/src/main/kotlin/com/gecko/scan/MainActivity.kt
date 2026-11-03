@@ -18,19 +18,30 @@ class MainActivity : FlutterFragmentActivity() {
         flutterEngine.platformViewsController.registry
             .registerViewFactory(ArCapturePlugin.VIEW_TYPE, arCapture.viewFactory)
 
-        // 스캔 사진을 폰 앨범으로 복사 (업로드 화면 '앨범에 저장')
+        // 스캔 사진을 폰 앨범으로 복사 (업로드 화면 '앨범에 저장'),
+        // 3D 모델을 다운로드 폴더로 복사 (뷰어 'PLY 저장')
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "gecko/media")
             .setMethodCallHandler { call, result ->
-                if (call.method != "saveToAlbum") {
-                    result.notImplemented()
-                    return@setMethodCallHandler
+                val work: () -> Any = when (call.method) {
+                    "saveToAlbum" -> {
+                        val paths = call.argument<List<String>>("paths") ?: emptyList()
+                        val album = call.argument<String>("album") ?: "scan"
+                        { MediaSaver.saveToAlbum(this, paths, album) }
+                    }
+                    "saveToDownloads" -> {
+                        val path = call.argument<String>("path") ?: ""
+                        val fileName = call.argument<String>("fileName") ?: ""
+                        { MediaSaver.saveToDownloads(this, path, fileName) }
+                    }
+                    else -> {
+                        result.notImplemented()
+                        return@setMethodCallHandler
+                    }
                 }
-                val paths = call.argument<List<String>>("paths") ?: emptyList()
-                val album = call.argument<String>("album") ?: "scan"
                 io.execute {
                     try {
-                        val n = MediaSaver.saveToAlbum(this, paths, album)
-                        main.post { result.success(n) }
+                        val out = work()
+                        main.post { result.success(out) }
                     } catch (e: Exception) {
                         main.post { result.error("SAVE_FAILED", e.message, null) }
                     }

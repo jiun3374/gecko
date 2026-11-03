@@ -16,6 +16,18 @@ class MediaService {
       throw MediaSaveException('이 기기에서는 앨범 저장을 지원하지 않아요');
     }
   }
+
+  /// 파일 하나(3D 모델 PLY 등)를 Download/Gecko 에 복사. 저장된 위치를 돌려준다.
+  Future<String> saveToDownloads(String path, {required String fileName}) async {
+    try {
+      final where = await _channel.invokeMethod<String>('saveToDownloads', {'path': path, 'fileName': fileName});
+      return where ?? 'Download/Gecko/$fileName';
+    } on PlatformException catch (e) {
+      throw MediaSaveException(e.message ?? e.code);
+    } on MissingPluginException {
+      throw MediaSaveException('이 기기에서는 다운로드 폴더 저장을 지원하지 않아요');
+    }
+  }
 }
 
 class MediaSaveException implements Exception {
