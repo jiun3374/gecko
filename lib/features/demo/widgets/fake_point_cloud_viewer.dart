@@ -116,16 +116,17 @@ class _FakePointCloudViewerState extends State<FakePointCloudViewer>
             // 포인트 클라우드
             AnimatedBuilder(
               animation: Listenable.merge([_rotation, _fadeIn]),
-              builder: (_, __) => Opacity(
-                opacity: _fadeIn.value,
-                child: CustomPaint(
-                  painter: _PointCloudPainter(
-                    points: _points,
-                    visibleCount: visibleCount,
-                    angle: _rotation.value * 2 * math.pi,
+              builder:
+                  (_, __) => Opacity(
+                    opacity: _fadeIn.value,
+                    child: CustomPaint(
+                      painter: _PointCloudPainter(
+                        points: _points,
+                        visibleCount: visibleCount,
+                        angle: _rotation.value * 2 * math.pi,
+                      ),
+                    ),
                   ),
-                ),
-              ),
             ),
 
             if (widget.showStats)
@@ -142,11 +143,7 @@ class _FakePointCloudViewerState extends State<FakePointCloudViewer>
               ),
 
             if (widget.showStats)
-              const Positioned(
-                top: 12,
-                right: 12,
-                child: _FpsBadge(),
-              ),
+              const Positioned(top: 12, right: 12, child: _FpsBadge()),
 
             // standalone 로딩 텍스트
             if (isLoadingStandalone)
@@ -178,8 +175,7 @@ class _FakePointCloudViewerState extends State<FakePointCloudViewer>
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        _steps[_loadStage.clamp(0, _steps.length - 1)]
-                            .subtitle,
+                        _steps[_loadStage.clamp(0, _steps.length - 1)].subtitle,
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.55),
                           fontSize: 11,
@@ -216,11 +212,8 @@ class _FakePointCloudViewerState extends State<FakePointCloudViewer>
       if (y.abs() < 0.2 && rng.nextDouble() < 0.4) continue;
 
       final t = (z + 1) / 2;
-      final color = Color.lerp(
-        const Color(0xFF5DF2D6),
-        const Color(0xFFFF9E40),
-        t,
-      )!;
+      final color =
+          Color.lerp(const Color(0xFF5DF2D6), const Color(0xFFFF9E40), t)!;
 
       out.add(_Point(x, y, z, color));
     }
@@ -295,9 +288,10 @@ class _PointCloudPainter extends CustomPainter {
 class _GridPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.04)
-      ..strokeWidth = 1;
+    final paint =
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.04)
+          ..strokeWidth = 1;
 
     const step = 28.0;
     for (double x = 0; x < size.width; x += step) {
@@ -337,9 +331,7 @@ class _StatBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.45),
         borderRadius: BorderRadius.circular(GeckoDimensions.radiusSm),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.08),
-        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -351,9 +343,10 @@ class _StatBadge extends StatelessWidget {
                 width: 6,
                 height: 6,
                 decoration: BoxDecoration(
-                  color: isLoading
-                      ? GeckoColors.warning
-                      : GeckoColors.primaryLight,
+                  color:
+                      isLoading
+                          ? GeckoColors.warning
+                          : GeckoColors.primaryLight,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -424,9 +417,7 @@ class _FpsBadgeState extends State<_FpsBadge> {
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.45),
         borderRadius: BorderRadius.circular(GeckoDimensions.radiusSm),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.08),
-        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
       ),
       child: Text(
         '$_fps FPS',
@@ -471,10 +462,7 @@ class _ControlBarState extends State<_ControlBar> {
         gradient: LinearGradient(
           begin: Alignment.bottomCenter,
           end: Alignment.topCenter,
-          colors: [
-            Colors.black.withValues(alpha: 0.7),
-            Colors.transparent,
-          ],
+          colors: [Colors.black.withValues(alpha: 0.7), Colors.transparent],
         ),
       ),
       child: Row(
@@ -483,12 +471,13 @@ class _ControlBarState extends State<_ControlBar> {
           final (icon, label) = _items[i];
           final isActive = i == _activeIndex && i < 3;
           return GestureDetector(
-            onTap: widget.enabled
-                ? () {
-                    if (i == 3) return;
-                    setState(() => _activeIndex = i);
-                  }
-                : null,
+            onTap:
+                widget.enabled
+                    ? () {
+                      if (i == 3) return;
+                      setState(() => _activeIndex = i);
+                    }
+                    : null,
             child: Opacity(
               opacity: widget.enabled ? 1.0 : 0.4,
               child: Column(
@@ -498,18 +487,20 @@ class _ControlBarState extends State<_ControlBar> {
                     width: 42,
                     height: 42,
                     decoration: BoxDecoration(
-                      color: isActive
-                          ? GeckoColors.primary
-                          : Colors.white.withValues(alpha: 0.12),
+                      color:
+                          isActive
+                              ? GeckoColors.primary
+                              : Colors.white.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(
                         GeckoDimensions.radiusMd,
                       ),
                     ),
                     child: Icon(
                       icon,
-                      color: isActive
-                          ? Colors.white
-                          : Colors.white.withValues(alpha: 0.75),
+                      color:
+                          isActive
+                              ? Colors.white
+                              : Colors.white.withValues(alpha: 0.75),
                       size: 22,
                     ),
                   ),
@@ -518,9 +509,10 @@ class _ControlBarState extends State<_ControlBar> {
                     label,
                     style: TextStyle(
                       fontSize: 10,
-                      color: isActive
-                          ? GeckoColors.primaryLight
-                          : Colors.white.withValues(alpha: 0.7),
+                      color:
+                          isActive
+                              ? GeckoColors.primaryLight
+                              : Colors.white.withValues(alpha: 0.7),
                     ),
                   ),
                 ],

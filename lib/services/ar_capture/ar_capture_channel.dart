@@ -88,8 +88,10 @@ class MethodChannelArCaptureApi implements ArCaptureApi {
   @override
   Future<ArCaptureResult> capture(String path, {int burst = 3}) async {
     try {
-      final m = await _method.invokeMapMethod<String, dynamic>(
-          'capture', {'path': path, 'burst': burst});
+      final m = await _method.invokeMapMethod<String, dynamic>('capture', {
+        'path': path,
+        'burst': burst,
+      });
       if (m == null) throw const ArCaptureException('NO_IMAGE');
       return ArCaptureResult.fromMap(m);
     } on PlatformException catch (e) {
@@ -160,6 +162,7 @@ class MethodChannelArCaptureApi implements ArCaptureApi {
   @override
   Stream<String> get sessionErrors => _rawEvents
       .where((e) => e is Map && e['type'] == 'error')
-      .map((e) => ((e as Map)['message'] ?? e['code'] ?? '알 수 없는 오류')
-          .toString());
+      .map(
+        (e) => ((e as Map)['message'] ?? e['code'] ?? '알 수 없는 오류').toString(),
+      );
 }

@@ -29,30 +29,30 @@ class CapturePose {
   });
 
   Map<String, dynamic> toJson() => {
-        'position': position,
-        'rotation': rotation,
-        'width': width,
-        'height': height,
-        'fx': fx,
-        'fy': fy,
-        'cx': cx,
-        'cy': cy,
-        'segment': segment,
-        'timestampNs': timestampNs,
-      };
+    'position': position,
+    'rotation': rotation,
+    'width': width,
+    'height': height,
+    'fx': fx,
+    'fy': fy,
+    'cx': cx,
+    'cy': cy,
+    'segment': segment,
+    'timestampNs': timestampNs,
+  };
 
   factory CapturePose.fromJson(Map<String, dynamic> json) => CapturePose(
-        position: _doubles(json['position']),
-        rotation: _doubles(json['rotation']),
-        width: (json['width'] as num).toInt(),
-        height: (json['height'] as num).toInt(),
-        fx: (json['fx'] as num).toDouble(),
-        fy: (json['fy'] as num).toDouble(),
-        cx: (json['cx'] as num).toDouble(),
-        cy: (json['cy'] as num).toDouble(),
-        segment: (json['segment'] as num?)?.toInt() ?? 0,
-        timestampNs: (json['timestampNs'] as num?)?.toInt() ?? 0,
-      );
+    position: _doubles(json['position']),
+    rotation: _doubles(json['rotation']),
+    width: (json['width'] as num).toInt(),
+    height: (json['height'] as num).toInt(),
+    fx: (json['fx'] as num).toDouble(),
+    fy: (json['fy'] as num).toDouble(),
+    cx: (json['cx'] as num).toDouble(),
+    cy: (json['cy'] as num).toDouble(),
+    segment: (json['segment'] as num?)?.toInt() ?? 0,
+    timestampNs: (json['timestampNs'] as num?)?.toInt() ?? 0,
+  );
 
   static List<double> _doubles(dynamic v) =>
       (v as List).map((e) => (e as num).toDouble()).toList();

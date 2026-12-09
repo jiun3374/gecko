@@ -53,68 +53,74 @@ class _HomeScreenState extends State<HomeScreen> {
         actions: [
           if (kDebugMode)
             IconButton(
-              icon: const Icon(Icons.science_outlined,
-                  color: GeckoColors.glassText),
+              icon: const Icon(
+                Icons.science_outlined,
+                color: GeckoColors.glassText,
+              ),
               tooltip: '샘플 모델 로드 (디버그)',
               onPressed: _loadSampleModel,
             ),
           IconButton(
-            icon: const Icon(Icons.settings_outlined,
-                color: GeckoColors.glassText),
+            icon: const Icon(
+              Icons.settings_outlined,
+              color: GeckoColors.glassText,
+            ),
             onPressed: () => context.push('/settings'),
           ),
           const SizedBox(width: 4),
         ],
       ),
       body: GlassBackdrop(
-        child: provider.isLoading
-            ? const Center(
-                child: CircularProgressIndicator(
-                    color: GeckoColors.primaryLight),
-              )
-            : ListView(
-                padding: EdgeInsets.fromLTRB(
-                  GeckoDimensions.md,
-                  MediaQuery.of(context).padding.top +
-                      GeckoDimensions.appBarHeight +
-                      GeckoDimensions.sm,
-                  GeckoDimensions.md,
-                  GeckoDimensions.xxl + GeckoDimensions.lg,
-                ),
-                children: [
-                  _LiveDemoHero(onTap: () => context.push('/live')),
-                  const SizedBox(height: GeckoDimensions.md),
-                  _SectionHeader(label: '내 스캔'),
-                  const SizedBox(height: GeckoDimensions.sm),
-                  _DemoScanCard(onTap: () => context.push('/demo')),
-                  if (provider.sessions.isNotEmpty) ...[
-                    for (final session in provider.sessions) ...[
-                      const SizedBox(height: GeckoDimensions.sm),
-                      ScanCard(
-                        session: session,
-                        onTap: () {
-                          switch (session.status) {
-                            case ScanStatus.completed:
-                              context.push('/viewer/${session.id}');
-                            case ScanStatus.processing:
-                              context.push('/processing/${session.id}');
-                            case ScanStatus.readyToUpload:
-                            case ScanStatus.uploading:
-                              context.push('/upload/${session.id}');
-                            case ScanStatus.created:
-                            case ScanStatus.capturing:
-                              context.push('/capture/${session.id}');
-                            case ScanStatus.failed:
-                              context.push('/upload/${session.id}');
-                          }
-                        },
-                        onDelete: () =>
-                            _confirmDelete(session.id, session.name),
-                      ),
+        child:
+            provider.isLoading
+                ? const Center(
+                  child: CircularProgressIndicator(
+                    color: GeckoColors.primaryLight,
+                  ),
+                )
+                : ListView(
+                  padding: EdgeInsets.fromLTRB(
+                    GeckoDimensions.md,
+                    MediaQuery.of(context).padding.top +
+                        GeckoDimensions.appBarHeight +
+                        GeckoDimensions.sm,
+                    GeckoDimensions.md,
+                    GeckoDimensions.xxl + GeckoDimensions.lg,
+                  ),
+                  children: [
+                    _LiveDemoHero(onTap: () => context.push('/live')),
+                    const SizedBox(height: GeckoDimensions.md),
+                    _SectionHeader(label: '내 스캔'),
+                    const SizedBox(height: GeckoDimensions.sm),
+                    _DemoScanCard(onTap: () => context.push('/demo')),
+                    if (provider.sessions.isNotEmpty) ...[
+                      for (final session in provider.sessions) ...[
+                        const SizedBox(height: GeckoDimensions.sm),
+                        ScanCard(
+                          session: session,
+                          onTap: () {
+                            switch (session.status) {
+                              case ScanStatus.completed:
+                                context.push('/viewer/${session.id}');
+                              case ScanStatus.processing:
+                                context.push('/processing/${session.id}');
+                              case ScanStatus.readyToUpload:
+                              case ScanStatus.uploading:
+                                context.push('/upload/${session.id}');
+                              case ScanStatus.created:
+                              case ScanStatus.capturing:
+                                context.push('/capture/${session.id}');
+                              case ScanStatus.failed:
+                                context.push('/upload/${session.id}');
+                            }
+                          },
+                          onDelete:
+                              () => _confirmDelete(session.id, session.name),
+                        ),
+                      ],
                     ],
                   ],
-                ],
-              ),
+                ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showNewScanDialog,
@@ -135,64 +141,71 @@ class _HomeScreenState extends State<HomeScreen> {
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF161B2E),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(GeckoDimensions.radiusLg),
-          side: BorderSide(color: GeckoColors.glassBorder),
-        ),
-        title: const Text('새 스캔',
-            style: TextStyle(color: GeckoColors.glassText)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: controller,
-              autofocus: true,
-              style: const TextStyle(color: GeckoColors.glassText),
-              decoration: const InputDecoration(
-                hintText: '스캔 이름을 입력하세요',
-                hintStyle: TextStyle(color: GeckoColors.glassTextMuted),
-              ),
-              onSubmitted: (_) =>
-                  _createScan(ctx, controller, CaptureMode.photo),
+      builder:
+          (ctx) => AlertDialog(
+            backgroundColor: const Color(0xFF161B2E),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(GeckoDimensions.radiusLg),
+              side: BorderSide(color: GeckoColors.glassBorder),
             ),
-            const SizedBox(height: 12),
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                '촬영 방식을 선택하세요. 사진은 여러 장, 영상은 짧은 클립 1개를 보냅니다.',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: GeckoColors.glassTextMuted,
+            title: const Text(
+              '새 스캔',
+              style: TextStyle(color: GeckoColors.glassText),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: controller,
+                  autofocus: true,
+                  style: const TextStyle(color: GeckoColors.glassText),
+                  decoration: const InputDecoration(
+                    hintText: '스캔 이름을 입력하세요',
+                    hintStyle: TextStyle(color: GeckoColors.glassTextMuted),
+                  ),
+                  onSubmitted:
+                      (_) => _createScan(ctx, controller, CaptureMode.photo),
+                ),
+                const SizedBox(height: 12),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '촬영 방식을 선택하세요. 사진은 여러 장, 영상은 짧은 클립 1개를 보냅니다.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: GeckoColors.glassTextMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text(
+                  '취소',
+                  style: TextStyle(color: GeckoColors.glassTextMuted),
                 ),
               ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('취소',
-                style: TextStyle(color: GeckoColors.glassTextMuted)),
+              TextButton.icon(
+                onPressed: () => _importFromGallery(ctx, controller),
+                icon: const Icon(Icons.photo_library_outlined, size: 18),
+                label: const Text('갤러리'),
+              ),
+              TextButton.icon(
+                onPressed:
+                    () => _createScan(ctx, controller, CaptureMode.video),
+                icon: const Icon(Icons.videocam_outlined, size: 18),
+                label: const Text('영상'),
+              ),
+              FilledButton.icon(
+                onPressed:
+                    () => _createScan(ctx, controller, CaptureMode.photo),
+                icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                label: const Text('사진'),
+              ),
+            ],
           ),
-          TextButton.icon(
-            onPressed: () => _importFromGallery(ctx, controller),
-            icon: const Icon(Icons.photo_library_outlined, size: 18),
-            label: const Text('갤러리'),
-          ),
-          TextButton.icon(
-            onPressed: () => _createScan(ctx, controller, CaptureMode.video),
-            icon: const Icon(Icons.videocam_outlined, size: 18),
-            label: const Text('영상'),
-          ),
-          FilledButton.icon(
-            onPressed: () => _createScan(ctx, controller, CaptureMode.photo),
-            icon: const Icon(Icons.photo_camera_outlined, size: 18),
-            label: const Text('사진'),
-          ),
-        ],
-      ),
     );
   }
 
@@ -205,8 +218,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (name.isEmpty) return;
     Navigator.pop(dialogContext);
 
-    final scanId =
-        await context.read<HomeProvider>().createSession(name, mode);
+    final scanId = await context.read<HomeProvider>().createSession(name, mode);
     if (mounted) {
       context.push('/capture/$scanId');
     }
@@ -226,18 +238,18 @@ class _HomeScreenState extends State<HomeScreen> {
       result = await FilePicker.platform.pickFiles(type: FileType.video);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('파일 선택 실패: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('파일 선택 실패: $e')));
       return;
     }
     if (result == null || result.files.isEmpty) return;
     final pickedPath = result.files.first.path;
     if (pickedPath == null) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('선택한 영상 경로를 읽을 수 없습니다')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('선택한 영상 경로를 읽을 수 없습니다')));
       return;
     }
 
@@ -245,8 +257,7 @@ class _HomeScreenState extends State<HomeScreen> {
     Navigator.pop(dialogContext);
 
     final homeProvider = context.read<HomeProvider>();
-    final scanId =
-        await homeProvider.createSession(name, CaptureMode.video);
+    final scanId = await homeProvider.createSession(name, CaptureMode.video);
 
     final storage = LocalStorageService();
     final dir = await storage.getScanDirectory(scanId);
@@ -256,9 +267,9 @@ class _HomeScreenState extends State<HomeScreen> {
       await File(pickedPath).copy(destPath);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('영상 복사 실패: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('영상 복사 실패: $e')));
       return;
     }
 
@@ -270,8 +281,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     await storage.saveVideo(scanId, video);
     await homeProvider.updateSessionVideoPath(scanId, destPath);
-    await homeProvider.updateSessionStatus(
-        scanId, ScanStatus.readyToUpload);
+    await homeProvider.updateSessionStatus(scanId, ScanStatus.readyToUpload);
 
     if (!mounted) return;
     context.push('/upload/$scanId');
@@ -310,45 +320,48 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       context.push('/viewer/$scanId');
     } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text('샘플 로드 실패: $e')),
-      );
+      messenger.showSnackBar(SnackBar(content: Text('샘플 로드 실패: $e')));
     }
   }
 
   void _confirmDelete(String scanId, String name) {
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF161B2E),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(GeckoDimensions.radiusLg),
-          side: BorderSide(color: GeckoColors.glassBorder),
-        ),
-        title: const Text('스캔 삭제',
-            style: TextStyle(color: GeckoColors.glassText)),
-        content: Text(
-          '"$name" 스캔과 모든 사진을 삭제하시겠습니까?',
-          style: const TextStyle(color: GeckoColors.glassTextMuted),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('취소',
-                style: TextStyle(color: GeckoColors.glassTextMuted)),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: GeckoColors.error,
+      builder:
+          (ctx) => AlertDialog(
+            backgroundColor: const Color(0xFF161B2E),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(GeckoDimensions.radiusLg),
+              side: BorderSide(color: GeckoColors.glassBorder),
             ),
-            onPressed: () {
-              Navigator.pop(ctx);
-              context.read<HomeProvider>().deleteSession(scanId);
-            },
-            child: const Text('삭제'),
+            title: const Text(
+              '스캔 삭제',
+              style: TextStyle(color: GeckoColors.glassText),
+            ),
+            content: Text(
+              '"$name" 스캔과 모든 사진을 삭제하시겠습니까?',
+              style: const TextStyle(color: GeckoColors.glassTextMuted),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text(
+                  '취소',
+                  style: TextStyle(color: GeckoColors.glassTextMuted),
+                ),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: GeckoColors.error,
+                ),
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  context.read<HomeProvider>().deleteSession(scanId);
+                },
+                child: const Text('삭제'),
+              ),
+            ],
           ),
-        ],
-      ),
     );
   }
 }
@@ -373,11 +386,7 @@ class _LiveDemoHero extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(GeckoDimensions.radiusLg),
             gradient: const LinearGradient(
-              colors: [
-                Color(0xFF008E76),
-                Color(0xFF00BFA5),
-                Color(0xFF5DF2D6),
-              ],
+              colors: [Color(0xFF008E76), Color(0xFF00BFA5), Color(0xFF5DF2D6)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -396,17 +405,12 @@ class _LiveDemoHero extends StatelessWidget {
                 height: 52,
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.2),
-                  borderRadius:
-                      BorderRadius.circular(GeckoDimensions.radiusMd),
+                  borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.3),
                   ),
                 ),
-                child: const Icon(
-                  Icons.bolt,
-                  color: Colors.white,
-                  size: 28,
-                ),
+                child: const Icon(Icons.bolt, color: Colors.white, size: 28),
               ),
               const SizedBox(width: GeckoDimensions.md),
               const Expanded(
@@ -479,8 +483,7 @@ class _DemoScanCard extends StatelessWidget {
           child: Container(
             decoration: BoxDecoration(
               color: GeckoColors.glassFill,
-              borderRadius:
-                  BorderRadius.circular(GeckoDimensions.radiusLg),
+              borderRadius: BorderRadius.circular(GeckoDimensions.radiusLg),
               border: Border.all(color: GeckoColors.glassBorder),
             ),
             child: Column(
@@ -504,8 +507,7 @@ class _DemoScanCard extends StatelessWidget {
                           vertical: 5,
                         ),
                         decoration: BoxDecoration(
-                          color: GeckoColors.success
-                              .withValues(alpha: 0.95),
+                          color: GeckoColors.success.withValues(alpha: 0.95),
                           borderRadius: BorderRadius.circular(
                             GeckoDimensions.radiusFull,
                           ),
@@ -513,8 +515,11 @@ class _DemoScanCard extends StatelessWidget {
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.check_circle,
-                                color: Colors.white, size: 12),
+                            Icon(
+                              Icons.check_circle,
+                              color: Colors.white,
+                              size: 12,
+                            ),
                             SizedBox(width: 4),
                             Text(
                               '완료',
@@ -557,10 +562,7 @@ class _DemoScanCard extends StatelessWidget {
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0.3,
                           shadows: [
-                            Shadow(
-                              color: Colors.black54,
-                              blurRadius: 4,
-                            ),
+                            Shadow(color: Colors.black54, blurRadius: 4),
                           ],
                         ),
                       ),

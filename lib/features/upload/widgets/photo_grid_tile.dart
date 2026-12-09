@@ -29,10 +29,11 @@ class PhotoGridTile extends StatelessWidget {
             File(filePath),
             fit: BoxFit.cover,
             cacheWidth: 200,
-            errorBuilder: (_, __, ___) => Container(
-              color: Colors.grey.shade200,
-              child: const Icon(Icons.broken_image, color: Colors.grey),
-            ),
+            errorBuilder:
+                (_, __, ___) => Container(
+                  color: Colors.grey.shade200,
+                  child: const Icon(Icons.broken_image, color: Colors.grey),
+                ),
           ),
           // Index overlay
           Positioned(
@@ -58,9 +59,7 @@ class PhotoGridTile extends StatelessWidget {
           Positioned.fill(
             child: Material(
               color: Colors.transparent,
-              child: InkWell(
-                onLongPress: () => _confirmDelete(context),
-              ),
+              child: InkWell(onLongPress: () => _confirmDelete(context)),
             ),
           ),
         ],
@@ -71,26 +70,27 @@ class PhotoGridTile extends StatelessWidget {
   void _confirmDelete(BuildContext context) {
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('사진 삭제'),
-        content: Text('사진 ${index + 1}을 삭제하시겠습니까?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('취소'),
+      builder:
+          (ctx) => AlertDialog(
+            title: const Text('사진 삭제'),
+            content: Text('사진 ${index + 1}을 삭제하시겠습니까?'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('취소'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: GeckoColors.error,
+                ),
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  onDelete?.call();
+                },
+                child: const Text('삭제'),
+              ),
+            ],
           ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: GeckoColors.error,
-            ),
-            onPressed: () {
-              Navigator.pop(ctx);
-              onDelete?.call();
-            },
-            child: const Text('삭제'),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -23,25 +23,25 @@ class Report {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'projectId': projectId,
-        'title': title,
-        'type': type,
-        'format': format,
-        'authorName': authorName,
-        'includePhotos': includePhotos,
-        'summary': summary,
-        'createdAt': createdAt.toIso8601String(),
-      };
+    'id': id,
+    'projectId': projectId,
+    'title': title,
+    'type': type,
+    'format': format,
+    'authorName': authorName,
+    'includePhotos': includePhotos,
+    'summary': summary,
+    'createdAt': createdAt.toIso8601String(),
+  };
   factory Report.fromJson(Map<String, dynamic> j) => Report(
-        id: j['id'] as String,
-        projectId: j['projectId'] as String,
-        title: j['title'] as String,
-        type: j['type'] as String,
-        format: j['format'] as String,
-        authorName: j['authorName'] as String,
-        includePhotos: j['includePhotos'] as bool? ?? false,
-        summary: j['summary'] as String? ?? '',
-        createdAt: DateTime.parse(j['createdAt'] as String),
-      );
+    id: j['id'] as String,
+    projectId: j['projectId'] as String,
+    title: j['title'] as String,
+    type: j['type'] as String,
+    format: j['format'] as String,
+    authorName: j['authorName'] as String,
+    includePhotos: j['includePhotos'] as bool? ?? false,
+    summary: j['summary'] as String? ?? '',
+    createdAt: DateTime.parse(j['createdAt'] as String),
+  );
 }

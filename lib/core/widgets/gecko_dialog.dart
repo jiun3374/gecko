@@ -23,10 +23,7 @@ Future<T?> showGeckoDialog<T>({
       final curved = CurvedAnimation(parent: anim, curve: GeckoMotion.standard);
       return FadeTransition(
         opacity: curved,
-        child: Transform.scale(
-          scale: 0.94 + 0.06 * curved.value,
-          child: child,
-        ),
+        child: Transform.scale(scale: 0.94 + 0.06 * curved.value, child: child),
       );
     },
   );
@@ -84,8 +81,9 @@ class GeckoDialog extends StatelessWidget {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: tint.withValues(alpha: 0.12),
-                      borderRadius:
-                          BorderRadius.circular(GeckoDimensions.radiusMd),
+                      borderRadius: BorderRadius.circular(
+                        GeckoDimensions.radiusMd,
+                      ),
                     ),
                     child: Icon(icon, color: tint, size: 20),
                   ),
@@ -94,10 +92,9 @@ class GeckoDialog extends StatelessWidget {
                 Expanded(
                   child: Text(
                     title,
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w800),
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ],
@@ -107,9 +104,9 @@ class GeckoDialog extends StatelessWidget {
               Text(
                 message!,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: cs.onSurface.withValues(alpha: 0.65),
-                      height: 1.45,
-                    ),
+                  color: cs.onSurface.withValues(alpha: 0.65),
+                  height: 1.45,
+                ),
               ),
             ],
             if (content != null) ...[
@@ -164,25 +161,29 @@ Future<bool> showGeckoConfirm({
 }) async {
   final result = await showGeckoDialog<bool>(
     context: context,
-    builder: (ctx) => GeckoDialog(
-      title: title,
-      message: message,
-      icon: icon ?? (destructive ? Icons.warning_amber_rounded : null),
-      iconColor: destructive ? GeckoColors.error : null,
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: Text(cancelText),
+    builder:
+        (ctx) => GeckoDialog(
+          title: title,
+          message: message,
+          icon: icon ?? (destructive ? Icons.warning_amber_rounded : null),
+          iconColor: destructive ? GeckoColors.error : null,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(cancelText),
+            ),
+            FilledButton(
+              style:
+                  destructive
+                      ? FilledButton.styleFrom(
+                        backgroundColor: GeckoColors.error,
+                      )
+                      : null,
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(confirmText),
+            ),
+          ],
         ),
-        FilledButton(
-          style: destructive
-              ? FilledButton.styleFrom(backgroundColor: GeckoColors.error)
-              : null,
-          onPressed: () => Navigator.pop(ctx, true),
-          child: Text(confirmText),
-        ),
-      ],
-    ),
   );
   return result ?? false;
 }

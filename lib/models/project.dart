@@ -65,17 +65,16 @@ class Project {
     List<Report>? reports,
     List<ProjectAlert>? alerts,
     List<Stage>? stages,
-  })  : participants = participants ?? [],
-        deliverables = deliverables ?? [],
-        budgetCategories = budgetCategories ?? [],
-        scheduleItems = scheduleItems ?? [],
-        reports = reports ?? [],
-        alerts = alerts ?? [],
-        stages = stages ?? [];
+  }) : participants = participants ?? [],
+       deliverables = deliverables ?? [],
+       budgetCategories = budgetCategories ?? [],
+       scheduleItems = scheduleItems ?? [],
+       reports = reports ?? [],
+       alerts = alerts ?? [],
+       stages = stages ?? [];
 
   /// 모든 공정의 기록을 합친 것
-  List<SiteRecord> get allRecords =>
-      stages.expand((s) => s.records).toList();
+  List<SiteRecord> get allRecords => stages.expand((s) => s.records).toList();
 
   int get recordCount => allRecords.length;
 
@@ -114,81 +113,86 @@ class Project {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'address': address,
-        'clientName': clientName,
-        'clientContact': clientContact,
-        'companyName': companyName,
-        'createdAt': createdAt.toIso8601String(),
-        'status': status.name,
-        'thumbnailPath': thumbnailPath,
-        'ownerName': ownerName,
-        'contractNo': contractNo,
-        'contractAmount': contractAmount,
-        'nextMilestone': nextMilestone,
-        'startDate': startDate?.toIso8601String(),
-        'dueDate': dueDate?.toIso8601String(),
-        'participants': participants.map((e) => e.toJson()).toList(),
-        'deliverables': deliverables,
-        'budgetCategories': budgetCategories.map((e) => e.toJson()).toList(),
-        'scheduleItems': scheduleItems.map((e) => e.toJson()).toList(),
-        'reports': reports.map((e) => e.toJson()).toList(),
-        'alerts': alerts.map((e) => e.toJson()).toList(),
-        'stages': stages.map((s) => s.toJson()).toList(),
-      };
+    'id': id,
+    'name': name,
+    'address': address,
+    'clientName': clientName,
+    'clientContact': clientContact,
+    'companyName': companyName,
+    'createdAt': createdAt.toIso8601String(),
+    'status': status.name,
+    'thumbnailPath': thumbnailPath,
+    'ownerName': ownerName,
+    'contractNo': contractNo,
+    'contractAmount': contractAmount,
+    'nextMilestone': nextMilestone,
+    'startDate': startDate?.toIso8601String(),
+    'dueDate': dueDate?.toIso8601String(),
+    'participants': participants.map((e) => e.toJson()).toList(),
+    'deliverables': deliverables,
+    'budgetCategories': budgetCategories.map((e) => e.toJson()).toList(),
+    'scheduleItems': scheduleItems.map((e) => e.toJson()).toList(),
+    'reports': reports.map((e) => e.toJson()).toList(),
+    'alerts': alerts.map((e) => e.toJson()).toList(),
+    'stages': stages.map((s) => s.toJson()).toList(),
+  };
 
   factory Project.fromJson(Map<String, dynamic> json) => Project(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        address: json['address'] as String?,
-        clientName: json['clientName'] as String?,
-        clientContact: json['clientContact'] as String?,
-        companyName: json['companyName'] as String?,
-        createdAt: DateTime.parse(json['createdAt'] as String),
-        status: ProjectStatus.values.firstWhere(
-          (s) => s.name == json['status'],
-          orElse: () => ProjectStatus.inProgress,
-        ),
-        thumbnailPath: json['thumbnailPath'] as String?,
-        ownerName: json['ownerName'] as String?,
-        contractNo: json['contractNo'] as String?,
-        contractAmount: json['contractAmount'] as String?,
-        nextMilestone: json['nextMilestone'] as String?,
-        startDate: json['startDate'] == null
+    id: json['id'] as String,
+    name: json['name'] as String,
+    address: json['address'] as String?,
+    clientName: json['clientName'] as String?,
+    clientContact: json['clientContact'] as String?,
+    companyName: json['companyName'] as String?,
+    createdAt: DateTime.parse(json['createdAt'] as String),
+    status: ProjectStatus.values.firstWhere(
+      (s) => s.name == json['status'],
+      orElse: () => ProjectStatus.inProgress,
+    ),
+    thumbnailPath: json['thumbnailPath'] as String?,
+    ownerName: json['ownerName'] as String?,
+    contractNo: json['contractNo'] as String?,
+    contractAmount: json['contractAmount'] as String?,
+    nextMilestone: json['nextMilestone'] as String?,
+    startDate:
+        json['startDate'] == null
             ? null
             : DateTime.parse(json['startDate'] as String),
-        dueDate: json['dueDate'] == null
+    dueDate:
+        json['dueDate'] == null
             ? null
             : DateTime.parse(json['dueDate'] as String),
-        participants: (json['participants'] as List?)
-                ?.map((e) => Participant.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            [],
-        deliverables: (json['deliverables'] as List?)
-                ?.map((e) => e as String)
-                .toList() ??
-            [],
-        budgetCategories: (json['budgetCategories'] as List?)
-                ?.map((e) =>
-                    BudgetCategory.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            [],
-        scheduleItems: (json['scheduleItems'] as List?)
-                ?.map((e) => ScheduleItem.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            [],
-        reports: (json['reports'] as List?)
-                ?.map((e) => Report.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            [],
-        alerts: (json['alerts'] as List?)
-                ?.map((e) => ProjectAlert.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            [],
-        stages: (json['stages'] as List?)
-                ?.map((e) => Stage.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            [],
-      );
+    participants:
+        (json['participants'] as List?)
+            ?.map((e) => Participant.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        [],
+    deliverables:
+        (json['deliverables'] as List?)?.map((e) => e as String).toList() ?? [],
+    budgetCategories:
+        (json['budgetCategories'] as List?)
+            ?.map((e) => BudgetCategory.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        [],
+    scheduleItems:
+        (json['scheduleItems'] as List?)
+            ?.map((e) => ScheduleItem.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        [],
+    reports:
+        (json['reports'] as List?)
+            ?.map((e) => Report.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        [],
+    alerts:
+        (json['alerts'] as List?)
+            ?.map((e) => ProjectAlert.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        [],
+    stages:
+        (json['stages'] as List?)
+            ?.map((e) => Stage.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        [],
+  );
 }

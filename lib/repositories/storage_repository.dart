@@ -7,7 +7,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 class StorageRepository {
   final FirebaseStorage _storage;
   StorageRepository({FirebaseStorage? storage})
-      : _storage = storage ?? FirebaseStorage.instance;
+    : _storage = storage ?? FirebaseStorage.instance;
 
   Reference _modelRef(String projectId, String recordId) =>
       _storage.ref('projects/$projectId/models/$recordId.ply');
@@ -16,7 +16,10 @@ class StorageRepository {
 
   /// PLY 업로드 → 다운로드 URL.
   Future<String> uploadModel(
-      String projectId, String recordId, File ply) async {
+    String projectId,
+    String recordId,
+    File ply,
+  ) async {
     final ref = _modelRef(projectId, recordId);
     await ref.putFile(ply);
     return ref.getDownloadURL();
@@ -24,7 +27,10 @@ class StorageRepository {
 
   /// cameras.json 업로드 → 다운로드 URL.
   Future<String> uploadCameras(
-      String projectId, String recordId, File cameras) async {
+    String projectId,
+    String recordId,
+    File cameras,
+  ) async {
     final ref = _camerasRef(projectId, recordId);
     await ref.putFile(cameras);
     return ref.getDownloadURL();

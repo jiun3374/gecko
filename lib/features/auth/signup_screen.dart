@@ -41,24 +41,27 @@ class _SignupScreenState extends State<SignupScreen> {
     }
     try {
       await context.read<AuthProvider>().signUp(
-            name: _name.text.trim(),
-            email: _email.text.trim(),
-            password: _pw.text,
-            company:
-                _role == UserRole.contractor && _company.text.trim().isNotEmpty
-                    ? _company.text.trim()
-                    : null,
-            role: _role,
-          );
+        name: _name.text.trim(),
+        email: _email.text.trim(),
+        password: _pw.text,
+        company:
+            _role == UserRole.contractor && _company.text.trim().isNotEmpty
+                ? _company.text.trim()
+                : null,
+        role: _role,
+      );
       if (mounted) context.go('/shell');
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
-      setState(() => _error = switch (e.code) {
-            'email-already-in-use' => '이미 가입된 이메일입니다.',
-            'invalid-email' => '이메일 형식이 올바르지 않습니다.',
-            'weak-password' => '비밀번호가 너무 약합니다.',
-            _ => '회원가입에 실패했습니다 (${e.code}).',
-          });
+      setState(
+        () =>
+            _error = switch (e.code) {
+              'email-already-in-use' => '이미 가입된 이메일입니다.',
+              'invalid-email' => '이메일 형식이 올바르지 않습니다.',
+              'weak-password' => '비밀번호가 너무 약합니다.',
+              _ => '회원가입에 실패했습니다 (${e.code}).',
+            },
+      );
     }
   }
 
@@ -71,26 +74,32 @@ class _SignupScreenState extends State<SignupScreen> {
           padding: const EdgeInsets.all(GeckoDimensions.lg),
           children: [
             const SizedBox(height: GeckoDimensions.sm),
-            Text('새 계정을 만들어 시공 관리를 시작하세요',
-                style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              '새 계정을 만들어 시공 관리를 시작하세요',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             const SizedBox(height: GeckoDimensions.lg),
             TextField(
-                controller: _email,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(labelText: '이메일')),
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(labelText: '이메일'),
+            ),
             const SizedBox(height: GeckoDimensions.sm),
             TextField(
-                controller: _pw,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: '비밀번호')),
+              controller: _pw,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: '비밀번호'),
+            ),
             const SizedBox(height: GeckoDimensions.sm),
             TextField(
-                controller: _name,
-                decoration: const InputDecoration(labelText: '이름')),
+              controller: _name,
+              decoration: const InputDecoration(labelText: '이름'),
+            ),
             const SizedBox(height: GeckoDimensions.sm),
             TextField(
-                controller: _company,
-                decoration: const InputDecoration(labelText: '회사명 (시공사)')),
+              controller: _company,
+              decoration: const InputDecoration(labelText: '회사명 (시공사)'),
+            ),
             const SizedBox(height: GeckoDimensions.md),
             Text('담당 역할', style: Theme.of(context).textTheme.labelLarge),
             const SizedBox(height: GeckoDimensions.xs),
@@ -104,8 +113,10 @@ class _SignupScreenState extends State<SignupScreen> {
             ),
             if (_error != null) ...[
               const SizedBox(height: GeckoDimensions.sm),
-              Text(_error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ],
             const SizedBox(height: GeckoDimensions.lg),
             GeckoPrimaryButton(text: '회원가입', onPressed: _submit),

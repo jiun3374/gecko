@@ -9,7 +9,7 @@ class ChatProvider extends ChangeNotifier {
   List<ChatMessage> _items = [];
 
   ChatProvider({LocalStorageService? storage})
-      : _storage = storage ?? LocalStorageService();
+    : _storage = storage ?? LocalStorageService();
 
   Future<void> loadAll() async {
     _items = await _storage.loadChatMessages();
@@ -25,10 +25,13 @@ class ChatProvider extends ChangeNotifier {
     return list.isEmpty ? null : list.last;
   }
 
-  List<ChatMessage> attachments() => _items
-      .where((m) => m.attachmentName != null && m.attachmentName!.isNotEmpty)
-      .toList()
-    ..sort((a, b) => b.sentAt.compareTo(a.sentAt));
+  List<ChatMessage> attachments() =>
+      _items
+          .where(
+            (m) => m.attachmentName != null && m.attachmentName!.isNotEmpty,
+          )
+          .toList()
+        ..sort((a, b) => b.sentAt.compareTo(a.sentAt));
 
   Future<void> send(ChatMessage m) async {
     _items.add(m);

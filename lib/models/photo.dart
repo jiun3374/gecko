@@ -22,23 +22,25 @@ class Photo {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'scanId': scanId,
-        'filePath': filePath,
-        'capturedAt': capturedAt.toIso8601String(),
-        if (pose != null) 'pose': pose!.toJson(),
-        if (sharpness != null) 'sharpness': sharpness,
-      };
+    'id': id,
+    'scanId': scanId,
+    'filePath': filePath,
+    'capturedAt': capturedAt.toIso8601String(),
+    if (pose != null) 'pose': pose!.toJson(),
+    if (sharpness != null) 'sharpness': sharpness,
+  };
 
   factory Photo.fromJson(Map<String, dynamic> json) => Photo(
-        id: json['id'] as String,
-        scanId: json['scanId'] as String,
-        filePath: json['filePath'] as String,
-        capturedAt: DateTime.parse(json['capturedAt'] as String),
-        pose: json['pose'] is Map
+    id: json['id'] as String,
+    scanId: json['scanId'] as String,
+    filePath: json['filePath'] as String,
+    capturedAt: DateTime.parse(json['capturedAt'] as String),
+    pose:
+        json['pose'] is Map
             ? CapturePose.fromJson(
-                Map<String, dynamic>.from(json['pose'] as Map))
+              Map<String, dynamic>.from(json['pose'] as Map),
+            )
             : null,
-        sharpness: (json['sharpness'] as num?)?.toDouble(),
-      );
+    sharpness: (json['sharpness'] as num?)?.toDouble(),
+  );
 }

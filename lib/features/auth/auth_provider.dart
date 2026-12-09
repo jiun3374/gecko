@@ -13,8 +13,8 @@ class AuthProvider extends ChangeNotifier {
   AppUser? _user;
 
   AuthProvider({FirebaseAuth? auth, FirebaseFirestore? db})
-      : _auth = auth ?? FirebaseAuth.instance,
-        _db = db ?? FirebaseFirestore.instance;
+    : _auth = auth ?? FirebaseAuth.instance,
+      _db = db ?? FirebaseFirestore.instance;
 
   AppUser? get currentUser => _user;
   bool get isAuthenticated => _user != null;
@@ -29,13 +29,15 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> _loadProfile(String uid, String email) async {
     final doc = await _db.collection('users').doc(uid).get();
-    _user = doc.exists
-        ? AppUser.fromMap(uid, doc.data()!)
-        : AppUser(
-            id: uid,
-            name: email.split('@').first,
-            email: email,
-            role: UserRole.contractor);
+    _user =
+        doc.exists
+            ? AppUser.fromMap(uid, doc.data()!)
+            : AppUser(
+              id: uid,
+              name: email.split('@').first,
+              email: email,
+              role: UserRole.contractor,
+            );
   }
 
   Future<void> signUp({
@@ -46,10 +48,17 @@ class AuthProvider extends ChangeNotifier {
     required UserRole role,
   }) async {
     final cred = await _auth.createUserWithEmailAndPassword(
-        email: email, password: password);
+      email: email,
+      password: password,
+    );
     final uid = cred.user!.uid;
     _user = AppUser(
-        id: uid, name: name, email: email, company: company, role: role);
+      id: uid,
+      name: name,
+      email: email,
+      company: company,
+      role: role,
+    );
     await _db.collection('users').doc(uid).set(_user!.toMap());
     notifyListeners();
   }
@@ -58,15 +67,15 @@ class AuthProvider extends ChangeNotifier {
   Future<String?> logIn(String email, String password) async {
     try {
       final cred = await _auth.signInWithEmailAndPassword(
-          email: email, password: password);
+        email: email,
+        password: password,
+      );
       await _loadProfile(cred.user!.uid, email);
       notifyListeners();
       return null;
     } on FirebaseAuthException catch (e) {
       return switch (e.code) {
-        'user-not-found' ||
-        'invalid-credential' =>
-          '계정 또는 비밀번호가 올바르지 않습니다.',
+        'user-not-found' || 'invalid-credential' => '계정 또는 비밀번호가 올바르지 않습니다.',
         'wrong-password' => '비밀번호가 올바르지 않습니다.',
         'invalid-email' => '이메일 형식이 올바르지 않습니다.',
         _ => '로그인에 실패했습니다 (${e.code}).',

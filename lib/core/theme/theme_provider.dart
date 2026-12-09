@@ -14,8 +14,8 @@ class ThemeProvider extends ChangeNotifier {
   ThemeMode _mode;
 
   ThemeProvider({LocalStorageService? storage, ThemeMode? initial})
-      : _storage = storage ?? LocalStorageService(),
-        _mode = initial ?? _defaultMode;
+    : _storage = storage ?? LocalStorageService(),
+      _mode = initial ?? _defaultMode;
 
   ThemeMode get mode => _mode;
 

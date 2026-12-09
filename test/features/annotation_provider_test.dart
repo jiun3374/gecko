@@ -6,13 +6,14 @@ import 'package:gecko/models/annotation_status.dart';
 import 'package:gecko/models/user_role.dart';
 
 Annotation _mk(String id, String pid) => Annotation(
-    id: id,
-    projectId: pid,
-    title: 't',
-    body: 'b',
-    authorName: 'x',
-    authorRole: UserRole.client,
-    createdAt: DateTime(2025, 1, 1));
+  id: id,
+  projectId: pid,
+  title: 't',
+  body: 'b',
+  authorName: 'x',
+  authorRole: UserRole.client,
+  createdAt: DateTime(2025, 1, 1),
+);
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));

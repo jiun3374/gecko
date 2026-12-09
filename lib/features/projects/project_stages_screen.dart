@@ -29,6 +29,7 @@ import '../../repositories/scan_repository.dart';
 import '../../services/api_service.dart';
 import '../../services/local_storage_service.dart';
 import '../../services/scan_resume_service.dart';
+import '../capture/ar_capture_provider.dart';
 import '../home/home_provider.dart';
 import 'project_provider.dart';
 
@@ -985,7 +986,10 @@ class _PendingScans extends StatelessWidget {
             (s.status == ScanStatus.processing ||
                 s.status == ScanStatus.uploading ||
                 s.status == ScanStatus.readyToUpload ||
-                s.status == ScanStatus.failed))
+                s.status == ScanStatus.failed ||
+                // 찍다가 나간 스캔(사진이 남아 있음) — 이어 찍기·업로드
+                ((s.status == ScanStatus.capturing || s.status == ScanStatus.created) &&
+                    s.photoCount > 0)))
         .toList();
     if (sessions.isEmpty) return const SizedBox.shrink();
     return Padding(
@@ -1003,9 +1007,82 @@ class _PendingScanTile extends StatelessWidget {
 
   final ScanSession session;
 
+  bool get _capturing =>
+      session.status == ScanStatus.capturing || session.status == ScanStatus.created;
+
+  Future<void> _uploadNow(BuildContext context) async {
+    await context.read<HomeProvider>().updateSessionStatus(session.id, ScanStatus.readyToUpload);
+    if (context.mounted) context.push('/upload/${session.id}');
+  }
+
+  Future<void> _delete(BuildContext context) async {
+    final ok = await showGeckoConfirm(
+      context: context,
+      title: '찍어 둔 사진을 지울까요?',
+      message: '${session.photoCount}장이 삭제되고 되돌릴 수 없어요.',
+      confirmText: '삭제',
+      destructive: true,
+    );
+    if (ok == true && context.mounted) {
+      await context.read<HomeProvider>().deleteSession(session.id);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final processing = session.status == ScanStatus.processing;
+    if (_capturing) {
+      final min = ArCaptureProvider.minPhotos;
+      final enough = session.photoCount >= min;
+      const color = GeckoColors.secondary;
+      return Container(
+        key: ValueKey('resume-scan-${session.id}'),
+        margin: const EdgeInsets.only(top: GeckoDimensions.xs),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
+          border: Border.all(color: color.withValues(alpha: 0.35)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(GeckoDimensions.md, GeckoDimensions.sm,
+              GeckoDimensions.xs, GeckoDimensions.sm),
+          child: Row(children: [
+            const Icon(Icons.camera_alt_outlined, color: color),
+            const SizedBox(width: GeckoDimensions.sm),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('촬영 중이던 스캔 · ${session.photoCount}장',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(
+                  enough ? '이어 찍거나 지금 업로드할 수 있어요' : '업로드는 $min장부터 · ${min - session.photoCount}장 더',
+                  style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6)),
+                ),
+              ]),
+            ),
+            IconButton(
+              tooltip: '이어 찍기',
+              icon: const Icon(Icons.add_a_photo_outlined, color: color),
+              onPressed: () => context.push('/capture/${session.id}'),
+            ),
+            IconButton(
+              tooltip: '업로드',
+              icon: Icon(Icons.cloud_upload_outlined,
+                  color: enough ? color : GeckoColors.textSecondary),
+              onPressed: enough ? () => _uploadNow(context) : null,
+            ),
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert, size: 20),
+              onSelected: (v) {
+                if (v == 'delete') _delete(context);
+              },
+              itemBuilder: (_) => const [PopupMenuItem(value: 'delete', child: Text('사진 삭제'))],
+            ),
+          ]),
+        ),
+      );
+    }
     final (IconData icon, Color color, String title, String sub) = switch (session.status) {
       ScanStatus.processing => (Icons.auto_awesome, GeckoColors.secondary, '3D 모델 만드는 중', '눌러서 진행 상황·미리보기 보기'),
       ScanStatus.uploading => (Icons.cloud_upload_outlined, GeckoColors.secondary, '업로드 중이던 스캔', '눌러서 이어서 올리기'),

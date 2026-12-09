@@ -18,7 +18,7 @@ import '../../services/ar_capture/paint_event.dart';
 import '../../services/ar_capture/room_model.dart';
 import '../../services/ar_capture/pose_math.dart';
 import '../../services/ar_capture/shot_trigger.dart';
-import '../../services/ar_capture/wall_guide.dart';
+import '../../services/ar_capture/station_plan.dart';
 import '../../services/local_storage_service.dart';
 
 /// 촬영 단계: 공간 인식(사진 없음) → 촬영(벽·바닥 빨간 칠을 지우며, 서 있는 자리에서 팔로 옮겨 찍기).
@@ -43,10 +43,10 @@ class ArCaptureProvider extends ChangeNotifier {
     ShotTrigger? trigger,
     this.minSharpness = 60,
     bool scanFirst = true,
-  })  : _api = api ?? MethodChannelArCaptureApi(),
-        _storage = storage ?? LocalStorageService(),
-        _trigger = trigger ?? ShotTrigger(),
-        _stage = scanFirst ? CaptureStage.scanning : CaptureStage.free;
+  }) : _api = api ?? MethodChannelArCaptureApi(),
+       _storage = storage ?? LocalStorageService(),
+       _trigger = trigger ?? ShotTrigger(),
+       _stage = scanFirst ? CaptureStage.scanning : CaptureStage.free;
 
   static const int minPhotos = 30;
   static const int recommendedPhotos = 120;
@@ -102,7 +102,7 @@ class ArCaptureProvider extends ChangeNotifier {
   bool get hasCompletedLoop =>
       _loopCompleted ||
       (paintStats?.ratio ?? 0) >= 0.7 ||
-      (_wallGuide != null && _wallGuide!.progress >= 0.9);
+      (_plan != null && _plan!.progress >= 0.85);
 
   // ───── 공간 인식 ─────
   CaptureStage _stage;
@@ -181,7 +181,8 @@ class ArCaptureProvider extends ChangeNotifier {
       (fromNs == null || toNs == null) ? null : (toNs - fromNs) / 1e9;
 
   /// 공간 인식 경과 시간(초)
-  double get scanSeconds => _secondsSince(_scanStartNs, _last?.timestampNs) ?? 0;
+  double get scanSeconds =>
+      _secondsSince(_scanStartNs, _last?.timestampNs) ?? 0;
 
   /// 바닥·준비 완료까지 걸린 시간(초) — 실기기 인식 속도 확인용
   double? get floorSeconds => _secondsSince(_scanStartNs, _floorFoundNs);
@@ -193,30 +194,44 @@ class ArCaptureProvider extends ChangeNotifier {
     _stage = CaptureStage.free;
     _trigger.disarmManual();
     _syncPaint();
-    _startWallGuide();
+    _startStationPlan();
     _notify();
   }
 
-  // ───── 벽 단위 각도 안내(모서리를 찍었을 때) ─────
-  WallGuide? _wallGuide;
-  WallHint? _wallHint;
+  // ───── 둘레 자리 촬영(모서리를 찍었을 때) ─────
+  StationPlan? _plan;
+  StationStatus? _stationStatus;
 
-  WallGuide? get wallGuide => _wallGuide;
-  WallHint? get wallHint => _wallHint;
+  StationPlan? get stationPlan => _plan;
+  StationStatus? get stationStatus => _stationStatus;
 
-  void _startWallGuide() {
+  void _startStationPlan() {
     final fy = _room.floorY;
     if (!_room.hasManualRoom || fy == null) {
-      _wallGuide = null;
+      _plan = null;
       return;
     }
-    final g = WallGuide(corners: _room.manualCorners, floorY: fy);
-    // 이미 찍은 사진(같은 세그먼트) 반영
-    for (final p in _photos) {
-      final pose = p.pose;
-      if (pose != null && pose.segment == _currentSegment) g.addPhoto(pose.position, pose.rotation);
+    final p = StationPlan.fromCorners(_room.manualCorners, fy);
+    if (p == null) {
+      _plan = null;
+      return;
     }
-    _wallGuide = g;
+    // 이미 찍은 사진(같은 세그먼트) 반영
+    for (final photo in _photos) {
+      final pose = photo.pose;
+      if (pose != null && pose.segment == _currentSegment) p.addPhoto(pose.position, pose.rotation);
+    }
+    _plan = p;
+  }
+
+  /// 가구 등으로 못 가는 자리 건너뛰기
+  void skipStation() {
+    final s = _stationStatus?.station;
+    if (s == null || _plan == null) return;
+    _plan!.skip(s.id);
+    final e = _last;
+    if (e != null) _stationStatus = _plan!.evaluate(e.position, e.rotation);
+    _notify();
   }
 
   void _onPlanes(ArPlaneSet raw) {
@@ -234,6 +249,7 @@ class ArCaptureProvider extends ChangeNotifier {
     if (_floorFoundNs == null && _room.floorY != null) _floorFoundNs = ts;
     if (_readyNs == null && _room.ready) _readyNs = ts;
   }
+
   String? get errorMessage => _errorMessage;
 
   /// 샷이 저장될 때마다 1씩 증가 — 화면 플래시 트리거.
@@ -251,7 +267,9 @@ class ArCaptureProvider extends ChangeNotifier {
   /// 벽·바닥 칠하기 칸 수(현재 segment). 없으면 null.
   PaintStats? get paintStats {
     final s = _paintStats;
-    return (s != null && s.segment == _currentSegment && s.total > 0) ? s : null;
+    return (s != null && s.segment == _currentSegment && s.total > 0)
+        ? s
+        : null;
   }
 
   /// 채움 % 를 보여줄 자료가 있는지
@@ -267,15 +285,16 @@ class ArCaptureProvider extends ChangeNotifier {
 
   /// 현재 segment에서 찍은 샷 위치(XZ). 미니맵용.
   List<List<double>> get trajectoryXZ => [
-        for (final p in _photos)
-          if (p.pose != null && p.pose!.segment == _currentSegment)
-            [p.pose!.position[0], p.pose!.position[2]],
-      ];
+    for (final p in _photos)
+      if (p.pose != null && p.pose!.segment == _currentSegment)
+        [p.pose!.position[0], p.pose!.position[2]],
+  ];
 
   List<double>? get currentXZ =>
       _last == null ? null : [_last!.position[0], _last!.position[2]];
 
-  List<double>? get headingXZ => _last == null ? null : forwardXZ(_last!.rotation);
+  List<double>? get headingXZ =>
+      _last == null ? null : forwardXZ(_last!.rotation);
 
   Future<void> start(String scanId) async {
     _scanId = scanId;
@@ -395,23 +414,26 @@ class ArCaptureProvider extends ChangeNotifier {
   /// (멈춰서 찍으므로 직전 0.5초 안의 샘플은 같은 장면).
   void _addCoverageView(ArCaptureResult r, int segment) {
     final c = _lastCoverage;
-    final depth = (c != null &&
-            c.segment == segment &&
-            (c.timestampNs - r.timestampNs).abs() < 500000000)
-        ? c.depth
-        : null;
-    _coverage.addView(CoverageView(
-      position: r.position,
-      rotation: r.rotation,
-      fx: r.fx,
-      fy: r.fy,
-      cx: r.cx,
-      cy: r.cy,
-      width: r.width,
-      height: r.height,
-      depth: depth,
-      segment: segment,
-    ));
+    final depth =
+        (c != null &&
+                c.segment == segment &&
+                (c.timestampNs - r.timestampNs).abs() < 500000000)
+            ? c.depth
+            : null;
+    _coverage.addView(
+      CoverageView(
+        position: r.position,
+        rotation: r.rotation,
+        fx: r.fx,
+        fy: r.fy,
+        cx: r.cx,
+        cy: r.cy,
+        width: r.width,
+        height: r.height,
+        depth: depth,
+        segment: segment,
+      ),
+    );
     if (c != null) _coverageLevels = _coverage.levels(c);
   }
 
@@ -425,7 +447,13 @@ class ArCaptureProvider extends ChangeNotifier {
     }
     _segmentOffset = maxSeg + 1;
     _nextIndex = math.max(maxIdx, _photos.length) + 1;
+    _resumedPhotoCount = _photos.length;
   }
+
+  int _resumedPhotoCount = 0;
+
+  /// 이어 찍기로 들어왔을 때 이전에 찍어 둔 사진 수(0이면 새 촬영)
+  int get resumedPhotoCount => _resumedPhotoCount;
 
   void _onPose(ArPoseEvent raw) {
     final e = raw.withSegment(raw.segment + _segmentOffset);
@@ -441,8 +469,8 @@ class ArCaptureProvider extends ChangeNotifier {
     if (_phase != ArCapturePhase.capturing) return;
     _scanStartNs ??= e.timestampNs;
 
-    if (_stage == CaptureStage.free && _wallGuide != null) {
-      _wallHint = _wallGuide!.hint(e.position, e.rotation);
+    if (_stage == CaptureStage.free && _plan != null) {
+      _stationStatus = _plan!.evaluate(e.position, e.rotation);
     }
     final d = _trigger.evaluate(e);
     if (_trigger.consumeLoopCompleted()) {
@@ -480,32 +508,34 @@ class ArCaptureProvider extends ChangeNotifier {
         _trigger.recordRejected(r.timestampNs);
         return;
       }
-      _photos.add(Photo(
-        id: const Uuid().v4(),
-        scanId: _scanId,
-        filePath: r.path,
-        capturedAt: DateTime.now(),
-        sharpness: r.sharpness,
-        pose: CapturePose(
-          position: r.position,
-          rotation: r.rotation,
-          width: r.width,
-          height: r.height,
-          fx: r.fx,
-          fy: r.fy,
-          cx: r.cx,
-          cy: r.cy,
-          segment: r.segment + _segmentOffset,
-          timestampNs: r.timestampNs,
+      _photos.add(
+        Photo(
+          id: const Uuid().v4(),
+          scanId: _scanId,
+          filePath: r.path,
+          capturedAt: DateTime.now(),
+          sharpness: r.sharpness,
+          pose: CapturePose(
+            position: r.position,
+            rotation: r.rotation,
+            width: r.width,
+            height: r.height,
+            fx: r.fx,
+            fy: r.fy,
+            cx: r.cx,
+            cy: r.cy,
+            segment: r.segment + _segmentOffset,
+            timestampNs: r.timestampNs,
+          ),
         ),
-      ));
+      );
       _nextIndex++;
       _addCoverageView(r, r.segment + _segmentOffset);
       await _storage.savePhotos(_scanId, _photos);
       // 촬영 흐름을 늦추지 않게 기다리지 않는다
       unawaited(_saveRoom(dir));
       final pose = _photos.last.pose;
-      if (pose != null) _wallGuide?.addPhoto(pose.position, pose.rotation);
+      if (pose != null) _plan?.addPhoto(pose.position, pose.rotation);
       _trigger.recordShot(
         position: r.position,
         rotation: r.rotation,

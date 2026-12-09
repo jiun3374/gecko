@@ -73,7 +73,10 @@ void main() {
     api = FakeArApi();
     // 기존 테스트는 자유 촬영 화면 기준. 계획 촬영은 아래 그룹에서 따로.
     provider = ArCaptureProvider(
-        api: api, storage: TestStorage(root), scanFirst: false);
+      api: api,
+      storage: TestStorage(root),
+      scanFirst: false,
+    );
   });
   tearDown(() => root.deleteSync(recursive: true));
 
@@ -81,27 +84,28 @@ void main() {
     WidgetTester tester, {
     Future<CameraPermissionResult> Function()? permission,
   }) async {
-    await tester.pumpWidget(MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (_) => HomeProvider()),
-        ChangeNotifierProvider.value(value: provider),
-      ],
-      child: MaterialApp(
-        home: ArCaptureScreen(
-          scanId: 's1',
-          previewBuilder: (_) => const SizedBox.expand(),
-          requestCameraPermission:
-              permission ?? () async => CameraPermissionResult.granted,
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => HomeProvider()),
+          ChangeNotifierProvider.value(value: provider),
+        ],
+        child: MaterialApp(
+          home: ArCaptureScreen(
+            scanId: 's1',
+            previewBuilder: (_) => const SizedBox.expand(),
+            requestCameraPermission:
+                permission ?? () async => CameraPermissionResult.granted,
+          ),
         ),
       ),
-    ));
+    );
     // start()는 저장 폴더 확인(실제 파일 IO)을 거친다 — 준비 단계를 벗어날 때까지 기다린다.
     // 실제 IO 완료(runAsync)와 테스트 영역 마이크로태스크 진행(pump)을 번갈아 한다.
-    for (var i = 0;
-        i < 200 && provider.phase == ArCapturePhase.checking;
-        i++) {
+    for (var i = 0; i < 200 && provider.phase == ArCapturePhase.checking; i++) {
       await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)));
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
       await tester.pump();
     }
     await tester.pump();
@@ -113,14 +117,16 @@ void main() {
   Future<void> emit(WidgetTester tester, {double? light = 0.5}) async {
     for (var i = 0; i <= 9; i++) {
       clockNs += 33333333;
-      api.poses.add(ArPoseEvent(
-        tracking: ArTracking.tracking,
-        position: const [0, 0, 0],
-        rotation: const [0, 0, 0, 1],
-        lightIntensity: light,
-        timestampNs: clockNs,
-        featureCount: 200,
-      ));
+      api.poses.add(
+        ArPoseEvent(
+          tracking: ArTracking.tracking,
+          position: const [0, 0, 0],
+          rotation: const [0, 0, 0, 1],
+          lightIntensity: light,
+          timestampNs: clockNs,
+          featureCount: 200,
+        ),
+      );
       await tester.runAsync(() => pumpEventQueue());
       await tester.pump();
     }
@@ -129,7 +135,8 @@ void main() {
   Future<void> waitPhase(WidgetTester tester, ArCapturePhase from) async {
     for (var i = 0; i < 200 && provider.phase == from; i++) {
       await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)));
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
       await tester.pump();
     }
   }
@@ -148,18 +155,24 @@ void main() {
   });
 
   testWidgets('영구 거부가 아니면 다시 요청 버튼을 보여준다', (tester) async {
-    await pumpScreen(tester,
-        permission: () async => CameraPermissionResult.denied);
+    await pumpScreen(
+      tester,
+      permission: () async => CameraPermissionResult.denied,
+    );
     expect(find.text('카메라 권한이 필요해요'), findsOneWidget);
     expect(find.text('권한 허용하기'), findsOneWidget);
   });
 
   testWidgets('설정에서 권한을 준 뒤 돌아오면 촬영 준비로 넘어간다', (tester) async {
     var granted = false;
-    await pumpScreen(tester,
-        permission: () async => granted
-            ? CameraPermissionResult.granted
-            : CameraPermissionResult.permanentlyDenied);
+    await pumpScreen(
+      tester,
+      permission:
+          () async =>
+              granted
+                  ? CameraPermissionResult.granted
+                  : CameraPermissionResult.permanentlyDenied,
+    );
     expect(find.text('설정 열기'), findsOneWidget);
     granted = true;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -175,10 +188,12 @@ void main() {
       await TestStorage(root).savePhotos('s1', [
         for (var i = 1; i <= 60; i++)
           Photo(
-              id: 'p$i',
-              scanId: 's1',
-              filePath: '${root.path}/s1/photo_${i.toString().padLeft(3, '0')}.jpg',
-              capturedAt: DateTime(2026)),
+            id: 'p$i',
+            scanId: 's1',
+            filePath:
+                '${root.path}/s1/photo_${i.toString().padLeft(3, '0')}.jpg',
+            capturedAt: DateTime(2026),
+          ),
       ]);
     });
     await pumpScreen(tester);
@@ -194,17 +209,19 @@ void main() {
   testWidgets('커버리지: 채움 %를 보여주고, 칠하기 칸이 오면 그 기준으로 바꾼다', (tester) async {
     await pumpScreen(tester);
     await emit(tester, light: 0.05); // 어두워서 촬영 없음
-    api.coverage.add(CoverageFrame(
-      mode: 'depth',
-      cols: 2,
-      rows: 1,
-      world: Float32List.fromList([0, 0, -2, 0.5, 0, -2]),
-      screen: Float32List.fromList([0.25, 0.5, 0.75, 0.5]),
-      position: const [0, 0, 0],
-      rotation: const [0, 0, 0, 1],
-      timestampNs: 1,
-      segment: 0,
-    ));
+    api.coverage.add(
+      CoverageFrame(
+        mode: 'depth',
+        cols: 2,
+        rows: 1,
+        world: Float32List.fromList([0, 0, -2, 0.5, 0, -2]),
+        screen: Float32List.fromList([0.25, 0.5, 0.75, 0.5]),
+        position: const [0, 0, 0],
+        rotation: const [0, 0, 0, 1],
+        timestampNs: 1,
+        segment: 0,
+      ),
+    );
     await tester.runAsync(() => pumpEventQueue());
     await tester.pump();
     expect(find.textContaining('채움 0%'), findsOneWidget);
@@ -257,18 +274,21 @@ void main() {
       Directory('${root.path}/s1').createSync(recursive: true);
       await TestStorage(root).savePhotos('s1', [
         Photo(
-            id: 'a',
-            scanId: 's1',
-            filePath: '${root.path}/s1/photo_001.jpg',
-            capturedAt: DateTime(2026)),
+          id: 'a',
+          scanId: 's1',
+          filePath: '${root.path}/s1/photo_001.jpg',
+          capturedAt: DateTime(2026),
+        ),
       ]);
     });
     await pumpScreen(tester);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.textContaining('1장은 저장됩니다'), findsOneWidget);
+    expect(find.textContaining('1장은 저장돼요'), findsOneWidget);
+    expect(find.text('나중에 이어 찍기'), findsOneWidget);
+    expect(find.text('지금 업로드'), findsNothing, reason: '30장 미만');
     await tester.tap(find.text('계속 찍기'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('1장은 저장됩니다'), findsNothing);
+    expect(find.textContaining('1장은 저장돼요'), findsNothing);
   });
 }

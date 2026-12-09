@@ -91,9 +91,10 @@ class _CaptureScreenState extends State<CaptureScreen>
   void _onNextPressed() {
     final provider = context.read<CaptureProvider>();
     if (!provider.hasVideo) return;
-    context
-        .read<HomeProvider>()
-        .updateSessionVideoPath(widget.scanId, provider.video!.filePath);
+    context.read<HomeProvider>().updateSessionVideoPath(
+      widget.scanId,
+      provider.video!.filePath,
+    );
     context.push('/upload/${widget.scanId}');
   }
 
@@ -195,8 +196,7 @@ class _CaptureScreenState extends State<CaptureScreen>
             ),
             IconButton(
               icon: const Icon(Icons.help_outline, color: Colors.white),
-              onPressed:
-                  () => context.push('/capture/${widget.scanId}/guide'),
+              onPressed: () => context.push('/capture/${widget.scanId}/guide'),
             ),
           ],
         ),
@@ -307,11 +307,11 @@ class _CaptureScreenState extends State<CaptureScreen>
         width: 48,
         height: 48,
         decoration: BoxDecoration(
-          color: enabled
-              ? GeckoColors.primary
-              : Colors.white.withValues(alpha: 0.2),
-          borderRadius:
-              BorderRadius.circular(GeckoDimensions.radiusFull),
+          color:
+              enabled
+                  ? GeckoColors.primary
+                  : Colors.white.withValues(alpha: 0.2),
+          borderRadius: BorderRadius.circular(GeckoDimensions.radiusFull),
         ),
         child: const Icon(Icons.arrow_forward, color: Colors.white),
       ),

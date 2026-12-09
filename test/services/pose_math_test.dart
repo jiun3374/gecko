@@ -18,8 +18,10 @@ void main() {
     expect(quatAngleDeg(identity, identity), closeTo(0, 1e-6));
     expect(quatAngleDeg(identity, yaw90), closeTo(90, 1e-6));
     // q와 -q는 같은 회전
-    expect(quatAngleDeg(yaw90, yaw90.map((v) => -v).toList()),
-        closeTo(0, 1e-6));
+    expect(
+      quatAngleDeg(yaw90, yaw90.map((v) => -v).toList()),
+      closeTo(0, 1e-6),
+    );
   });
 
   test('quatToMatrix: Y축 90°', () {

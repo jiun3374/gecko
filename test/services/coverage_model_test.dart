@@ -13,29 +13,28 @@ CoverageView view({
   List<double> rotation = identity,
   DepthGrid? depth,
   int segment = 0,
-}) =>
-    CoverageView(
-      position: position,
-      rotation: rotation,
-      fx: 100,
-      fy: 100,
-      cx: 50,
-      cy: 50,
-      width: 100,
-      height: 100,
-      depth: depth,
-      segment: segment,
-    );
+}) => CoverageView(
+  position: position,
+  rotation: rotation,
+  fx: 100,
+  fy: 100,
+  cx: 50,
+  cy: 50,
+  width: 100,
+  height: 100,
+  depth: depth,
+  segment: segment,
+);
 
 DepthGrid flatDepth(double meters) => DepthGrid(
-      fx: 10,
-      fy: 10,
-      cx: 5,
-      cy: 5,
-      cols: 10,
-      rows: 10,
-      meters: Float32List(100)..fillRange(0, 100, meters),
-    );
+  fx: 10,
+  fy: 10,
+  cx: 5,
+  cy: 5,
+  cols: 10,
+  rows: 10,
+  meters: Float32List(100)..fillRange(0, 100, meters),
+);
 
 CoverageFrame frameOf(List<List<double>?> points, {int segment = 0}) {
   final world = Float32List(points.length * 3);
@@ -77,9 +76,10 @@ void main() {
   });
 
   test('같은 자리·방향에서 여러 장은 1장으로, 5° 이상 다른 각도면 추가로 센다', () {
-    final m = CoverageModel()
-      ..addView(view())
-      ..addView(view());
+    final m =
+        CoverageModel()
+          ..addView(view())
+          ..addView(view());
     expect(m.observations([0, 0, -2], 0), 1);
     m.addView(view(position: const [1, 0, 0]));
     expect(m.observations([0, 0, -2], 0), 2);
@@ -106,11 +106,13 @@ void main() {
   test('fillRatio: 비춘 표면 중 2장 이상 찍힌 비율 (10cm 칸)', () {
     final m = CoverageModel();
     // 정면 벽의 두 점 + 뒤쪽 벽의 한 점을 비춤 (같은 10cm 칸 중복은 1개)
-    m.addSurface(frameOf([
-      [0, 0, -2],
-      [0.02, 0, -2],
-      [0, 0, 3],
-    ]));
+    m.addSurface(
+      frameOf([
+        [0, 0, -2],
+        [0.02, 0, -2],
+        [0, 0, 3],
+      ]),
+    );
     expect(m.fillRatio(0), 0);
     m.addView(view());
     m.addView(view(position: const [1, 0, 0]));

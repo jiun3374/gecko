@@ -34,10 +34,20 @@ class _LiveProcessingScreenState extends State<LiveProcessingScreen>
   int _stage = 0;
   static const _stages = <_Stage>[
     _Stage('업로드', '영상 파일 전송', Icons.cloud_upload_outlined, 0.0, 0.10),
-    _Stage('전처리', '프레임 추출 + 카메라 포즈 추정',
-        Icons.video_settings_outlined, 0.10, 0.25),
-    _Stage('학습', 'Gaussian Splatting 3,000 iter',
-        Icons.auto_awesome_outlined, 0.25, 0.92),
+    _Stage(
+      '전처리',
+      '프레임 추출 + 카메라 포즈 추정',
+      Icons.video_settings_outlined,
+      0.10,
+      0.25,
+    ),
+    _Stage(
+      '학습',
+      'Gaussian Splatting 3,000 iter',
+      Icons.auto_awesome_outlined,
+      0.25,
+      0.92,
+    ),
     _Stage('추출', 'PLY 포맷 변환', Icons.architecture_outlined, 0.92, 1.0),
   ];
 
@@ -169,13 +179,16 @@ class _LiveProcessingScreenState extends State<LiveProcessingScreen>
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(
-                        GeckoDimensions.radiusLg),
+                      GeckoDimensions.radiusLg,
+                    ),
                     child: Container(
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(
-                            GeckoDimensions.radiusLg),
+                          GeckoDimensions.radiusLg,
+                        ),
                         border: Border.all(
-                            color: GeckoColors.glassBorderStrong),
+                          color: GeckoColors.glassBorderStrong,
+                        ),
                       ),
                       child: FakePointCloudViewer(
                         density: _density,
@@ -236,8 +249,7 @@ class _LiveProcessingScreenState extends State<LiveProcessingScreen>
                 backgroundColor: GeckoColors.primary,
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 shape: RoundedRectangleBorder(
-                  borderRadius:
-                      BorderRadius.circular(GeckoDimensions.radiusMd),
+                  borderRadius: BorderRadius.circular(GeckoDimensions.radiusMd),
                 ),
               ),
             ),
@@ -292,9 +304,8 @@ class _StageStepper extends StatelessWidget {
             child: Container(
               height: 2,
               margin: const EdgeInsets.only(top: 10, left: 4, right: 4),
-              color: reached
-                  ? GeckoColors.primaryLight
-                  : GeckoColors.glassBorder,
+              color:
+                  reached ? GeckoColors.primaryLight : GeckoColors.glassBorder,
             ),
           );
         }
@@ -328,9 +339,10 @@ class _StageNode extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = done
-        ? GeckoColors.primaryLight
-        : active
+    final color =
+        done
+            ? GeckoColors.primaryLight
+            : active
             ? GeckoColors.primary
             : GeckoColors.glassTextMuted;
     return Column(
@@ -340,17 +352,14 @@ class _StageNode extends StatelessWidget {
           width: 22,
           height: 22,
           decoration: BoxDecoration(
-            color: active
-                ? GeckoColors.primary.withValues(alpha: 0.25)
-                : Colors.transparent,
+            color:
+                active
+                    ? GeckoColors.primary.withValues(alpha: 0.25)
+                    : Colors.transparent,
             border: Border.all(color: color, width: 1.4),
             shape: BoxShape.circle,
           ),
-          child: Icon(
-            done ? Icons.check : icon,
-            size: 12,
-            color: color,
-          ),
+          child: Icon(done ? Icons.check : icon, size: 12, color: color),
         ),
         const SizedBox(height: 3),
         Text(
@@ -399,8 +408,8 @@ class _ProgressHeader extends StatelessWidget {
                 isCompleted
                     ? '모델 준비 완료'
                     : currentIter > 0 && stage.name == '학습'
-                        ? '${stage.detail} · iter $currentIter'
-                        : stage.detail,
+                    ? '${stage.detail} · iter $currentIter'
+                    : stage.detail,
                 style: const TextStyle(
                   color: GeckoColors.glassTextMuted,
                   fontSize: 11,
@@ -419,8 +428,11 @@ class _ProgressHeader extends StatelessWidget {
             ),
           )
         else
-          const Icon(Icons.check_circle,
-              color: GeckoColors.primaryLight, size: 22),
+          const Icon(
+            Icons.check_circle,
+            color: GeckoColors.primaryLight,
+            size: 22,
+          ),
       ],
     );
   }
@@ -446,8 +458,7 @@ class _ProgressBar extends StatelessWidget {
             gradient: const LinearGradient(
               colors: [GeckoColors.primary, GeckoColors.primaryLight],
             ),
-            borderRadius:
-                BorderRadius.circular(GeckoDimensions.radiusFull),
+            borderRadius: BorderRadius.circular(GeckoDimensions.radiusFull),
             boxShadow: [
               BoxShadow(
                 color: GeckoColors.primaryLight.withValues(alpha: 0.4),

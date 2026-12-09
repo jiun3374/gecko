@@ -21,18 +21,18 @@ class Video {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'scanId': scanId,
-        'filePath': filePath,
-        'capturedAt': capturedAt.toIso8601String(),
-        'durationMs': durationMs,
-      };
+    'id': id,
+    'scanId': scanId,
+    'filePath': filePath,
+    'capturedAt': capturedAt.toIso8601String(),
+    'durationMs': durationMs,
+  };
 
   factory Video.fromJson(Map<String, dynamic> json) => Video(
-        id: json['id'] as String,
-        scanId: json['scanId'] as String,
-        filePath: json['filePath'] as String,
-        capturedAt: DateTime.parse(json['capturedAt'] as String),
-        durationMs: json['durationMs'] as int? ?? 0,
-      );
+    id: json['id'] as String,
+    scanId: json['scanId'] as String,
+    filePath: json['filePath'] as String,
+    capturedAt: DateTime.parse(json['capturedAt'] as String),
+    durationMs: json['durationMs'] as int? ?? 0,
+  );
 }

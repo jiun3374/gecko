@@ -10,11 +10,12 @@ void main() {
     final db = FakeFirebaseFirestore();
     final p = AuthProvider(auth: auth, db: db);
     await p.signUp(
-        name: '김시공',
-        email: 'a@b.com',
-        password: 'pw123456',
-        company: '대한건설',
-        role: UserRole.contractor);
+      name: '김시공',
+      email: 'a@b.com',
+      password: 'pw123456',
+      company: '대한건설',
+      role: UserRole.contractor,
+    );
     expect(p.isAuthenticated, true);
     expect(p.currentUser!.role, UserRole.contractor);
     expect(p.currentUser!.name, '김시공');
@@ -23,13 +24,16 @@ void main() {
   });
 
   test('switchRole updates profile', () async {
-    final p =
-        AuthProvider(auth: MockFirebaseAuth(), db: FakeFirebaseFirestore());
+    final p = AuthProvider(
+      auth: MockFirebaseAuth(),
+      db: FakeFirebaseFirestore(),
+    );
     await p.signUp(
-        name: 'x',
-        email: 'a@b.com',
-        password: 'pw123456',
-        role: UserRole.contractor);
+      name: 'x',
+      email: 'a@b.com',
+      password: 'pw123456',
+      role: UserRole.contractor,
+    );
     await p.switchRole(UserRole.client);
     expect(p.currentUser!.role, UserRole.client);
   });
