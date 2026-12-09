@@ -10,7 +10,10 @@ import '../../core/widgets/gecko_button.dart';
 import '../../models/capture_mode.dart';
 import '../../models/scan_status.dart';
 import '../../models/training_options.dart';
+import '../../core/widgets/gecko_dialog.dart';
+import '../../core/widgets/import_progress.dart';
 import '../../services/local_storage_service.dart';
+import '../../services/media_service.dart';
 import '../capture/ar_capture_provider.dart';
 import '../home/home_provider.dart';
 import 'upload_provider.dart';
@@ -45,7 +48,48 @@ class _UploadScreenState extends State<UploadScreen> {
     _loadQuality();
   }
 
+  bool _albumSaved = false;
+  bool _savingAlbum = false;
+
+  /// 스캔 사진 전부를 폰 앨범(Pictures/Gecko/<스캔 이름>)으로 복사
+  Future<void> _saveToAlbum() async {
+    final provider = context.read<UploadProvider>();
+    final session = context.read<HomeProvider>().getSession(widget.scanId);
+    final paths = provider.photos.map((p) => p.filePath).toList();
+    if (paths.isEmpty || _savingAlbum) return;
+    if (_albumSaved) {
+      final again = await showGeckoConfirm(
+        context: context,
+        title: '이미 앨범에 저장한 스캔이에요',
+        message: '다시 저장하면 같은 사진이 한 번 더 들어가요. 그래도 저장할까요?',
+        confirmText: '다시 저장',
+      );
+      if (again != true || !mounted) return;
+    }
+    setState(() => _savingAlbum = true);
+    final progress = ImportProgress.show(context, message: '앨범에 저장 중... (${paths.length}장)');
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final stamp = (session?.createdAt ?? DateTime.now());
+      final album =
+          '${stamp.year}${stamp.month.toString().padLeft(2, '0')}${stamp.day.toString().padLeft(2, '0')} ${session?.name ?? '스캔'}';
+      final n = await MediaService().saveToAlbum(paths, album: album);
+      await _storage.markAlbumSaved(widget.scanId);
+      if (mounted) setState(() => _albumSaved = true);
+      messenger.showSnackBar(SnackBar(content: Text('앨범에 $n장 저장했어요 (Pictures/Gecko)')));
+    } on MediaSaveException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('앨범 저장 실패: ${e.message}')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('앨범 저장 실패: $e')));
+    } finally {
+      progress.close();
+      if (mounted) setState(() => _savingAlbum = false);
+    }
+  }
+
   Future<void> _loadQuality() async {
+    final saved0 = await _storage.isAlbumSaved(widget.scanId);
+    if (mounted) setState(() => _albumSaved = saved0);
     final saved = await _storage.loadTrainingPreset();
     final custom = await _storage.loadCustomTraining();
     if (!mounted) return;
@@ -154,6 +198,13 @@ class _UploadScreenState extends State<UploadScreen> {
       appBar: GeckoAppBar(
         title: '미디어 검토',
         actions: [
+          if (provider.photos.isNotEmpty && !provider.isUploading)
+            IconButton(
+              key: const ValueKey('save-album'),
+              tooltip: _albumSaved ? '앨범에 저장됨 (다시 저장)' : '앨범에 저장',
+              icon: Icon(_albumSaved ? Icons.collections_bookmark : Icons.save_alt),
+              onPressed: _savingAlbum ? null : _saveToAlbum,
+            ),
           if (isPhotoSession && !provider.isUploading)
             TextButton.icon(
               onPressed: () =>

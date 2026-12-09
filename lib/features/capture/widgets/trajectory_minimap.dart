@@ -22,6 +22,8 @@ class TrajectoryMinimap extends StatelessWidget {
     this.wallCells = const [],
     this.angle = 0,
     this.corners = const [],
+    this.stations = const [],
+    this.stationStates = const [],
   });
 
   final List<List<double>> shots;
@@ -37,6 +39,10 @@ class TrajectoryMinimap extends StatelessWidget {
 
   /// 사용자가 찍은 모서리 [x, z] — 이어서 벽으로 그린다
   final List<List<double>> corners;
+
+  /// 둘레 자리 [x, z] 와 상태(0 미완, 1 완료, 2 건너뜀, 3 현재)
+  final List<List<double>> stations;
+  final List<int> stationStates;
 
   /// ARCore 평면(바닥·벽) — 바닥은 채우고 벽은 선으로
   final List<ArPlane> planes;
@@ -63,7 +69,7 @@ class TrajectoryMinimap extends StatelessWidget {
       ),
       child: CustomPaint(
         painter: _MinimapPainter(shots, current, heading, floorCells, wallCells,
-            floorPolygons(planes), wallSegments(planes), angle, corners),
+            floorPolygons(planes), wallSegments(planes), angle, corners, stations, stationStates),
       ),
     );
   }
@@ -73,9 +79,10 @@ class _MinimapPainter extends CustomPainter {
   _MinimapPainter(List<List<double>> shots, List<double>? current, List<double>? heading,
       List<List<double>> floorCells, List<List<double>> wallCells,
       List<List<List<double>>> floors, List<List<List<double>>> walls, this.angle,
-      List<List<double>> corners)
+      List<List<double>> corners, List<List<double>> stations, this.stationStates)
       : shots = _rot(shots, angle),
         corners = _rot(corners, angle),
+        stations = _rot(stations, angle),
         current = current == null ? null : _r(current, angle),
         heading = heading == null ? null : _r(heading, angle),
         floorCells = _rot(floorCells, angle),
@@ -87,6 +94,8 @@ class _MinimapPainter extends CustomPainter {
 
   final double angle;
   final List<List<double>> corners;
+  final List<List<double>> stations;
+  final List<int> stationStates;
   final List<List<double>> _srcFloorCells;
   final List<List<double>> _srcWallCells;
 
@@ -118,6 +127,7 @@ class _MinimapPainter extends CustomPainter {
       ...floorCells,
       ...wallCells,
       ...corners,
+      ...stations,
       for (final f in floors) ...f,
       for (final w in walls) ...w,
     ];
@@ -178,6 +188,18 @@ class _MinimapPainter extends CustomPainter {
       }
     }
 
+    // 둘레 자리(원): 미완 흰, 완료 초록, 건너뜀 회색, 현재 파랑(크게)
+    for (var i = 0; i < stations.length; i++) {
+      final state = i < stationStates.length ? stationStates[i] : 0;
+      final c = switch (state) {
+        1 => GeckoColors.success,
+        2 => GeckoColors.glassTextMuted,
+        3 => GeckoColors.secondaryLight,
+        _ => GeckoColors.glassText,
+      };
+      canvas.drawCircle(map(stations[i]), state == 3 ? 5 : 3.5, Paint()..color = c);
+    }
+
     // 인식된 벽(굵은 선)
     final wallPaint = Paint()
       ..strokeWidth = 2.5
@@ -224,6 +246,7 @@ class _MinimapPainter extends CustomPainter {
       !identical(old._srcWallCells, _srcWallCells) ||
       old.angle != angle ||
       old.corners.length != corners.length ||
+      old.stationStates.toString() != stationStates.toString() ||
       old.floors.length != floors.length ||
       old.walls.length != walls.length ||
       old.current != current ||
